@@ -1,85 +1,132 @@
 # MedTek Decision Support System
 
-React, TypeScript and Vite frontend for sales forecasting and comparison of centralized and decentralized distribution.
+Decision Support System for MedTek Philippines Inc. integrating sales forecasting and logistics scenario simulation.
 
-## Local development
+This repository contains both the React frontend and Python/FastAPI backend.
 
-```sh
-npm install
-cp .env.example .env
-npm run dev
-```
+## Project Structure
 
-Set `VITE_API_BASE_URL` to the backend base URL (for example a local Python server's `/api` path). It defaults to `/api` on the frontend origin. Restart Vite after changing environment variables. The production host must provide an SPA fallback for frontend routes and route `/api` to the backend.
+- src/ - React / TypeScript frontend
+- tests/ - Frontend tests
+- backend/analytics/ - Forecasting, simulation, KPI, cost, and recommendation logic
+- backend/api/ - FastAPI application and routes
+- backend/database/ - Database models and persistence utilities
+- backend/services/ - Validation and recalculation services
+- backend/tests/ - Backend tests
+- backend/data/ - Local MedTek data, excluded from Git
+- backend/requirements.txt - Python dependencies
 
-**No sample business data is included.** Temporary preview access is enabled by default: enter any nonempty username/email and password to open the workspace. No authentication endpoint is called, no account is created, and no credentials are stored or transmitted. Only a tab-scoped preview-session flag is saved so refresh keeps the workspace open; Sign out removes it. Analytics still require their backend APIs and remain empty or show connection errors when unavailable.
+## Data Notice
 
-Set `VITE_AUTH_MODE=api` and restart Vite (or rebuild) to enable the backend authentication flow below. Preview access is for frontend review, not real authentication.
+MedTek datasets are intentionally excluded from Git.
 
-## Authentication contract
+Authorized team members must obtain the approved project data bundle separately and place it inside:
 
-All requests use `credentials: include` and expect JSON, except successful logout may return HTTP 204.
+backend/data/
 
-| Endpoint | Request | Response |
-|---|---|---|
-| `GET /auth/me` | — | `{user: {id, name, email}}`, `{user: null}`, or HTTP 401 |
-| `POST /auth/login` | `{email, password}` | `{user: {id, name, email}}` and a session cookie |
-| `POST /auth/signup` | `{name, email, password}` | HTTP 201/200 on completed registration; the frontend then offers login |
-| `POST /auth/logout` | `{}` | HTTP 204 or JSON success; invalidate the session cookie |
+Do not commit MedTek datasets, databases, credentials, backups, or runtime files.
 
-Failures should return a non-2xx status and `{message: string}`. If signup requires verification or approval, extend the signup response and success screen to represent that state before enabling registration.
+## Frontend Setup
 
-The backend owns password hashing, email uniqueness, account policy, session creation and authorization on **every** protected endpoint. Set session cookies `HttpOnly`, `Secure` in production, and an appropriate `SameSite` policy. Enforce CSRF protection/origin checks for cookie-authenticated mutations, including login and logout. Prefer a same-origin API proxy. If using a separate origin, explicitly allow the frontend origin and credentials in CORS; do not use a wildcard origin. Passwords and session tokens are not written to browser storage by this frontend.
+From the repository root:
 
-In API authentication mode, routes require a server-confirmed session. An HTTP 401 from a protected data endpoint clears the in-memory session and returns the user to login. After login, the user returns to the originally requested local route. Sign-out clears the analysis workspace; failure to reach the logout endpoint is reported instead of claiming success.
+    npm install
 
-## Analytics contracts
+Create the frontend environment file:
 
-See `src/types/index.ts` for the full response types. Adapt `src/services/api.ts` to the group's actual endpoint and field names.
+    cp .env.example .env
 
-| Endpoint | Response |
-|---|---|
-| `GET /forecast-options` | `{periods: string[], products: string[], regions: string[]}` |
-| `GET /forecasts?period=...&product=...&region=...` | `Forecast` or `null` |
-| `GET /comparisons/latest` | Most recent completed `Comparison` for the signed-in user, or `null` |
-| `POST /comparisons` | Completed `Comparison` |
-| `GET /comparisons/:id/recommendation` | `Recommendation` or `null` |
-| `GET /analytics` | `Historical` (including `period` and `scope` labels), or `null` |
-| `GET /assumptions` | `{assumptions: Assumption[], sources: {name, status}[]}`, or `null` |
+For local development, set:
 
-An empty catalog uses empty arrays. Only backend-provided options appear in forecast filters. No product list, weekly quantities, costs, benchmark values, inventory policies or recommendations are fabricated by the frontend.
+    VITE_API_BASE_URL=http://127.0.0.1:8000/api
 
-`POST /comparisons` receives `{forecastId, settings, scenarios: ['Centralized', 'Decentralized']}`. `settings` may omit `replications` and `seed`; the backend must use validated defaults and return the effective settings. Both scenarios must use the same forecast snapshot. If runs exceed the HTTP client's 30-second timeout, adapt this service to job submission and polling. Do not return an incomplete comparison as a completed one.
+Start the frontend:
 
-Missing data is returned as `null` or empty collections; server failures use non-2xx JSON errors. Requests that return HTML (such as an unconfigured frontend `/api` fallback), invalid JSON, network errors or timeouts show errors rather than sample data. Latest saved results are loaded after login and on refresh; new runs update the shared workspace state.
+    npm run dev
 
-## Forecasting semantics
+## Backend Setup
 
-The backend prepares weekly sales history, evaluates SARIMA and Exponential Smoothing with rolling-origin validation, selects a model per forecast-ready product, refits on full usable history and stores the forecast. The team's current workflow uses a 104-week initial training window, 13-week validation horizon and 52-week 2026 forecast. These values are displayed from backend metadata, not fixed UI values.
+From the repository root:
 
-Filters retrieve stored forecasts; they do not retrain models. An all-products aggregate must retain product-specific selections rather than claim one winning model. Supply the actual fold count, metric values, bias unit/sign convention and calendar labels. The collapsed methodology panel shows validation metadata when a forecast is available.
+    cd backend
 
-## Verification
+Create a virtual environment:
 
-- `npm run build`: TypeScript check and production build.
-- `npm test`: API-authentication browser tests (locally installed Google Chrome required).
-- `npm test -- --config playwright.preview.config.ts`: Temporary preview-login browser test.
-- `npm run format`: Format source files.
+    python3 -m venv .venv
 
-Tests intercept API calls with test-only responses to verify authentication, empty/error states and integration behavior. Those responses are never imported by the application or included in the production build.
+Activate it:
 
-## Integration readiness
+    source .venv/bin/activate
 
-`VITE_API_BASE_URL` is the preferred backend URL; the previous `VITE_API_URL` name remains supported as a fallback. Never put secrets in Vite environment variables.
+Install dependencies:
 
-KPI scenario values accept numbers (including zero), `null`, or `"NOT_READY"`. A KPI can also provide an optional `status`: `READY`, `NOT_READY`, `LOADING`, or `ERROR`. A non-ready status takes precedence over numeric values. Null displays “No data available”; unavailable values are excluded from deltas, winner selection, benchmark judgments and the cost/service plot. These rules also apply to exported KPI rows.
+    pip install -r requirements.txt
 
-For example, an unavailable utilization KPI can be returned as:
+Create the backend environment file:
 
-```json
-{"key":"utilization","label":"Resource Utilization","unit":"percent","centralized":null,"decentralized":null,"status":"NOT_READY","direction":"range","benchmark":70,"upper":90}
-```
+    cp .env.example .env
 
-The benchmark numbers above illustrate the response shape only; supply the team's actual targets. Recommendations come from the backend and may be `null` or carry a non-ready `status` with `scenario: null`. Ready recommendations must include `scenario`, `summary`, `tradeoff` and `basis`. Charts and tables consume API collections; empty collections show empty states.
+Never commit the real .env file.
 
-Before connecting the real server, agree on endpoint paths and JSON field names against `src/types/index.ts` and `src/services/api.ts`. This checklist alone does not establish compatibility with an unseen backend. Test fixtures remain under `tests/` and are not production data.
+Start the backend:
+
+    python -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
+
+## Running the Full System
+
+Use two Terminal windows.
+
+Terminal 1:
+
+    cd backend
+    source .venv/bin/activate
+    python -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
+
+Terminal 2, from the repository root:
+
+    npm run dev
+
+## Current DSS Workflow
+
+Historical Data
+→ Sales Forecasting
+→ Forecast-to-Simulation Input
+→ Centralized vs Decentralized Simulation
+→ Service KPIs
+→ Logistics Cost Comparison
+→ Cost-Service Decision Support
+
+The DSS provides decision-support evidence and does not automatically make the final business decision.
+
+Some outputs may remain PROVISIONAL or NOT_READY when required data or approved assumptions are unavailable.
+
+## Team Git Workflow
+
+Before starting work:
+
+    git pull origin main
+
+After making tested changes:
+
+    git status
+    git add <specific-files>
+    git commit -m "Describe the change"
+    git push origin main
+
+Avoid using git add . when local MedTek data is present unless staged files have been checked first.
+
+## Security
+
+Never commit:
+
+- .env
+- backend/.env
+- MedTek datasets
+- database files
+- .venv/
+- node_modules/
+- backups
+- runtime archives
+- credentials or API keys
+
+Keep this repository private.

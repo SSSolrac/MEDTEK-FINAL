@@ -6,3 +6,79 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 tests/*.png
+
+# Backend local environment
+backend/.venv/
+backend/venv/
+backend/.env
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/**/*.pyc
+
+# Local databases
+backend/**/*.db
+backend/**/*.sqlite
+backend/**/*.sqlite3
+
+# Backups and temporary files
+backend/backups/
+backend/**/backups/
+backend/logs/
+backend/**/*.log
+backend/data/workspaces/
+
+# macOS
+.DS_Store
+backend/**/.DS_Store
+
+# Backend generated/source-backup artifacts
+backend/runtime_archives/
+backend/analytics/simulation/_misplaced_simulation_backup/
+backend/**/*.before_*
+backend/**/*_backup*.py
+backend/**/*_before_*.py
+
+# =========================================================
+# MedTek backend data - NEVER COMMIT CLIENT/LOCAL DATA
+# =========================================================
+backend/data/**
+!backend/data/README.md
+
+# Environment / credentials
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Python environments / caches
+backend/.venv/
+backend/venv/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/.pytest_cache/
+
+# Local databases
+backend/**/*.db
+backend/**/*.sqlite
+backend/**/*.sqlite3
+
+# Runtime/generated artifacts
+backend/backups/
+backend/**/backups/
+backend/runtime_archives/
+backend/logs/
+backend/**/*.log
+backend/data/workspaces/
+
+# Old source backups
+backend/analytics/simulation/_misplaced_simulation_backup/
+backend/**/*.before_*
+backend/**/*_backup*.py
+backend/**/*_before_*.py
+
+# macOS
+.DS_Store
+backend/**/.DS_Store

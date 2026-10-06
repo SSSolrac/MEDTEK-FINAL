@@ -1,0 +1,43 @@
+# Backend completeness audit — recommendation phase
+
+**Conclusion: remaining backend tasks.** The existing artifact-driven analytics,
+simulation, cost comparison, and recommendation path is implemented. The entire
+backend lifecycle is not complete. This audit did not change unrelated components.
+
+| Backend area | Evidence inspected / verification | State and remaining work |
+|---|---|---|
+| 1. Data preparation / validation | `analytics/data_preparation/simulation_input_builder.py`, prepared input reports, runner preflight | Existing preparation and blocking validation operate. **Reproducibility gap:** `build_assumption_register()` emits a blank holding rate with `NEEDS_APPROVAL`, whereas the current CSV carries the proposed unapplied 0.20. A rebuild would remove the usable proposed comparison rate. Preserve/register proposed assumptions explicitly in a separate task; do not silently apply or approve them. |
+| 2. Forecasting outputs | `analytics/forecasting/final_forecast_generator.py`, output summary and failure artifact; output hashes | Existing SARIMA/ES output pipeline. Current artifacts report 736 successful products (416 SARIMA, 320 ES; 5 ES fallbacks), 52 weeks, 38,272 output rows, zero final-fit failures. Selection contains 758 products, 736 READY; readiness/scope exclusions remain explicit. These are artifact facts; forecasting was not rerun in this task. |
+| 3. Forecast-to-simulation interface | `build_demand_input()`, `validate_forecast_link()`, demand hash, importer tests | Product-week forecasts are allocated using historical regional shares; forecast linkage, scope, quantities and eligibility are checked. No forecast, allocation, or input bytes changed. |
+| 4. Simulation | `engine.py`, `runner.py`, seed-42 rerun | BOTH scenarios consume the same forecast workload. All existing event logs and inventory snapshots are byte-identical. Documented geography/fast-moving design assumptions are still model limitations, not newly approved client rules. |
+| 5. KPI computation | `kpi.py`, current KPI CSV, unchanged hashes, simulation tests | Logical-order delivery, OTIF and stockout logic preserved. Five service measures support dominance; stockout event rate supplies the percentage benchmark, never a raw count. RU remains NOT_READY without capacity evidence. Legacy simulation test failures/errors remain unresolved. |
+| 6. Strict cost computation | `costing.py`, unchanged cost CSVs | Strict TLC remains NOT_READY. Supplier inbound transport, positive-inventory unit costs, applied holding rate, delivery approval and Manila facility/payroll evidence remain blockers. No missing monetary inputs are set to zero. |
+| 7. Scenario-comparable cost | `comparable_cost.py`, 16 existing comparison tests, current output hashes | Existing live holding symmetry/common inbound checks and facility exclusion preserved. Costs remain PROVISIONAL pending holding/delivery approvals. No formulas changed. |
+| 8. Recommendation | `recommendation.py`, 19 new tests, runner JSON, mocked importer/API | Implemented cost/service dominance, benchmark separation and readiness hierarchy. Current direction favors Decentralized; no final scenario issued. Existing production run 1 is unchanged and therefore does not acquire this new interpretation automatically. |
+| 9. Assumptions/evidence API | `api/routes/assumptions.py`, `api/assumptions_evidence.py`, API tests | Distinguishes stored-run evidence from current configuration and supporting references. Current configuration is not historical attribution. An existing assertion expects a null holding value, but current evidence legitimately exposes the proposed 0.20 as unapplied/NOT_READY; reconcile that test without mislabeling approval. |
+| 10. Historical analytics API | `api/routes/analytics.py`, `api/historical_sales.py`, 21 API tests | Existing read-only invoice-date, eligible-unit analytics with date validation and explicit unavailable responses. Supported range is 2021–2025; source workbooks must remain available. |
+| 11. Forecast API | `api/routes/forecast.py`, 8 API tests | Existing stored forecast/options/performance/model views; preserves linked provenance and missing metadata rather than inventing it. A stored completed forecast is required. |
+| 12. Simulation KPI/cost/recommendation API | `api/routes/simulation.py`, 8 existing API tests plus new recommendation HTTP test | Existing GET endpoints preserved. Recommendation exposes all persisted decision fields; `summary` remains compatible and `recommendation_summary` is an alias. New logic is visible for a stored run only after separately authorized persistence. No production activation occurred. |
+| 13. Database import/provenance | `import_manifest.py`, forecast/simulation importers, 12 append-only tests, copied-database test | Exact artifact snapshots, hashes, interpretation version, explicit forecast link, idempotence, transaction rollback, FK integrity and production path/alias protection exist. New interpretation is `SIMULATION_V2_RECOMMENDATION`; identical artifacts under old interpretation are not silently reused as a new decision. Copy-integration test compares historical production payloads against current CSVs and fails on pre-existing differences; existing rows are not rewritten to satisfy it. No migration or production write was performed. |
+| 14. Reports / distribution model support | Route inventory and scenario configuration / hub-map evidence | CSV outputs, structured recommendation JSON, network/hub assumptions and stored scenario results support backend evidence. No dedicated report/export generation endpoint or distribution-model planning/editing API is registered. If those workflows are required deliverables, they remain backend work; existing artifacts do not establish a complete reporting workflow. |
+| 15. Input validation / error handling | Preparation/forecast source validation, simulation preflight, importer validation, HTTP route tests | Existing finite/nonnegative quantity, scenario/horizon/hash/scope/duplicate validation and HTTP missing/invalid-request handling exist. Recommendation rejects invalid/missing/duplicate/unready service evidence and invalid cost amounts; never replaces null with zero. This is not verification of a generic uploaded-file recalculation workflow. |
+
+## Concrete remaining tasks
+
+1. **Upload → Validate → Recalculate orchestration is absent.** The active `api/main.py` registers GET analytics, forecast, simulation and assumptions routes. Upload models exist, but there is no registered upload/validation/recalculation/job orchestration endpoint. The CLI/artifact pipeline must not be advertised as a complete upload lifecycle.
+2. Preserve the proposed holding assumption through input regeneration with a traceable assumption-management policy; keep approval/application separate. Current builder/CSV drift prevents reproducible rebuilds.
+3. Obtain the required cost/model approvals and source evidence. Improve modeled service outcomes or formally revise benchmarks; both scenarios currently fail DSL, stockout-rate and OFR benchmarks. No invented weights resolve that shortfall.
+4. Supply defensible capacity data if RU is to be evaluated. When unavailable in both scenarios it is disclosed and omitted from pass/fail; READY recommendations can only claim satisfaction of the required measurable/applicable benchmarks.
+5. Activate persistence separately if desired. Production `data/medtek_dss.db` and run 1 were not modified. Existing importer safeguards reject that production path; no historical record is silently recalculated.
+6. Reconcile existing failing tests with active contracts and historical-vs-current provenance. Legacy data/forecast “test” modules are diagnostic scripts with zero discovered unittest cases; their successful printed conservation check is not an automated test pass. No unrelated tests were altered.
+7. Confirm backend scope for downloadable reports and distribution planning. Their dedicated workflows are absent, while scenario/network evidence exists.
+
+The legacy `app.data_loader.load_sales_data()` also points to an absent
+`data/model_ready/Sales_MODEL_READY_FINAL.xlsx`; its `tests/test_data_loader.py`
+script aborts during import. The active multi-year forecasting path uses yearly
+sales workbooks. This obsolete entry path needs reconciliation if still supported.
+
+No frontend changes, forecasting/selection changes, seed/policy/KPI/cost changes,
+assumption approval, capacity fabrication, weighted scoring, database migration,
+or production import were part of this task. See `RECOMMENDATION_VERIFICATION.md`
+for exact results and retained test logs.
