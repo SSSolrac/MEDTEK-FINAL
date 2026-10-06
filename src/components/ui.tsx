@@ -7,7 +7,14 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Forecast, KPI, Scenario } from "../types";
-import { better, delta, benchmarkResult, value, whole } from "../utils/format";
+import {
+  better,
+  delta,
+  benchmarkResult,
+  value,
+  whole,
+} from "../utils/format";
+
 export function PageHeader({
   eyebrow,
   title,
@@ -30,6 +37,7 @@ export function PageHeader({
     </header>
   );
 }
+
 export function Card({
   title,
   subtitle,
@@ -53,6 +61,7 @@ export function Card({
     </section>
   );
 }
+
 export function Stat({
   label,
   value: content,
@@ -70,7 +79,12 @@ export function Stat({
     </div>
   );
 }
-export function ScenarioBadge({ scenario }: { scenario: Scenario }) {
+
+export function ScenarioBadge({
+  scenario,
+}: {
+  scenario: Scenario;
+}) {
   return (
     <span className="scenario">
       <i className={scenario.toLowerCase()} />
@@ -78,6 +92,7 @@ export function ScenarioBadge({ scenario }: { scenario: Scenario }) {
     </span>
   );
 }
+
 export function State({
   loading,
   error,
@@ -90,7 +105,10 @@ export function State({
   retry?: () => void;
 }) {
   return (
-    <div className="card state" role={error ? "alert" : "status"}>
+    <div
+      className="card state"
+      role={error ? "alert" : "status"}
+    >
       {loading ? (
         <>
           <LoaderCircle className="spin" />
@@ -101,9 +119,15 @@ export function State({
           <AlertCircle />
           <h2>Unable to load analysis</h2>
           <p>{error}</p>
-          <button className="secondary" onClick={retry}>
-            Try again
-          </button>
+
+          {retry && (
+            <button
+              className="secondary"
+              onClick={retry}
+            >
+              Try again
+            </button>
+          )}
         </>
       ) : (
         <>
@@ -113,38 +137,69 @@ export function State({
     </div>
   );
 }
+
 export function NoResults() {
   return (
     <Card>
       <div className="state">
-        <div className="eyebrow">COMPARISON REQUIRED</div>
-        <h2>No comparison results available yet</h2>
-        <p>Run a comparison to view results.</p>
-        <Link className="primary" to="/simulation">
-          Set up comparison <ArrowRight size={16} />
+        <div className="eyebrow">
+          COMPARISON REQUIRED
+        </div>
+
+        <h2>
+          No comparison results available yet
+        </h2>
+
+        <p>
+          Stored simulation results are required to view a comparison.
+          New simulation execution from the frontend is not connected yet.
+        </p>
+
+        <Link
+          className="primary"
+          to="/simulation"
+        >
+          View Stored Simulation
+          <ArrowRight size={16} />
         </Link>
       </div>
     </Card>
   );
 }
-export function ForecastSummary({ forecast }: { forecast: Forecast }) {
+
+export function ForecastSummary({
+  forecast,
+}: {
+  forecast: Forecast;
+}) {
   return (
     <div className="stats">
       <Stat
-        label="Forecasted demand"
+        label={
+          forecast.filters.region === "All Regions"
+            ? "Forecasted demand"
+            : "Allocated regional demand"
+        }
         value={whole(forecast.demand)}
-        note="Units across the forecast period"
+        note={
+          forecast.filters.region === "All Regions"
+            ? "Units across the forecast period"
+            : "Product forecast × historical regional share"
+        }
       />
+
       <Stat
         label="Products covered"
         value={whole(forecast.products)}
         note={forecast.filters.product}
       />
+
       <Stat
-        label="Locations covered"
+        label="Regions covered"
         value={whole(forecast.regions)}
         note={forecast.filters.region}
       />
+
       <Stat
         label="Selected forecast model"
         value={forecast.selectedModel}
@@ -153,63 +208,132 @@ export function ForecastSummary({ forecast }: { forecast: Forecast }) {
     </div>
   );
 }
-export function ComparisonTable({ kpis }: { kpis: KPI[] }) {
-  if (!kpis.length) return <State />;
+
+export function ComparisonTable({
+  kpis,
+}: {
+  kpis: KPI[];
+}) {
+  if (!kpis.length) {
+    return <State />;
+  }
+
   return (
     <div className="table-scroll">
       <table>
         <thead>
           <tr>
             <th>KPI</th>
+
             <th className="numeric">
               <ScenarioBadge scenario="Centralized" />
             </th>
+
             <th className="numeric">
               <ScenarioBadge scenario="Decentralized" />
             </th>
-            <th className="numeric">Delta¹</th>
-            <th>Better performer</th>
-            <th>Benchmark</th>
+
+            <th className="numeric">
+              Delta¹
+            </th>
+
+            <th>
+              Better performer
+            </th>
+
+            <th>
+              Benchmark
+            </th>
           </tr>
         </thead>
+
         <tbody>
           {kpis.map((k) => (
             <tr key={k.key}>
               <th>{k.label}</th>
+
               <td className="numeric">
-                {value(k.centralized, k.unit, k.status)}
+                {value(
+                  k.centralized,
+                  k.unit,
+                  k.status,
+                )}
               </td>
+
               <td className="numeric">
-                {value(k.decentralized, k.unit, k.status)}
+                {value(
+                  k.decentralized,
+                  k.unit,
+                  k.status,
+                )}
               </td>
-              <td className="numeric">{delta(k)}</td>
-              <td>{better(k)}</td>
+
+              <td className="numeric">
+                {delta(k)}
+              </td>
+
               <td>
-                <span>
-                  {k.direction === "lower"
-                    ? "≤ "
-                    : k.direction === "range"
-                      ? ""
-                      : "≥ "}
-                  {value(k.benchmark, k.unit)}
-                  {k.upper ? ` – ${value(k.upper, k.unit)}` : ""}
-                </span>
-                <small>
-                  Centralized {benchmarkResult(k.centralized, k)} ·
-                  Decentralized {benchmarkResult(k.decentralized, k)}
-                </small>
+                {better(k)}
+              </td>
+
+              <td>
+                {k.benchmark !== undefined ? (
+                  <>
+                    <span>
+                      {k.direction === "lower"
+                        ? "≤ "
+                        : k.direction === "range"
+                          ? ""
+                          : "≥ "}
+
+                      {value(
+                        k.benchmark,
+                        k.unit,
+                      )}
+
+                      {k.upper !== undefined
+                        ? ` – ${value(
+                            k.upper,
+                            k.unit,
+                          )}`
+                        : ""}
+                    </span>
+
+                    <small>
+                      Centralized{" "}
+                      {benchmarkResult(
+                        k.centralized,
+                        k,
+                      )}{" "}
+                      · Decentralized{" "}
+                      {benchmarkResult(
+                        k.decentralized,
+                        k,
+                      )}
+                    </small>
+                  </>
+                ) : (
+                  <span className="muted">
+                    No approved benchmark
+                  </span>
+                )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+
       <p className="table-note">
-        ¹ Decentralized minus centralized. Percentage differences are percentage
-        points (pp). Benchmarks require validation.
+        ¹ Decentralized minus centralized.
+        Percentage differences are percentage
+        points (pp). Benchmark results are shown
+        only when an approved benchmark is
+        available.
       </p>
     </div>
   );
 }
+
 export function NextLink({
   to,
   children,
@@ -218,7 +342,10 @@ export function NextLink({
   children: ReactNode;
 }) {
   return (
-    <Link className="text-link" to={to}>
+    <Link
+      className="text-link"
+      to={to}
+    >
       {children}
       <ArrowUpRight size={16} />
     </Link>

@@ -26,7 +26,7 @@ export default function Overview() {
         title="Decision Support Overview"
         action={
           <Link className="primary" to={ready ? "/simulation" : "/forecast"}>
-            {ready ? "Run Comparison" : "View Forecasts"}
+            {ready ? "View Stored Simulation" : "View Forecasts"}
             <ArrowRight size={16} />
           </Link>
         }
@@ -86,12 +86,17 @@ export default function Overview() {
               <span className="scenario-line decentralized" />
               <div>
                 <h3>Decentralized</h3>
-                <p>Supplier → Regional hubs → Customers</p>
+                <p>Supplier → Manila → Regional hubs → Customers</p>
+                <p className="muted">
+                  Manila also serves applicable customer demand.
+                </p>
               </div>
             </div>
             <div className="run-summary">
               <strong>
-                {comparison ? "Results available" : "Ready for comparison"}
+                {comparison
+                  ? "Stored results available"
+                  : "No stored comparison available"}
               </strong>
             </div>
             <Link

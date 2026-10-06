@@ -1,120 +1,287 @@
+import { Card, NoResults, PageHeader, State } from "../components/ui";
 import {
-  Card,
-  NoResults,
-  PageHeader,
-  ScenarioBadge,
-  State,
-} from "../components/ui";
+  CostReadinessDetails,
+  StoredSimulationDetails,
+} from "../components/StoredSimulationDetails";
 import { useAnalysisContext, useResource } from "../services/state";
 import { decisionSupportService } from "../services/api";
-import type { Comparison } from "../types";
-import { value, delta, whole, unavailable } from "../utils/format";
-function Results({ comparison: c }: { comparison: Comparison }) {
-  const r = useResource(() => decisionSupportService.get(c), [c.id]);
-  if (r.loading || r.error || !r.data)
-    return (
-      <State
-        loading={r.loading}
-        error={r.error}
-        retry={r.retry}
-        empty="Recommendation unavailable for this comparison"
-      />
-    );
-  const rec = r.data;
-  if ((rec.status && rec.status !== "READY") || !rec.scenario)
-    return <State empty={unavailable(rec.status)} />;
-  const cost = c.kpis.find((k) => k.key === "cost");
+import type { Comparison, KPI, Scenario } from "../types";
+import { better, isAvailable, value } from "../utils/format";
+
+const scenarios: Scenario[] = ["Centralized", "Decentralized"];
+const comparableServiceKeys = new Set([
+  "leadTime",
+  "service",
+  "stockoutOccurrence",
+  "stockoutEventRate",
+  "orderFulfillmentRate",
+  "productAvailability",
+]);
+
+function MetricResult({ kpi, scenario }: { kpi?: KPI; scenario: Scenario }) {
+  const evidence = kpi?.evidence?.[scenario];
   return (
     <>
-      <section className={`card recommendation ${rec.scenario.toLowerCase()}`}>
-        <div className="eyebrow">RECOMMENDED CONFIGURATION</div>
-        <h2>
-          <ScenarioBadge scenario={rec.scenario} /> distribution
-        </h2>
-        <p>{rec.summary}</p>
-        <div className="recommendation-meta">
-          Demand basis: {whole(c.forecast.demand)} units ·{" "}
-          {c.forecast.filters.period} · {c.forecast.selectedModel}
-        </div>
-      </section>
-      <div className="grid">
-        <Card title="Cost evidence">
-          {!cost && <State />}
-          {cost && (
-            <dl className="details">
-              <div>
-                <dt>Centralized logistics cost</dt>
-                <dd>{value(cost.centralized, cost.unit, cost.status)}</dd>
-              </div>
-              <div>
-                <dt>Decentralized logistics cost</dt>
-                <dd>{value(cost.decentralized, cost.unit, cost.status)}</dd>
-              </div>
-              <div>
-                <dt>Decentralized minus centralized</dt>
-                <dd>{delta(cost)}</dd>
-              </div>
-            </dl>
-          )}
-        </Card>
-        <Card title="Key trade-off">
-          <p className="tradeoff-copy">{rec.tradeoff}</p>
-        </Card>
+      <strong>{evidence?.status ?? "NOT_READY"}</strong>
+      <div>
+        {kpi && evidence?.status === "READY" && isAvailable(evidence.value)
+          ? value(evidence.value, kpi.unit, evidence.status)
+          : "Not supplied"}
       </div>
-      <Card title="Service and operational evidence">
+    </>
+  );
+}
+
+function MetricNotes({ kpi }: { kpi: KPI }) {
+  return (
+    <details>
+      <summary>{kpi.label} · stored definitions and notes</summary>
+      {scenarios.map((scenario) => {
+        const evidence = kpi.evidence?.[scenario];
+        return (
+          <section key={scenario}>
+            <h3>{scenario}</h3>
+            <p>Stored status: {evidence?.rawStatus ?? "Not supplied"}</p>
+            <p>
+              Calculation basis: {evidence?.calculationBasis ?? "Not supplied"}
+            </p>
+            <p>Stored notes: {evidence?.notes ?? "Not supplied"}</p>
+          </section>
+        );
+      })}
+    </details>
+  );
+}
+
+function Results({ comparison: c }: { comparison: Comparison }) {
+  const r = useResource(
+    () => decisionSupportService.get(c),
+    [c.id, c.recommendation],
+  );
+  // Recommendation loading/readiness must not hide already stored KPI evidence.
+  const rec = c.recommendation ?? r.data;
+  const serviceKpis = c.kpis.filter(
+    (k) => k.key !== "cost" && k.key !== "resourceUtilization",
+  );
+  const cost = c.kpis.find((k) => k.key === "cost");
+  const resource = c.kpis.find((k) => k.key === "resourceUtilization");
+  const finalReady =
+    rec?.status === "READY" &&
+    rec.costComparisonStatus === "READY" &&
+    rec.serviceComparisonStatus === "READY" &&
+    cost?.status === "READY" &&
+    scenarios.every((scenario) => {
+      const evidence = cost.evidence?.[scenario];
+      return evidence?.status === "READY" && isAvailable(evidence.value);
+    }) &&
+    Boolean(rec.scenario);
+
+  return (
+    <>
+      <Card title="Stored simulation evidence">
+        <StoredSimulationDetails run={c.storedRun} />
+      </Card>
+      <Card title="Service findings">
+        <p>
+          These are stored service results. Each metric comparison supports
+          review; it does not establish the final cost-service decision.
+        </p>
+        <p>
+          Service comparison status:{" "}
+          <strong>{rec?.serviceComparisonStatus ?? "NOT_READY"}</strong>
+        </p>
+        <p>
+          Stored service-side scenario: {rec?.serviceWinner ?? "Not supplied"}
+        </p>
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
                 <th>Measure</th>
-                <th className="numeric">Centralized</th>
-                <th className="numeric">Decentralized</th>
-                <th className="numeric">Delta</th>
+                <th>Centralized</th>
+                <th>Decentralized</th>
+                <th>Better service result</th>
               </tr>
             </thead>
             <tbody>
-              {!c.kpis.some((k) => k.key !== "cost") && (
+              {!serviceKpis.length && (
                 <tr>
-                  <td colSpan={4}>No data available</td>
+                  <td colSpan={4}>Service KPI results not supplied.</td>
                 </tr>
               )}
-              {c.kpis
-                .filter((k) => k.key !== "cost")
-                .map((k) => (
-                  <tr key={k.key}>
-                    <th>{k.label}</th>
-                    <td className="numeric">
-                      {value(k.centralized, k.unit, k.status)}
-                    </td>
-                    <td className="numeric">
-                      {value(k.decentralized, k.unit, k.status)}
-                    </td>
-                    <td className="numeric">{delta(k)}</td>
-                  </tr>
-                ))}
+              {serviceKpis.map((k) => (
+                <tr key={k.key}>
+                  <th>{k.label}</th>
+                  <td>
+                    <MetricResult kpi={k} scenario="Centralized" />
+                  </td>
+                  <td>
+                    <MetricResult kpi={k} scenario="Decentralized" />
+                  </td>
+                  <td>
+                    {k.status !== "READY"
+                      ? (k.status ?? "NOT_READY")
+                      : comparableServiceKeys.has(k.key)
+                        ? better(k)
+                        : "Comparison direction not supplied"}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
+        {serviceKpis.map((k) => (
+          <MetricNotes key={k.key} kpi={k} />
+        ))}
       </Card>
-      <Card title="Recommendation basis">
-        {!rec.basis.length && <State />}
-        <ul className="basis-list">
-          {rec.basis.map((b) => (
-            <li key={b}>{b}</li>
-          ))}
-        </ul>
+      <Card title="Cost readiness">
+        <p>
+          Cost comparison status:{" "}
+          <strong>{rec?.costComparisonStatus ?? "NOT_READY"}</strong>
+        </p>
+        <p>
+          Total Logistics Cost must be complete before a final cost-service
+          recommendation can be generated. Incomplete or provisional components
+          do not establish a cost winner.
+        </p>
+        {scenarios.map((scenario) => (
+          <section key={scenario}>
+            <h3>{scenario} · Total Logistics Cost</h3>
+            <MetricResult kpi={cost} scenario={scenario} />
+            <p>
+              <strong>Stored TLC blockers: </strong>
+              {c.costEvidence
+                ?.find((s) => s.scenario === scenario)
+                ?.costs.find((entry) => entry.code === "TOTAL_LOGISTICS_COST")
+                ?.blockerMessage ?? "Not supplied"}
+            </p>
+          </section>
+        ))}
+        {cost && <MetricNotes kpi={cost} />}
+        <h3>Stored cost component readiness</h3>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Component</th>
+                <th>Status</th>
+                <th>Stored status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!c.costEvidence?.length && (
+                <tr>
+                  <td colSpan={4}>Cost readiness evidence not supplied.</td>
+                </tr>
+              )}
+              {c.costEvidence?.flatMap((scenario) =>
+                scenario.costs.map((entry) => (
+                  <tr key={`${scenario.scenario}:${entry.code}`}>
+                    <td>{scenario.scenario}</td>
+                    <th>{entry.name}</th>
+                    <td>{entry.status}</td>
+                    <td>{entry.rawStatus ?? "Not supplied"}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </div>
+        <CostReadinessDetails comparison={c} />
+      </Card>
+      <Card title="Resource Utilization">
+        {scenarios.map((scenario) => (
+          <section key={scenario}>
+            <h3>{scenario}</h3>
+            <MetricResult kpi={resource} scenario={scenario} />
+            <p>
+              {resource?.evidence?.[scenario]?.notes ??
+                "Resource-capacity evidence not supplied."}
+            </p>
+          </section>
+        ))}
+        <p>
+          Resource Utilization is NOT_READY while no defensible
+          resource-capacity denominator is available. A denominator has not been
+          estimated.
+        </p>
+        {resource && <MetricNotes kpi={resource} />}
+      </Card>
+      <Card title="Recommendation readiness">
+        {!rec && (
+          <State
+            loading={r.loading}
+            error={r.error}
+            retry={r.retry}
+            empty="Recommendation evidence not supplied."
+          />
+        )}
+        <dl className="details">
+          <div>
+            <dt>Recommendation status</dt>
+            <dd>{rec?.status ?? "NOT_READY"}</dd>
+          </div>
+          <div>
+            <dt>Stored status</dt>
+            <dd>{rec?.rawStatus ?? "Not supplied"}</dd>
+          </div>
+          <div>
+            <dt>Stored recommended scenario</dt>
+            <dd>{rec?.scenario ?? "Not supplied"}</dd>
+          </div>
+          <div>
+            <dt>Service comparison stored status</dt>
+            <dd>{rec?.rawServiceComparisonStatus ?? "Not supplied"}</dd>
+          </div>
+          <div>
+            <dt>Cost comparison stored status</dt>
+            <dd>{rec?.rawCostComparisonStatus ?? "Not supplied"}</dd>
+          </div>
+        </dl>
+        {finalReady ? (
+          <p>Stored cost-service recommendation: {rec?.scenario}</p>
+        ) : (
+          <p>
+            No final scenario winner is justified. A final cost-service
+            recommendation cannot be generated until the unresolved cost inputs
+            are completed and the comparison evidence is ready.
+          </p>
+        )}
+        <p>
+          <strong>Stored summary: </strong>
+          {rec?.summary ?? "Not supplied"}
+        </p>
+        <p>
+          <strong>Stored rationale: </strong>
+          {rec?.rationale ?? "Not supplied"}
+        </p>
+        <p>
+          <strong>Stored trade-off: </strong>
+          {rec?.tradeoff ?? "Not supplied"}
+        </p>
+        <h3>Stored recommendation basis</h3>
+        {rec?.basis.length ? (
+          <ul className="basis-list">
+            {rec.basis.map((b, i) => (
+              <li key={i}>{b}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>Not supplied</p>
+        )}
       </Card>
       <div className="disclaimer">
         <strong>Management judgment remains essential</strong>
         <p>
-          This recommendation is based on forecasted demand, available
-          historical data, and defined simulation assumptions. Final operational
+          The DSS provides evidence for decision support. Final operational
           decisions remain with MedTek management.
         </p>
       </div>
     </>
   );
 }
+
 export default function DecisionSupport() {
   const { comparison, comparisonLoading, comparisonError, retryComparison } =
     useAnalysisContext();

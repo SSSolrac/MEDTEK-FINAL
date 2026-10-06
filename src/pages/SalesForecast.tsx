@@ -14,7 +14,7 @@ export default function SalesForecast() {
   const controls = [
     {
       key: "period",
-      label: "Forecast period",
+      label: "Forecast year",
       options: catalog.data?.periods ?? [],
     },
     { key: "product", label: "Product", options: catalog.data?.products ?? [] },
@@ -74,7 +74,11 @@ export default function SalesForecast() {
         <>
           <div className="stats three">
             <Stat
-              label="Forecasted demand"
+              label={
+                f.data.filters.region === "All Regions"
+                  ? "Forecasted demand"
+                  : "Allocated regional demand"
+              }
               value={whole(f.data.demand)}
               note="Units · selected scope"
             />
@@ -89,19 +93,31 @@ export default function SalesForecast() {
               note={f.data.filters.period}
             />
           </div>
-          <Card title="Historical sales + forecast" subtitle="Weekly units">
+          <Card
+            title={
+              f.data.filters.region === "All Regions"
+                ? "Forecast demand outlook"
+                : "Regional demand allocation"
+            }
+            subtitle={
+              f.data.filters.region === "All Regions"
+                ? "Weekly forecast units"
+                : "Weekly units allocated using historical regional shares"
+            }
+          >
             <ForecastChart forecast={f.data} />
           </Card>
           <div className="demand-banner">
             <div>
-              <strong>Simulation demand input</strong>
+              <strong>Simulation-eligible demand · selected scope</strong>
               <p>
-                {whole(f.data.demand)} units · same forecast for both
-                configurations
+                {whole(f.data.simulationDemand)} units · {f.data.simulationEligibleProducts} of {f.data.products} products eligible.
+                Stored comparisons retain their original workload; applying
+                filters does not execute a simulation.
               </p>
             </div>
             <Link className="secondary" to="/simulation">
-              Use in comparison <ArrowRight size={16} />
+              View Stored Simulation <ArrowRight size={16} />
             </Link>
           </div>
           <ForecastMethodology forecast={f.data} />
@@ -130,7 +146,7 @@ export default function SalesForecast() {
           <div className="grid">
             <Card
               title="Model performance"
-              subtitle="Rolling-origin validation"
+              subtitle="Product-level rolling-origin validation"
             >
               {f.data.performance.length ? (
                 <div className="table-scroll">
@@ -173,7 +189,14 @@ export default function SalesForecast() {
                 </p>
               )}
             </Card>
-            <Card title="Forecast breakdown" subtitle="Weekly demand">
+            <Card
+              title={
+                f.data.filters.region === "All Regions"
+                  ? "Forecast breakdown"
+                  : "Regional allocation breakdown"
+              }
+              subtitle="Weekly demand"
+            >
               <div
                 className="table-scroll forecast-breakdown"
                 tabIndex={0}
@@ -184,7 +207,11 @@ export default function SalesForecast() {
                   <thead>
                     <tr>
                       <th>Week</th>
-                      <th className="numeric">Forecast (units)</th>
+                      <th className="numeric">
+                        {f.data.filters.region === "All Regions"
+                          ? "Forecast (units)"
+                          : "Allocated demand (units)"}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>

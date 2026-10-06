@@ -9,13 +9,16 @@ export interface Forecast {
   id: string;
   filters: Filters;
   demand: number;
+  simulationDemand: number;
   products: number;
+  simulationEligibleProducts: number;
   regions: number;
   selectedModel: Model | "Per-product selection";
   productModels: { product: string; model: Model }[];
   methodology: {
     frequency: "weekly";
     forecastYear: number;
+    demandBasis?: string;
     initialTrainingWeeks: number;
     validationHorizonWeeks: number;
     completedFolds: number | null;
@@ -32,18 +35,32 @@ export interface Forecast {
     bias: number;
   }[];
 }
-export type DataStatus = "READY" | "NOT_READY" | "LOADING" | "ERROR";
+export type DataStatus =
+  | "READY"
+  | "PROVISIONAL"
+  | "NOT_READY"
+  | "LOADING"
+  | "ERROR";
 export type MetricValue = number | null | "NOT_READY";
+export interface KPIEvidence {
+  value: number | null;
+  status: DataStatus;
+  rawStatus: string | null;
+  calculationBasis: string | null;
+  notes: string | null;
+}
 export interface KPI {
   status?: DataStatus;
+  code?: string;
   key: string;
   label: string;
-  unit: "peso" | "percent" | "days";
+  unit: "peso" | "percent" | "days" | "count";
   centralized: MetricValue;
   decentralized: MetricValue;
   direction: "lower" | "higher" | "range";
-  benchmark: number;
+  benchmark?: number;
   upper?: number;
+  evidence?: { Centralized: KPIEvidence | null; Decentralized: KPIEvidence | null };
 }
 export interface Settings {
   replications?: number;
@@ -51,15 +68,61 @@ export interface Settings {
 }
 export interface Recommendation {
   status?: DataStatus;
+  rawStatus: string | null;
+  serviceComparisonStatus: DataStatus;
+  rawServiceComparisonStatus: string | null;
+  costComparisonStatus: DataStatus;
+  rawCostComparisonStatus: string | null;
+  serviceWinner: Scenario | null;
+  costWinner: Scenario | null;
   scenario: Scenario | null;
-  summary: string;
-  tradeoff: string;
+  summary: string | null;
+  tradeoff: string | null;
+  rationale: string | null;
   basis: string[];
+}
+export interface StoredRunMetadata {
+  simulationRunId: number;
+  forecastRunId: number | null;
+  status: DataStatus;
+  rawStatus: string | null;
+  seed: number | null;
+  horizonDays: number | null;
+  workloadHash: string | null;
+  createdAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  scenarios: {
+    scenarioResultId: number;
+    scenario: Scenario;
+    status: DataStatus;
+    rawStatus: string | null;
+  }[];
+  linkedForecast: {
+    forecastRunId: number;
+    status: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    inputHash: string | null;
+  } | null;
+}
+export interface CostEvidence {
+  code: string;
+  name: string;
+  amount: number | null;
+  currency: string | null;
+  status: DataStatus;
+  rawStatus: string | null;
+  provisional: boolean | null;
+  costBasis: string | null;
+  blockerMessage: string | null;
+  notes: string | null;
 }
 export interface Comparison {
   id: string;
-  createdAt: string;
-  forecast: Forecast;
+  createdAt: string | null;
+  forecast: Forecast | null;
+  storedRun?: StoredRunMetadata | null;
   settings: Settings;
   kpis: KPI[];
   costs: {
@@ -68,21 +131,68 @@ export interface Comparison {
     Decentralized: MetricValue;
   }[];
   recommendation: Recommendation | null;
+  costEvidence?: {
+    scenario: Scenario;
+    status: DataStatus;
+    rawStatus: string | null;
+    costs: CostEvidence[];
+  }[];
 }
+export type EvidenceScope = "STORED_RUN" | "CURRENT_CONFIGURATION" | "SUPPORTING_REFERENCE";
+export type AssumptionGroup =
+  | "STORED_RUN_PARAMETERS"
+  | "NETWORK_CONFIGURATION"
+  | "METHODOLOGY"
+  | "COST_READINESS"
+  | "UNRESOLVED_INPUTS";
 export interface Assumption {
+  id: string;
   parameter: string;
-  value: string;
-  unit: string;
-  scenario: string;
-  source: string;
-  status: string;
+  value: string | number | boolean | { min: number | null; max: number | null } | null;
+  unit: string | null;
+  scenario: Scenario | null;
+  sourceId: string;
+  rawStatus: string | null;
+  readiness: DataStatus;
+  applied: boolean | null;
+  notes: string | null;
+  group: AssumptionGroup;
 }
 export interface Historical {
-  period: string;
+  period: { from: string; to: string };
   scope: string;
-  monthly: { period: string; sales: number }[];
-  regions: { name: string; units: number }[];
-  products: { name: string; units: number }[];
+  quantityBasis: string;
+  regionField: string;
+  categoryField: string;
+  monthly: { period: string; sales: number; recordCount: number; sourceRecordCount: number }[];
+  regions: { name: string; units: number; recordCount: number }[];
+  products: { name: string; units: number; recordCount: number }[];
+  quality: {
+    coveredPeriod: { from: string; to: string } | null;
+    coveredMonths: number | null;
+    expectedMonths: number;
+    missingMonths: string[] | null;
+    recordCount: number | null;
+    sourceRecordCount: number | null;
+    excludedRecordCount: number | null;
+    totalUnits: number | null;
+    missingRegionRows: number | null;
+    intercoRows: number | null;
+    unclassifiedCategoryRows: number | null;
+    notes: string[];
+  };
+  availability: Record<"monthly" | "regions" | "products", {
+    status: DataStatus;
+    rawStatus?: string | null;
+    reason: string | null;
+  }>;
+  sources: {
+    name: string;
+    periodFrom: string | null;
+    periodTo: string | null;
+    sourceRecordCount: number | null;
+    eligibleRecordCount: number | null;
+  }[];
 }
 
 export interface ForecastOptions {
@@ -96,10 +206,38 @@ export interface User {
   email: string;
 }
 export interface DataSource {
+  id: string;
   name: string;
-  status: string;
+  availability: string | null;
+  evidenceScope: EvidenceScope | null;
+  runBinding: boolean | null;
 }
 export interface AssumptionsData {
+  context: { simulationRunId: number; forecastRunId: number | null };
   assumptions: Assumption[];
   sources: DataSource[];
+  networks: {
+    scenario: Scenario;
+    flow: string | null;
+    rawFlow: string | null;
+    sourceId: string;
+    evidenceScope: EvidenceScope;
+    runBinding: boolean;
+    hubs: string[];
+    mappings: {
+      region: string | null;
+      hub: string | null;
+      share: number | null;
+      fallbackHub: string | null;
+      rawStatus: string | null;
+      notes: string | null;
+      sourceId: string;
+    }[];
+    fallbackRules: string[];
+  }[];
+  costEvidence: {
+    status: DataStatus;
+    blockers: { scenario: Scenario | null; text: string }[];
+    notes: { scenario: Scenario | null; text: string }[];
+  };
 }

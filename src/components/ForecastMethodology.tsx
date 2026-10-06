@@ -22,6 +22,7 @@ export function ForecastMethodology({ forecast }: { forecast: Forecast }) {
           <dd>{method.completedFolds ?? "Not supplied"}</dd>
         </div>
       </dl>
+      {method.demandBasis && <p className="muted">{method.demandBasis}</p>}
       <p className="muted">
         Selected per product · refitted on full history · stored weekly
         forecasts
