@@ -490,3 +490,58 @@ CREATE TABLE import_artifacts (
 	CONSTRAINT ck_import_artifact_hash_length CHECK (length(sha256) = 64),
 	FOREIGN KEY(run_import_id) REFERENCES run_imports (run_import_id)
 );
+
+
+-- Additive manuscript weighted evaluation persistence.
+
+CREATE TABLE weighted_evaluations (
+	evaluation_id INTEGER NOT NULL,
+	simulation_run_id INTEGER NOT NULL,
+	scoring_rule_version VARCHAR(100) NOT NULL,
+	scoring_rule_sha256 VARCHAR(64) NOT NULL,
+	evaluation_status VARCHAR(30) NOT NULL,
+	centralized_score DECIMAL(24, 10),
+	decentralized_score DECIMAL(24, 10),
+	score_difference DECIMAL(24, 10),
+	rule_json TEXT NOT NULL,
+	result_json TEXT NOT NULL,
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	PRIMARY KEY (evaluation_id),
+	CONSTRAINT uq_weighted_run_rule UNIQUE (simulation_run_id, scoring_rule_version),
+	FOREIGN KEY(simulation_run_id) REFERENCES simulation_runs (simulation_run_id)
+);
+
+CREATE TABLE weighted_scenario_evaluations (
+	scenario_evaluation_id INTEGER NOT NULL,
+	evaluation_id INTEGER NOT NULL,
+	scenario VARCHAR(30) NOT NULL,
+	evaluation_status VARCHAR(30) NOT NULL,
+	overall_score DECIMAL(24, 10),
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	PRIMARY KEY (scenario_evaluation_id),
+	CONSTRAINT uq_weighted_scenario UNIQUE (evaluation_id, scenario),
+	FOREIGN KEY(evaluation_id) REFERENCES weighted_evaluations (evaluation_id)
+);
+
+CREATE TABLE weighted_kpi_evaluations (
+	item_id INTEGER NOT NULL,
+	scenario_evaluation_id INTEGER NOT NULL,
+	kpi_code VARCHAR(100) NOT NULL,
+	raw_value DECIMAL(24, 10),
+	raw_status VARCHAR(40) NOT NULL,
+	weight DECIMAL(6, 3) NOT NULL,
+	direction VARCHAR(30) NOT NULL,
+	normalization_status VARCHAR(40) NOT NULL,
+	normalization_method VARCHAR(100),
+	normalization_parameters_json TEXT NOT NULL,
+	normalized_score DECIMAL(24, 10),
+	weighted_contribution DECIMAL(24, 10),
+	benchmark_status VARCHAR(30) NOT NULL,
+	benchmark_json TEXT NOT NULL,
+	blocker TEXT,
+	provenance_json TEXT NOT NULL,
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	PRIMARY KEY (item_id),
+	CONSTRAINT uq_weighted_kpi UNIQUE (scenario_evaluation_id, kpi_code),
+	FOREIGN KEY(scenario_evaluation_id) REFERENCES weighted_scenario_evaluations (scenario_evaluation_id)
+);

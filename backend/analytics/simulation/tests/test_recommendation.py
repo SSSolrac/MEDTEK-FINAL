@@ -9,7 +9,9 @@ import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
-from analytics.simulation.recommendation import build_recommendation, SERVICE_DIRECTIONS, comparable_cost_winner
+from analytics.simulation.recommendation import build_recommendation, build_manuscript_recommendation, SERVICE_DIRECTIONS, comparable_cost_winner
+from analytics.simulation.scoring_rules import manuscript_rule
+from analytics.simulation.weighted_evaluation import build_weighted_evaluation
 from analytics.simulation.runner import demand_workload_hash
 from api.routes.simulation import router
 from database.database import get_db
@@ -180,7 +182,7 @@ class RecommendationTests(unittest.TestCase):
             return q
         db.query.side_effect=query
         app=FastAPI();app.include_router(router);app.dependency_overrides[get_db]=lambda:db
-        with TestClient(app) as client:
+        with patch('api.routes.simulation.read_evaluation', return_value=build_weighted_evaluation(self.costs,self.kpis)), TestClient(app) as client:
             response=client.get('/api/simulation/runs/7/recommendation')
         self.assertEqual(response.status_code,200)
         data=response.json()
@@ -199,9 +201,10 @@ class RecommendationTests(unittest.TestCase):
         names={v:k for k,v in KPI_CODE_MAP.items()}
         kpis=self.kpis.assign(KPI=self.kpis.KPI_Code.map(names))
         frames={'run_summary':summary,'kpi_comparison':kpis,'cost_comparison':costs,'demand_input':demand}
-        bundle=MagicMock();bundle.content.side_effect=lambda key:frames[key].to_csv(index=False).encode()
+        bundle=MagicMock();bundle.content.side_effect=lambda key:json.dumps(manuscript_rule()).encode() if key=='scoring_rule' else frames[key].to_csv(index=False).encode()
         db=MagicMock();session=MagicMock();session.__enter__.return_value=db
-        with patch('database.import_simulation_outputs.checked_database_path'), \
+        with patch('database.import_simulation_outputs.ensure_evaluation_schema'), \
+             patch('database.import_simulation_outputs.checked_database_path'), \
              patch('database.import_simulation_outputs.snapshot_bundle',return_value=bundle) as snapshot, \
              patch('database.import_simulation_outputs.import_transaction'), \
              patch('database.import_simulation_outputs.Session',return_value=session), \
@@ -210,9 +213,9 @@ class RecommendationTests(unittest.TestCase):
              patch('database.import_simulation_outputs.register_import'):
             import_simulation_outputs(database_path='unused',forecast_run_id=1,summary_path='unused',
                 kpi_path='unused',cost_path='unused',demand_path='unused',archive_dir='unused')
-        self.assertEqual(snapshot.call_args.kwargs['interpretation_version'], 'SIMULATION_V2_RECOMMENDATION')
+        self.assertEqual(snapshot.call_args.kwargs['interpretation_version'], 'SIMULATION_V3_WEIGHTED_EVALUATION')
         record=next(c.args[0] for c in db.add.call_args_list if isinstance(c.args[0],Recommendation))
-        expected=build_recommendation(costs,kpis)
+        expected=build_manuscript_recommendation(costs,kpis)
         for key,value in expected.persistence_fields().items():self.assertEqual(getattr(record,key),value)
         self.assertIsNone(record.recommended_scenario)
 

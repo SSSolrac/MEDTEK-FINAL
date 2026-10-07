@@ -1,3 +1,5 @@
+import json
+from analytics.simulation.scoring_rules import manuscript_rule
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -193,11 +195,12 @@ class ComparableCostTests(unittest.TestCase):
                 frames = {'run_summary': summary, 'kpi_comparison': kpis,
                           'cost_comparison': costs, 'demand_input': demand}
                 bundle = MagicMock()
-                bundle.content.side_effect = lambda key: frames[key].to_csv(index=False).encode()
+                bundle.content.side_effect = lambda key: json.dumps(manuscript_rule()).encode() if key=="scoring_rule" else frames[key].to_csv(index=False).encode()
                 db = MagicMock()
                 session = MagicMock(); session.__enter__.return_value = db
                 transaction = MagicMock()
-                with patch('database.import_simulation_outputs.checked_database_path'), \
+                with patch('database.import_simulation_outputs.ensure_evaluation_schema'), \
+                     patch('database.import_simulation_outputs.checked_database_path'), \
                      patch('database.import_simulation_outputs.snapshot_bundle', return_value=bundle), \
                      patch('database.import_simulation_outputs.import_transaction', return_value=transaction), \
                      patch('database.import_simulation_outputs.Session', return_value=session), \

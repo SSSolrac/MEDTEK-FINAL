@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.database import get_db
+from database.weighted_evaluations import read_evaluation
+
 from database.models import (
     CostResult,
     ForecastRun,
@@ -241,15 +243,18 @@ def get_simulation_recommendation(
             detail="Recommendation not found.",
         )
 
+    evaluation = read_evaluation(db, simulation_run_id)
+    final_scenario = recommendation.recommended_scenario if evaluation['evaluation_status'] == 'READY' else None
+    final_status = recommendation.status if final_scenario is not None or recommendation.recommended_scenario is None else 'NOT_READY'
     return {
         "simulation_run_id":
             simulation_run_id,
 
         "status":
-            recommendation.status,
+            final_status,
 
         "recommended_scenario":
-            recommendation.recommended_scenario,
+            final_scenario,
 
         "cost_winner":
             recommendation.cost_winner,
@@ -271,7 +276,23 @@ def get_simulation_recommendation(
 
         "rationale":
             recommendation.rationale,
+        "evaluation_status": evaluation['evaluation_status'],
+        "scoring_rule_version": evaluation['scoring_rule_version'],
+        "centralized_score": evaluation['centralized_score'],
+        "decentralized_score": evaluation['decentralized_score'],
+        "score_difference": evaluation['score_difference'],
+        "scoring_blockers": evaluation['evaluation_blockers'],
+        "diagnostic_status": recommendation.status,
+        "diagnostic_recommended_scenario": recommendation.recommended_scenario,
     }
+@router.get("/runs/{simulation_run_id}/evaluation")
+def get_simulation_evaluation(simulation_run_id: int, db: Session = Depends(get_db)):
+    run = db.query(SimulationRun).filter(SimulationRun.simulation_run_id == simulation_run_id).first()
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    return {"simulation_run_id": simulation_run_id, **read_evaluation(db, simulation_run_id)}
+
+
 @router.get("/runs/latest")
 def get_latest_simulation_run(
     db: Session = Depends(get_db),

@@ -1,4 +1,7 @@
 import argparse
+import json
+from pathlib import Path
+import tempfile
 from io import BytesIO
 import math
 import re
@@ -6,7 +9,10 @@ import pandas as pd
 from sqlalchemy.orm import Session
 from analytics.simulation.runner import demand_workload_hash
 from analytics.simulation.kpi_contract import KPI_CODE_MAP
-from analytics.simulation.recommendation import build_recommendation, comparable_cost_winner
+from analytics.simulation.recommendation import build_manuscript_recommendation, comparable_cost_winner
+from analytics.simulation.scoring_rules import manuscript_rule
+from analytics.simulation.weighted_evaluation import build_weighted_evaluation, validate_rule
+from database.weighted_evaluations import ensure_evaluation_schema, persist_evaluation
 from database.import_manifest import (
     checked_database_path, find_import, import_transaction, register_import, snapshot_bundle,
 )
@@ -247,15 +253,20 @@ def validate_forecast_link(connection, forecast_run_id, demand):
         raise ValueError("Demand workload does not match the linked forecast.")
 
 
-def import_simulation_outputs(*, database_path, forecast_run_id, summary_path, kpi_path, cost_path, demand_path, archive_dir):
+def import_simulation_outputs(*, database_path, forecast_run_id, summary_path, kpi_path, cost_path, demand_path, archive_dir, scoring_rule=None):
     checked_database_path(database_path)
     if type(forecast_run_id) is not int or forecast_run_id <= 0:
         raise ValueError("An explicit positive forecast_run_id is required.")
-    bundle = snapshot_bundle(
-        "SIMULATION", {"run_summary": summary_path, "kpi_comparison": kpi_path,
-                       "cost_comparison": cost_path, "demand_input": demand_path},
-        archive_dir, interpretation_version="SIMULATION_V2_RECOMMENDATION", forecast_run_id=forecast_run_id,
-    )
+    rule = validate_rule(manuscript_rule() if scoring_rule is None else scoring_rule)
+    with tempfile.TemporaryDirectory(prefix="medtek-scoring-rule-") as directory:
+        rule_path = Path(directory) / "SCORING_RULE.json"
+        rule_path.write_text(json.dumps(rule, sort_keys=True, allow_nan=False))
+        bundle = snapshot_bundle(
+            "SIMULATION", {"run_summary": summary_path, "kpi_comparison": kpi_path,
+                           "cost_comparison": cost_path, "demand_input": demand_path, "scoring_rule": rule_path},
+            archive_dir, interpretation_version="SIMULATION_V3_WEIGHTED_EVALUATION", forecast_run_id=forecast_run_id,
+        )
+    rule = validate_rule(json.loads(bundle.content("scoring_rule")))
     summary = pd.read_csv(BytesIO(bundle.content("run_summary")), low_memory=False)
     kpis = pd.read_csv(BytesIO(bundle.content("kpi_comparison")), low_memory=False)
     costs = pd.read_csv(BytesIO(bundle.content("cost_comparison")), low_memory=False)
@@ -621,7 +632,10 @@ def import_simulation_outputs(*, database_path, forecast_run_id, summary_path, k
                 db.add(result)
                 cost_count += 1
         # Pure cost-service interpretation; persistence does not decide winners.
-        decision = build_recommendation(costs, kpis)
+        ensure_evaluation_schema(connection)
+        evaluation = build_weighted_evaluation(costs, kpis, scoring_rule=rule)
+        persist_evaluation(db, simulation_run.simulation_run_id, evaluation)
+        decision = build_manuscript_recommendation(costs, kpis, evaluation=evaluation)
         recommendation = Recommendation(
             simulation_run_id=simulation_run.simulation_run_id,
             **decision.persistence_fields(),

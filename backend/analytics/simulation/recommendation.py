@@ -197,3 +197,40 @@ def build_recommendation(costs: pd.DataFrame, kpis: pd.DataFrame) -> Recommendat
     details.extend(limitations)
     return RecommendationResult(status, recommended, cost_winner, service_winner, summary,
         ' '.join(details), cost_status, service_status, relative, benchmarks, directions, limitations, difference)
+
+
+def build_manuscript_recommendation(costs, kpis, *, evaluation=None):
+    """Authoritative final recommendation gated by weighted evaluation.
+
+    build_recommendation remains the original diagnostic cost/service comparison.
+    Its winners, benchmarks, directions and limitations are retained unchanged.
+    """
+    from dataclasses import replace
+    from analytics.simulation.weighted_evaluation import build_weighted_evaluation
+    diagnostic = build_recommendation(costs, kpis)
+    evaluation = evaluation if evaluation is not None else build_weighted_evaluation(costs, kpis)
+    winner = None
+    status = 'NOT_READY'
+    reason = 'Final manuscript-weighted recommendation is withheld: strict TLC, all seven KPI inputs and approved fixed normalization scales are required.'
+    if evaluation['evaluation_status'] == 'READY':
+        difference = evaluation['score_difference']
+        if abs(difference) <= SERVICE_TOLERANCE:
+            status = 'PROVISIONAL'
+            reason = 'Approved weighted scores tie; no final scenario is selected.'
+        else:
+            candidate = 'DECENTRALIZED' if difference > 0 else 'CENTRALIZED'
+            scenario = next(s for s in evaluation['scenarios'] if s['scenario'] == candidate)
+            acceptable = all(item['benchmark_status'] in {'PASS', 'NOT_APPLICABLE'} for item in scenario['items'])
+            if acceptable:
+                winner, status = candidate, 'READY'
+                reason = f'{candidate.title()} is recommended under the modeled conditions using the approved manuscript-weighted rule.'
+            else:
+                status = 'PROVISIONAL'
+                reason = 'The weighted leading scenario fails one or more manuscript-proposed service benchmarks; no final recommendation is issued.'
+    evidence = (f'{diagnostic.relative_evidence_direction.title()} has the stronger diagnostic relative cost-service profile. '
+                if diagnostic.relative_evidence_direction else 'Diagnostic cost/service evidence remains separate from weighted evaluation. ')
+    decision = replace(diagnostic, status=status, recommended_scenario=winner,
+        recommendation_summary=evidence + reason,
+        rationale=diagnostic.rationale + ' ' + reason,
+        limitations=diagnostic.limitations + ([reason] if status != 'READY' else []))
+    return decision

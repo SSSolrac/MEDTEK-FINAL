@@ -765,3 +765,52 @@ class ImportArtifact(Base):
         CheckConstraint("byte_size >= 0", name="ck_import_artifact_size"),
         CheckConstraint("length(sha256) = 64", name="ck_import_artifact_hash_length"),
     )
+
+
+class WeightedEvaluation(Base):
+    __tablename__ = 'weighted_evaluations'
+    __table_args__ = (UniqueConstraint('simulation_run_id', 'scoring_rule_version', name='uq_weighted_run_rule'),)
+    evaluation_id = Column(ID_TYPE, primary_key=True, autoincrement=True)
+    simulation_run_id = Column(ID_TYPE, ForeignKey('simulation_runs.simulation_run_id'), nullable=False)
+    scoring_rule_version = Column(String(100), nullable=False)
+    scoring_rule_sha256 = Column(String(64), nullable=False)
+    evaluation_status = Column(String(30), nullable=False)
+    centralized_score = Column(DECIMAL(24, 10))
+    decentralized_score = Column(DECIMAL(24, 10))
+    score_difference = Column(DECIMAL(24, 10))
+    rule_json = Column(Text, nullable=False)
+    result_json = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+
+
+class WeightedScenarioEvaluation(Base):
+    __tablename__ = 'weighted_scenario_evaluations'
+    __table_args__ = (UniqueConstraint('evaluation_id', 'scenario', name='uq_weighted_scenario'),)
+    scenario_evaluation_id = Column(ID_TYPE, primary_key=True, autoincrement=True)
+    evaluation_id = Column(ID_TYPE, ForeignKey('weighted_evaluations.evaluation_id'), nullable=False)
+    scenario = Column(String(30), nullable=False)
+    evaluation_status = Column(String(30), nullable=False)
+    overall_score = Column(DECIMAL(24, 10))
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+
+
+class WeightedKPIEvaluation(Base):
+    __tablename__ = 'weighted_kpi_evaluations'
+    __table_args__ = (UniqueConstraint('scenario_evaluation_id', 'kpi_code', name='uq_weighted_kpi'),)
+    item_id = Column(ID_TYPE, primary_key=True, autoincrement=True)
+    scenario_evaluation_id = Column(ID_TYPE, ForeignKey('weighted_scenario_evaluations.scenario_evaluation_id'), nullable=False)
+    kpi_code = Column(String(100), nullable=False)
+    raw_value = Column(DECIMAL(24, 10))
+    raw_status = Column(String(40), nullable=False)
+    weight = Column(DECIMAL(6, 3), nullable=False)
+    direction = Column(String(30), nullable=False)
+    normalization_status = Column(String(40), nullable=False)
+    normalization_method = Column(String(100))
+    normalization_parameters_json = Column(Text, nullable=False)
+    normalized_score = Column(DECIMAL(24, 10))
+    weighted_contribution = Column(DECIMAL(24, 10))
+    benchmark_status = Column(String(30), nullable=False)
+    benchmark_json = Column(Text, nullable=False)
+    blocker = Column(Text)
+    provenance_json = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())

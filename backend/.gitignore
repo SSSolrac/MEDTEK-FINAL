@@ -3,3 +3,13 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+
+# Private/generated runtime artifacts; source-only changes must stay reviewable.
+.env.*
+backups/
+runtime_archives/
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
