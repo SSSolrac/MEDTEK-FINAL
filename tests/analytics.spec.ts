@@ -45,12 +45,12 @@ test("historical charts, exception categories and coverage come from the analyti
     trend.getByRole("row").filter({ hasText: "2021-01" }),
   ).toContainText("1.25");
   await expect(
-    card("Historical demand by region")
+    card("Sales by Region")
       .getByRole("row")
       .filter({ hasText: "INTERCO" }),
   ).toContainText("12");
   await expect(
-    card("Historical demand by region")
+    card("Sales by Region")
       .getByRole("row")
       .filter({ hasText: "Unspecified" }),
   ).toContainText("7");
@@ -91,6 +91,6 @@ test("historical charts, exception categories and coverage come from the analyti
   );
   await expect(trend.getByRole("img")).toHaveCount(0);
   await expect(card("Data coverage / quality")).toContainText("Not supplied");
-  await expect(card("Historical demand by region")).toBeVisible();
+  await expect(card("Sales by Region")).toBeVisible();
   await expect(card("Historical product-category mix")).toBeVisible();
 });

@@ -6,14 +6,37 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { Forecast, KPI, Scenario } from "../types";
+import type { Comparison, Forecast, KPI, Scenario } from "../types";
 import {
   better,
   delta,
   benchmarkResult,
   value,
   whole,
+  isAvailable,
+  analyticalNumber,
 } from "../utils/format";
+
+export type ResultType = "Historical" | "Forecasted" | "Simulated" | "Assumption" | "Not Ready";
+
+export function ResultBadge({ type }: { type: ResultType }) {
+  return <span className={`result-badge ${type === "Not Ready" ? "not-ready" : ""}`}>{type}</span>;
+}
+
+export function salesQuantity(n: unknown, suffix = "") {
+  return isAvailable(n) ? `${analyticalNumber(n)}${suffix}` : "Not available";
+}
+
+export function PartialEvidenceNotice({ comparison, retry }: { comparison: Comparison; retry?: () => void }) {
+  const errors = Object.entries(comparison.loadErrors ?? {});
+  if (!errors.length) return null;
+  return <div className="card warning" role="status">
+    <strong>Some stored evidence is unavailable</strong>
+    <ul>{errors.map(([resource, message]) => <li key={resource}>{resource === "kpis" ? "KPI results" : resource === "costs" ? "Cost results" : "Recommendation"}: {message}</li>)}</ul>
+    <p>Successfully loaded results remain available. Missing portions are not treated as zero.</p>
+    {retry && <button type="button" className="secondary" onClick={retry}>Retry unavailable evidence</button>}
+  </div>;
+}
 
 export function PageHeader({
   eyebrow,
@@ -43,17 +66,20 @@ export function Card({
   subtitle,
   children,
   className = "",
+  resultType,
 }: {
   title?: string;
   subtitle?: string;
   children: ReactNode;
   className?: string;
+  resultType?: ResultType;
 }) {
   return (
     <section className={`card ${className}`}>
       {title && (
         <div className="card-heading">
           <h2>{title}</h2>
+          {resultType && <ResultBadge type={resultType} />}
           {subtitle && <p>{subtitle}</p>}
         </div>
       )}
@@ -177,10 +203,10 @@ export function ForecastSummary({
       <Stat
         label={
           forecast.filters.region === "All Regions"
-            ? "Forecasted demand"
-            : "Allocated regional demand"
+            ? "Forecasted Sales"
+            : "Allocated Regional Sales"
         }
-        value={whole(forecast.demand)}
+        value={salesQuantity(forecast.demand)}
         note={
           forecast.filters.region === "All Regions"
             ? "Units across the forecast period"
@@ -190,13 +216,13 @@ export function ForecastSummary({
 
       <Stat
         label="Products covered"
-        value={whole(forecast.products)}
+        value={salesQuantity(forecast.products)}
         note={forecast.filters.product}
       />
 
       <Stat
         label="Regions covered"
-        value={whole(forecast.regions)}
+        value={salesQuantity(forecast.regions)}
         note={forecast.filters.region}
       />
 

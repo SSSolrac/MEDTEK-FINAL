@@ -107,11 +107,11 @@ test("both validated flows and supplied replenishment/fallback evidence render w
   assert.match(decentralized, /Supplier → Manila → Regional Hub → Customer/);
   assert.match(
     decentralized,
-    /Hub replenishment sequence in supplied flow: Manila → Regional Hub/,
+    /DSS configuration sequence: Manila → Regional Hub/,
   );
   assert.match(
     decentralized,
-    /Manila also serves applicable demand; non-stocked satellite products fall back to Manila/,
+    /Manila also serves applicable fulfillment workload; non-stocked satellite products fall back to Manila/,
   );
   assert.match(decentralized, /MANILA_STOCK_TRANSFER/);
   assert.match(
@@ -126,7 +126,7 @@ test("both validated flows and supplied replenishment/fallback evidence render w
   );
 });
 
-test("hubs, mappings, shares, lead-time values and flow nodes follow runtime API evidence", async () => {
+test("hubs, mappings, shares and lead-time values follow API evidence while DSS paths stay consistent", async () => {
   const first = render(
     await load(distributionResponse({ hub: "FIRST_API_HUB", share: 0.61 })),
   );
@@ -143,11 +143,12 @@ test("hubs, mappings, shares, lead-time values and flow nodes follow runtime API
   assert.match(second, /API_CUSTOMER_REGION/);
   assert.match(second, /Exact supplied customer-serving note/);
   assert.match(second, /41–53/);
-  assert.match(
-    second,
-    /API Origin → API Central Node → API Regional Node → API Customer/,
+  assert.match(second, /Supplier → Manila → Regional Hub → Customer/);
+  assert.match(second, /DSS configuration path/);
+  assert.equal(
+    data.networks[1].flow,
+    "API Origin → API Central Node → API Regional Node → API Customer",
   );
-  assert.doesNotMatch(second, /Supplier → Manila → Regional Hub → Customer/);
 });
 
 test("network scopes and mapping source bindings stay explicit; supporting routes remain unapplied references", async () => {
@@ -188,7 +189,7 @@ test("network scopes and mapping source bindings stay explicit; supporting route
   );
 });
 
-test("missing networks, null validated flow, endpoint errors and missing runs never restore hardcoded business logic", async () => {
+test("missing network evidence stays unavailable alongside conceptual DSS paths", async () => {
   for (const data of [null, { ...distributionResponse(), networks: [] }]) {
     const html = render(data);
     assert.equal(
@@ -199,7 +200,7 @@ test("missing networks, null validated flow, endpoint errors and missing runs ne
     for (const scenario of ["Centralized", "Decentralized"])
       assert.doesNotMatch(
         card(html, scenario),
-        /Supplier → Manila|API_REGIONAL_ALPHA|Manila also serves/,
+        /API_REGIONAL_ALPHA|Manila also serves/,
       );
   }
   const data = await load();
@@ -287,12 +288,9 @@ test("page requests the explicit stored run and does not borrow selected forecas
   assert.doesNotMatch(render(data), /API_REGIONAL_ALPHA/);
 });
 
-test("Distribution Models source contains no hardcoded network business values or alternative endpoint", async () => {
+test("Distribution Models keeps only authorized conceptual paths and uses the existing evidence endpoint", async () => {
   const source = await readFile("src/pages/DistributionModels.tsx", "utf8");
-  assert.doesNotMatch(
-    source,
-    /Manila|MANILA|CEBU|CDO|DAVAO|Supplier|Regional Hub/,
-  );
+  assert.doesNotMatch(source, /CEBU|CDO|DAVAO|0\.61|41–53/);
   assert.doesNotMatch(source, /\/api\/|fetch\(|comparison\.recommendation/);
   assert.match(source, /assumptionsService\.get\(runId\)/);
   const data = await load();

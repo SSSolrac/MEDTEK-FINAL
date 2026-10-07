@@ -14,7 +14,7 @@ import { useResource } from "../services/state";
 import type { Historical } from "../types";
 import { isAvailable, whole } from "../utils/format";
 
-const units = (n: number | null) =>
+const units = (n: unknown) =>
   isAvailable(n)
     ? new Intl.NumberFormat("en-PH", { maximumFractionDigits: 6 }).format(n)
     : "Not supplied";
@@ -60,9 +60,7 @@ function MonthlyChart({ monthly }: { monthly: Historical["monthly"] }) {
             tickFormatter={whole}
             label={{ value: "Units", angle: -90, position: "insideLeft" }}
           />
-          <Tooltip
-            formatter={(quantity) => [units(Number(quantity)), "Units"]}
-          />
+          <Tooltip formatter={(quantity) => [units(quantity), "Units"]} />
           <Bar
             dataKey="sales"
             name="Historical sales units"
@@ -88,7 +86,8 @@ function Evidence({ data }: { data: Historical }) {
       </div>
       <Card
         title="Historical sales trend"
-        subtitle="Monthly sales volume in base-UOM units"
+        subtitle="Recorded monthly sales quantity in base-UOM units"
+        resultType="Historical"
       >
         <SectionState
           availability={data.availability.monthly}
@@ -128,8 +127,9 @@ function Evidence({ data }: { data: Historical }) {
       </Card>
       <div className="grid">
         <Card
-          title="Historical demand by region"
-          subtitle={`Customer geography from ${data.regionField}`}
+          title="Sales by Region"
+          resultType="Historical"
+          subtitle={`Recorded sales by customer location · ${data.regionField}`}
         >
           <SectionState
             availability={data.availability.regions}
@@ -171,7 +171,8 @@ function Evidence({ data }: { data: Historical }) {
         </Card>
         <Card
           title="Historical product-category mix"
-          subtitle={`Product groups from ${data.categoryField}`}
+          subtitle={`Recorded sales quantity by product group · ${data.categoryField}`}
+          resultType="Historical"
         >
           <SectionState
             availability={data.availability.products}
@@ -221,91 +222,98 @@ function Evidence({ data }: { data: Historical }) {
               {count(data.quality.expectedMonths)}
             </dd>
           </div>
-          <div>
-            <dt>Eligible historical records</dt>
-            <dd>{count(data.quality.recordCount)}</dd>
-          </div>
-          <div>
-            <dt>Source records in selected dates</dt>
-            <dd>{count(data.quality.sourceRecordCount)}</dd>
-          </div>
-          <div>
-            <dt>Excluded by cleaned-sales eligibility</dt>
-            <dd>{count(data.quality.excludedRecordCount)}</dd>
-          </div>
-          <div>
-            <dt>Total historical units</dt>
-            <dd>{units(data.quality.totalUnits)} units</dd>
-          </div>
-          <div>
-            <dt>Quantity basis</dt>
-            <dd>{data.quantityBasis}</dd>
-          </div>
-          <div>
-            <dt>Customer-region field</dt>
-            <dd>{data.regionField}</dd>
-          </div>
-          <div>
-            <dt>Product-category field</dt>
-            <dd>{data.categoryField}</dd>
-          </div>
-          <div>
-            <dt>Missing-region rows</dt>
-            <dd>{count(data.quality.missingRegionRows)}</dd>
-          </div>
-          <div>
-            <dt>INTERCO rows</dt>
-            <dd>{count(data.quality.intercoRows)}</dd>
-          </div>
-          <div>
-            <dt>Unclassified-category rows</dt>
-            <dd>{count(data.quality.unclassifiedCategoryRows)}</dd>
-          </div>
-          <div>
-            <dt>Months without source coverage</dt>
-            <dd>
-              {data.quality.missingMonths === null
-                ? "Not supplied"
-                : data.quality.missingMonths.length
-                  ? data.quality.missingMonths.join(", ")
-                  : "None"}
-            </dd>
-          </div>
         </dl>
-        <ul>
-          {data.quality.notes.map((note, index) => (
-            <li key={index}>{note}</li>
-          ))}
-        </ul>
-        <h3>Historical source workbook coverage</h3>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Observed source dates</th>
-                <th className="numeric">Source records</th>
-                <th className="numeric">Eligible records</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.sources.map((source) => (
-                <tr key={source.name}>
-                  <th>{source.name}</th>
-                  <td>
-                    {source.periodFrom && source.periodTo
-                      ? `${source.periodFrom} → ${source.periodTo}`
-                      : "Not supplied"}
-                  </td>
-                  <td className="numeric">{count(source.sourceRecordCount)}</td>
-                  <td className="numeric">
-                    {count(source.eligibleRecordCount)}
-                  </td>
+        <details>
+          <summary>Data quality and source details</summary>
+          <dl className="details">
+            <div>
+              <dt>Eligible historical records</dt>
+              <dd>{count(data.quality.recordCount)}</dd>
+            </div>
+            <div>
+              <dt>Source records in selected dates</dt>
+              <dd>{count(data.quality.sourceRecordCount)}</dd>
+            </div>
+            <div>
+              <dt>Excluded by cleaned-sales eligibility</dt>
+              <dd>{count(data.quality.excludedRecordCount)}</dd>
+            </div>
+            <div>
+              <dt>Total historical units</dt>
+              <dd>{units(data.quality.totalUnits)} units</dd>
+            </div>
+            <div>
+              <dt>Quantity basis</dt>
+              <dd>{data.quantityBasis}</dd>
+            </div>
+            <div>
+              <dt>Customer-region field</dt>
+              <dd>{data.regionField}</dd>
+            </div>
+            <div>
+              <dt>Product-category field</dt>
+              <dd>{data.categoryField}</dd>
+            </div>
+            <div>
+              <dt>Missing-region rows</dt>
+              <dd>{count(data.quality.missingRegionRows)}</dd>
+            </div>
+            <div>
+              <dt>INTERCO rows</dt>
+              <dd>{count(data.quality.intercoRows)}</dd>
+            </div>
+            <div>
+              <dt>Unclassified-category rows</dt>
+              <dd>{count(data.quality.unclassifiedCategoryRows)}</dd>
+            </div>
+            <div>
+              <dt>Months without source coverage</dt>
+              <dd>
+                {data.quality.missingMonths === null
+                  ? "Not supplied"
+                  : data.quality.missingMonths.length
+                    ? data.quality.missingMonths.join(", ")
+                    : "None"}
+              </dd>
+            </div>
+          </dl>
+          <ul>
+            {data.quality.notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+          <h3>Historical source workbook coverage</h3>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>Observed source dates</th>
+                  <th className="numeric">Source records</th>
+                  <th className="numeric">Eligible records</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {data.sources.map((source) => (
+                  <tr key={source.name}>
+                    <th>{source.name}</th>
+                    <td>
+                      {source.periodFrom && source.periodTo
+                        ? `${source.periodFrom} → ${source.periodTo}`
+                        : "Not supplied"}
+                    </td>
+                    <td className="numeric">
+                      {count(source.sourceRecordCount)}
+                    </td>
+                    <td className="numeric">
+                      {count(source.eligibleRecordCount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       </Card>
     </>
   );
@@ -314,7 +322,11 @@ export default function HistoricalAnalytics() {
   const resource = useResource(() => analyticsService.get());
   return (
     <>
-      <PageHeader eyebrow="SUPPORT" title="Historical Analytics" />
+      <PageHeader
+        eyebrow="SUPPORT"
+        title="Historical Analytics"
+        description="Recorded sales quantity and data coverage supporting logistics analysis."
+      />
       {resource.loading || resource.error || !resource.data ? (
         <State
           loading={resource.loading}

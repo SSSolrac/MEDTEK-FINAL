@@ -87,7 +87,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
           <p>Sales forecasting and distribution planning in one workspace.</p>
           <ol className="auth-workflow">
             <li>
-              <span>01</span>Forecast demand
+              <span>01</span>Forecast sales
             </li>
             <li>
               <span>02</span>Compare distribution models

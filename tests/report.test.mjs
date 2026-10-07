@@ -449,3 +449,39 @@ test("download wrapper uses the generated CSV, UTF-8 content type and stored fil
   );
   assert.equal(await blob.text(), buildReport(comparison).csv.slice(1)); // Blob.text strips the UTF-8 BOM.
 });
+
+test("a READY directional backend result never becomes a final CSV recommendation without authoritative scoring", async () => {
+  const responses = decisionResponses({
+    serviceStatus: "READY",
+    recommendationStatus: "READY",
+    recommendedScenario: "DECENTRALIZED",
+  });
+  responses["/api/simulation/runs/19/recommendation"].cost_comparison_status =
+    "READY";
+  for (const [i, scenario] of responses[
+    "/api/simulation/runs/19/kpis"
+  ].scenarios.entries()) {
+    for (const kpi of scenario.kpis) {
+      kpi.status = "READY";
+      if (kpi.code === "TOTAL_LOGISTICS_COST") kpi.value = i ? 1200 : 1000;
+      if (kpi.code === "RESOURCE_UTILIZATION") kpi.value = i ? 75 : 65;
+    }
+  }
+  for (const [i, scenario] of responses[
+    "/api/simulation/runs/19/costs"
+  ].scenarios.entries())
+    Object.assign(scenario.costs[0], {
+      status: "READY",
+      provisional: false,
+      amount: i ? 1200 : 1000,
+    });
+  const rec = fields(buildReport(await load(responses)).csv, "RECOMMENDATION");
+  assert.equal(rec["Recommendation status"], "READY");
+  assert.equal(rec["Scenario (stored; not a final decision)"], "Decentralized");
+  assert.equal(rec["Final DSS recommendation readiness"], "Not Ready");
+  assert.equal(rec["Final recommendation"], "");
+  assert.match(
+    rec["Final DSS recommendation blockers"],
+    /weighted contributions/,
+  );
+});

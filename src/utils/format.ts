@@ -44,6 +44,16 @@ export const isAvailable = (
   typeof n === "number" &&
   Number.isFinite(n);
 
+// Keep small, nonzero sales quantities and errors visible without changing
+// the precision of existing KPI, currency, or report formatting.
+export const analyticalNumber = (n: number, minimumFractionDigits = 0) =>
+  new Intl.NumberFormat("en-PH", {
+    minimumFractionDigits,
+    maximumFractionDigits: Math.max(minimumFractionDigits, 3),
+    maximumSignificantDigits: n !== 0 && Math.abs(n) < 1 ? 3 : undefined,
+    notation: n !== 0 && Math.abs(n) < 0.000001 ? "scientific" : "standard",
+  }).format(n);
+
 export const unavailable = (
   status?: DataStatus,
 ) =>

@@ -4,12 +4,13 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { decisionResponses } from "./fixtures/decision-support.mjs";
 
 const bundle = await build({
   stdin: {
     contents:
-      'export { default as DecisionSupport } from "./src/pages/DecisionSupport.tsx"; export { simulationService } from "./src/services/api.ts";',
+      'export { default as DecisionSupport } from "./src/pages/DecisionSupport.tsx"; export { simulationService } from "./src/services/api.ts"; export * from "./src/utils/recommendation.ts";',
     resolveDir: process.cwd(),
     loader: "ts",
   },
@@ -42,7 +43,13 @@ new Function("require", "exports", "module", bundle.outputFiles[0].text)(
   module.exports,
   module,
 );
-const { simulationService, DecisionSupport } = module.exports;
+const {
+  simulationService,
+  DecisionSupport,
+  backendRecommendationState,
+  manuscriptWeights,
+  recommendationBlockers,
+} = module.exports;
 
 async function load(responses = decisionResponses()) {
   const previous = globalThis.fetch;
@@ -69,7 +76,9 @@ function render(comparison, resource) {
   };
   globalThis.__decisionResource = resource;
   try {
-    return renderToStaticMarkup(createElement(DecisionSupport));
+    return renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(DecisionSupport)),
+    );
   } finally {
     delete globalThis.__decisionTestState;
     delete globalThis.__decisionResource;
@@ -162,7 +171,7 @@ test("NOT_READY recommendation leaves all four evidence sections visible without
   assert.match(resource, /<strong>NOT_READY/);
   assert.match(resource, /No defensible resource-capacity denominator/);
   const recommendation = section(html, "Recommendation readiness");
-  assert.match(recommendation, /Recommendation status<\/dt><dd>NOT_READY/);
+  assert.match(recommendation, /Backend recommendation status<\/dt><dd>NOT_READY/);
   assert.match(
     recommendation,
     /Stored recommended scenario<\/dt><dd>Not supplied/,
@@ -213,7 +222,7 @@ test("READY_PROVISIONAL statuses stay provisional and never yield final recommen
   );
   assert.equal(comparison.kpis[0].status, "PROVISIONAL");
   const html = render(comparison);
-  assert.match(html, /Recommendation status<\/dt><dd>PROVISIONAL/);
+  assert.match(html, /Backend recommendation status<\/dt><dd>PROVISIONAL/);
   assert.doesNotMatch(html, /Stored cost-service recommendation:/);
   assert.doesNotMatch(section(html, "Service findings"), /17\.3 days/);
 });
@@ -292,4 +301,100 @@ test("one missing scenario does not hide the other stored READY value or invent 
   assert.match(row, /7\.7 days/);
   assert.match(row, /Not supplied/);
   assert.doesNotMatch(row, /<td>Decentralized<\/td>/);
+});
+
+test("manuscript weights are reference criteria and backend states are mapped without inventing a winner", () => {
+  assert.deepEqual(
+    manuscriptWeights.map((item) => item.weight),
+    [30, 20, 15, 15, 10, 5, 5],
+  );
+  const rec = {
+    status: "READY",
+    costComparisonStatus: "READY",
+    serviceComparisonStatus: "READY",
+    scenario: "Centralized",
+  };
+  assert.equal(backendRecommendationState(rec), "Centralized Recommended");
+  assert.equal(
+    backendRecommendationState({ ...rec, scenario: "Decentralized" }),
+    "Decentralized Recommended",
+  );
+  assert.equal(
+    backendRecommendationState({
+      ...rec,
+      status: "PROVISIONAL",
+      scenario: null,
+    }),
+    "Comparable / Inconclusive",
+  );
+  assert.equal(
+    backendRecommendationState({ ...rec, costComparisonStatus: "NOT_READY" }),
+    "Not Ready / Insufficient Evidence",
+  );
+});
+
+test("a READY backend cost-service selection is withheld when manuscript scoring is not exposed, even with complete KPIs", async () => {
+  for (const chosen of ["CENTRALIZED", "DECENTRALIZED"]) {
+    const responses = decisionResponses({
+      serviceStatus: "READY",
+      recommendationStatus: "READY",
+      recommendedScenario: chosen,
+    });
+    const rec = responses["/api/simulation/runs/19/recommendation"];
+    rec.cost_comparison_status = "READY";
+    rec.summary = `${chosen} is recommended under modeled conditions.`;
+    responses["/api/simulation/runs/19/kpis"].scenarios.forEach(
+      (scenario, i) => {
+        for (const kpi of scenario.kpis) {
+          kpi.status = "READY";
+          if (kpi.code === "TOTAL_LOGISTICS_COST") kpi.value = i ? 1200 : 1000;
+          if (kpi.code === "RESOURCE_UTILIZATION") kpi.value = i ? 75 : 65;
+        }
+      },
+    );
+    responses["/api/simulation/runs/19/costs"].scenarios.forEach(
+      (scenario, i) => {
+        Object.assign(scenario.costs[0], {
+          status: "READY",
+          amount: i ? 1200 : 1000,
+          provisional: false,
+        });
+      },
+    );
+    const c = await load(responses);
+    const snapshot = JSON.stringify(c);
+    assert.equal(recommendationBlockers(c, c.recommendation).length, 1);
+    const html = render(c);
+    const header = section(html, "Recommendation readiness");
+    assert.match(header, /Recommendation not ready/);
+    assert.match(header, /Withheld — insufficient evidence/);
+    assert.doesNotMatch(
+      header,
+      /Best-Performing Evaluated Configuration|is recommended under/,
+    );
+    assert.match(html, /₱200/);
+    assert.match(html, /\+20\.0%/);
+    assert.match(html, /29\.6 pp/);
+    assert.match(html, /not silently applied or reweighted/);
+    assert.equal(JSON.stringify(c), snapshot);
+  }
+});
+
+test("backend inconclusive comparisons remain distinct from missing weighted scoring", async () => {
+  const responses = decisionResponses({
+    serviceStatus: "READY",
+    recommendationStatus: "PROVISIONAL",
+  });
+  responses["/api/simulation/runs/19/recommendation"].cost_comparison_status =
+    "READY";
+  const html = render(await load(responses));
+  assert.match(html, /Backend cost–service result: Comparable \/ Inconclusive/);
+  assert.match(
+    html,
+    /Weighted recommendation: Not Ready \/ Insufficient Evidence/,
+  );
+  assert.match(
+    html,
+    /Not available — weighted scoring evidence is not supplied/,
+  );
 });

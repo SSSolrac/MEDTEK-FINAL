@@ -283,30 +283,48 @@ const pagesBundle = await build({
   format: "cjs",
   packages: "external",
   define: { "import.meta.env": "{}" },
-  plugins: [{
-    name: "page-test-context",
-    setup(builder) {
-      builder.onResolve({ filter: /services\/state$/ }, () => ({ path: "analysis", namespace: "test-context" }));
-      builder.onLoad({ filter: /.*/, namespace: "test-context" }, () => ({
-        contents: "export function useAnalysisContext() { return globalThis.__medtekTestState; }",
-        loader: "js",
-      }));
+  plugins: [
+    {
+      name: "page-test-context",
+      setup(builder) {
+        builder.onResolve({ filter: /services\/state$/ }, () => ({
+          path: "analysis",
+          namespace: "test-context",
+        }));
+        builder.onLoad({ filter: /.*/, namespace: "test-context" }, () => ({
+          contents:
+            "export function useAnalysisContext() { return globalThis.__medtekTestState; } export function useResource() { return { data: null, loading: false, error: '', retry() {} }; }",
+          loader: "js",
+        }));
+      },
     },
-  }],
+  ],
 });
 const pagesModule = { exports: {} };
 new Function("require", "exports", "module", pagesBundle.outputFiles[0].text)(
-  require, pagesModule.exports, pagesModule,
+  require,
+  pagesModule.exports,
+  pagesModule,
 );
 const { Simulation, ScenarioComparison } = pagesModule.exports;
 
 test("Simulation displays stored results even when the current forecast is unavailable", async () => {
   globalThis.__medtekTestState = {
-    comparison: await load(), comparisonLoading: false, comparisonError: "", retryComparison() {},
-    forecast: { data: null, loading: false, error: "Current forecast unavailable", retry() {} },
+    comparison: await load(),
+    comparisonLoading: false,
+    comparisonError: "",
+    retryComparison() {},
+    forecast: {
+      data: null,
+      loading: false,
+      error: "Current forecast unavailable",
+      retry() {},
+    },
   };
   try {
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Simulation)));
+    const html = renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(Simulation)),
+    );
     assert.match(html, /Current forecast unavailable/);
     assert.match(html, /Stored comparison/);
     assert.match(html, /2026-01-04/);
@@ -318,21 +336,39 @@ test("Simulation displays stored results even when the current forecast is unava
 
 test("both pages keep the stored period and seed when the current forecast selection changes", async () => {
   globalThis.__medtekTestState = {
-    comparison: await load(), comparisonLoading: false, comparisonError: "", retryComparison() {},
-    forecast: { loading: false, error: "", retry() {}, data: {
-      id: "forecast-run-8:2027:P1:NCR",
-      filters: { period: "2027", product: "P1", region: "NCR" },
-      demand: 9999999, simulationDemand: 8888888, simulationEligibleProducts: 1, products: 1,
-      selectedModel: "SARIMA", methodology: {},
-    } },
+    comparison: await load(),
+    comparisonLoading: false,
+    comparisonError: "",
+    retryComparison() {},
+    forecast: {
+      loading: false,
+      error: "",
+      retry() {},
+      data: {
+        id: "forecast-run-8:2027:P1:NCR",
+        filters: { period: "2027", product: "P1", region: "NCR" },
+        demand: 9999999,
+        simulationDemand: 8888888,
+        simulationEligibleProducts: 1,
+        products: 1,
+        selectedModel: "SARIMA",
+        methodology: {},
+      },
+    },
   };
   try {
-    const simulation = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Simulation)));
-    const storedSection = simulation.split("<h2>Stored comparison</h2>")[1].split("</section>")[0];
+    const simulation = renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(Simulation)),
+    );
+    const storedSection = simulation
+      .split("<h2>Stored comparison</h2>")[1]
+      .split("</section>")[0];
     assert.match(storedSection, /2026-01-04/);
     assert.doesNotMatch(storedSection, /2027/);
     assert.match(storedSection, /has not been re-simulated/);
-    const comparison = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ScenarioComparison)));
+    const comparison = renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(ScenarioComparison)),
+    );
     assert.match(comparison, /2026-01-04/);
     assert.doesNotMatch(comparison, /2027/);
     assert.match(comparison, /Random seed<\/dt><dd>0<\/dd>/);
@@ -340,5 +376,72 @@ test("both pages keep the stored period and seed when the current forecast selec
     assert.doesNotMatch(comparison, /9,999,999/);
   } finally {
     delete globalThis.__medtekTestState;
+  }
+});
+
+test("failed recommendation or cost/KPI requests preserve independently available stored evidence", async () => {
+  const { decisionResponses } = await import("./fixtures/decision-support.mjs");
+  for (const failed of ["recommendation", "costs", "kpis"]) {
+    const responses = decisionResponses();
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const path = new URL(url).pathname;
+      return new Response(
+        JSON.stringify(
+          path.endsWith(`/${failed}`)
+            ? { detail: `${failed} unavailable` }
+            : responses[path],
+        ),
+        {
+          status: path.endsWith(`/${failed}`) ? 404 : 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    };
+    try {
+      const c = await simulationService.latest();
+      assert.equal(c.storedRun.simulationRunId, 19);
+      assert.equal(c.loadErrors[failed], `${failed} unavailable`);
+      assert.equal(c.kpis.length > 0, failed !== "kpis");
+      assert.equal(c.costEvidence.length > 0, failed !== "costs");
+      assert.equal(c.recommendation !== null, failed !== "recommendation");
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+});
+
+test("an absent scenario preserves the available KPI and cost records without manufacturing the missing scenario", async () => {
+  const { decisionResponses } = await import("./fixtures/decision-support.mjs");
+  const responses = decisionResponses();
+  responses["/api/simulation/runs/19/kpis"].scenarios = responses[
+    "/api/simulation/runs/19/kpis"
+  ].scenarios.slice(0, 1);
+  responses["/api/simulation/runs/19/costs"].scenarios = responses[
+    "/api/simulation/runs/19/costs"
+  ].scenarios.slice(0, 1);
+  const before = JSON.stringify(responses);
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) =>
+    new Response(JSON.stringify(responses[new URL(url).pathname]), {
+      headers: { "Content-Type": "application/json" },
+    });
+  try {
+    const c = await simulationService.latest();
+    assert.equal(c.kpis.find((k) => k.key === "leadTime").centralized, 17.3);
+    assert.equal(
+      c.kpis.find((k) => k.key === "leadTime").decentralized,
+      "NOT_READY",
+    );
+    assert.equal(
+      c.kpis.find((k) => k.key === "leadTime").evidence.Decentralized,
+      null,
+    );
+    assert.equal(c.costEvidence.length, 1);
+    assert.equal(c.costEvidence[0].scenario, "Centralized");
+    assert.equal(c.costs[0].Decentralized, "NOT_READY");
+    assert.equal(JSON.stringify(responses), before);
+  } finally {
+    globalThis.fetch = original;
   }
 });

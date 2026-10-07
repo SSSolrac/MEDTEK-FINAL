@@ -6,6 +6,7 @@ import type {
   Scenario,
 } from "../types";
 import { better, isAvailable } from "./format";
+import { finalRecommendationReadiness } from "./recommendation";
 import { storedPeriod } from "./storedRun";
 
 type Cell = string | number | boolean | null | undefined;
@@ -81,22 +82,8 @@ export function buildReport(comparison: Comparison): {
     (kpi) =>
       kpi.code === "RESOURCE_UTILIZATION" || kpi.key === "resourceUtilization",
   );
-  const finalReady =
-    recommendation?.status === "READY" &&
-    recommendation.serviceComparisonStatus === "READY" &&
-    recommendation.costComparisonStatus === "READY" &&
-    tlc?.status === "READY" &&
-    Boolean(recommendation.scenario) &&
-    scenarios.every((scenario) => {
-      const kpi = metric(tlc, scenario);
-      const cost = costGroups.get("TOTAL_LOGISTICS_COST")?.[scenario];
-      return (
-        kpi.status === "READY" &&
-        isAvailable(kpi.value) &&
-        costStatus(cost) === "READY" &&
-        isAvailable(cost?.amount)
-      );
-    });
+  const finalReadiness = finalRecommendationReadiness(comparison);
+  const finalReady = finalReadiness.ready;
   const rows: Row[] = [
     ["MedTek DSS — Scenario comparison"],
     ["RUN METADATA"],
@@ -304,6 +291,8 @@ export function buildReport(comparison: Comparison): {
     ["RECOMMENDATION"],
     ["Field", "Stored value"],
     ["Recommendation status", recommendation?.status ?? "NOT_READY"],
+    ["Final DSS recommendation readiness", finalReadiness.status],
+    ["Final DSS recommendation blockers", finalReadiness.blockers.join(" | ")],
     ["Recommendation stored status", recommendation?.rawStatus],
     ["Scenario (stored; not a final decision)", recommendation?.scenario ?? ""],
     [
@@ -332,7 +321,7 @@ export function buildReport(comparison: Comparison): {
       "Recommendation availability",
       finalReady
         ? "Stored recommendation is available for management review."
-        : "No final recommendation is available. A final cost-service recommendation cannot be generated until unresolved cost inputs are completed and the comparison evidence is ready.",
+        : "No final recommendation is available. Complete cost, KPI, and authoritative scoring/readiness evidence is required.",
     ],
     [
       "Decision support",

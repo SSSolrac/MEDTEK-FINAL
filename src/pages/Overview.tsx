@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Card,
@@ -6,18 +6,36 @@ import {
   NextLink,
   PageHeader,
   State,
+  ResultBadge,
 } from "../components/ui";
 import { useAnalysisContext } from "../services/state";
+import { finalRecommendationReadiness } from "../utils/recommendation";
 import { ForecastChart } from "../components/charts";
 const steps = [
-  ["01", "Sales Forecast", "/forecast"],
-  ["02", "Forecasted Demand", "/forecast"],
-  ["03", "Logistics Simulation", "/simulation"],
-  ["04", "KPI Comparison", "/comparison"],
-  ["05", "Decision Support", "/decision"],
+  ["01", "Historical Sales", "/historical"],
+  ["02", "Sales Forecast", "/forecast"],
+  ["03", "Estimated Fulfillment Workload", "/forecast"],
+  ["04", "Logistics Simulation", "/simulation"],
+  ["05", "KPI Comparison", "/comparison"],
+  ["06", "Decision Support", "/decision"],
 ];
 export default function Overview() {
-  const { forecast: f, comparison } = useAnalysisContext();
+  const {
+    forecast: f,
+    comparison,
+    comparisonLoading,
+    comparisonError,
+  } = useAnalysisContext();
+  const run = comparison?.storedRun;
+  const recommendation = comparison
+    ? finalRecommendationReadiness(comparison)
+    : null;
+  const storedStatus = (status?: string | null) =>
+    comparisonLoading
+      ? "Loading"
+      : comparisonError
+        ? "Not available"
+        : status || "Not available";
   const ready = !f.loading && !f.error && Boolean(f.data);
   return (
     <>
@@ -52,22 +70,78 @@ export default function Overview() {
           <ForecastSummary forecast={f.data} />
         </>
       )}
+      <Card title="Analysis status">
+        <dl className="details overview-status">
+          <div>
+            <dt>Selected forecast period</dt>
+            <dd>
+              {f.loading
+                ? "Loading"
+                : f.error
+                  ? "Not available"
+                  : f.data?.filters.period || "Not available"}
+            </dd>
+          </div>
+          <div>
+            <dt>Latest forecast status</dt>
+            <dd>Not available</dd>
+          </div>
+          <div>
+            <dt>Stored run forecast period</dt>
+            <dd>
+              {run?.linkedForecast?.startDate && run.linkedForecast.endDate
+                ? `${run.linkedForecast.startDate} → ${run.linkedForecast.endDate}`
+                : "Not available"}
+            </dd>
+          </div>
+          <div>
+            <dt>Stored run forecast status</dt>
+            <dd>{storedStatus(run?.linkedForecast?.status)}</dd>
+          </div>
+          <div>
+            <dt>Latest simulation status</dt>
+            <dd>{storedStatus(run?.rawStatus)}</dd>
+          </div>
+          <div>
+            <dt>Recommendation readiness</dt>
+            <dd>
+              {comparisonLoading ? (
+                "Loading"
+              ) : comparisonError ? (
+                "Not available"
+              ) : !recommendation?.ready ? (
+                <ResultBadge type="Not Ready" />
+              ) : (
+                recommendation.status
+              )}
+            </dd>
+          </div>
+        </dl>
+        <p className="muted">
+          Selected forecast filters do not update the stored run. Latest
+          forecast-run status is unavailable.
+        </p>
+      </Card>
       <Card title="Analysis workflow">
         <div className="workflow">
           {steps.map(([number, title, to], i) => (
             <Link className="workflow-step" to={to} key={number}>
-              <span className={`step-number ${ready && i < 2 ? "done" : ""}`}>
-                {ready && i < 2 ? <Check size={16} /> : number}
-              </span>
+              <span className="step-number">{number}</span>
               <h3>{title}</h3>
-              {i < 4 && <ArrowRight className="workflow-arrow" size={17} />}
+              {i < steps.length - 1 && (
+                <ArrowRight className="workflow-arrow" size={17} />
+              )}
             </Link>
           ))}
         </div>
       </Card>
       {ready && f.data && (
         <div className="grid overview-grid">
-          <Card title="Demand outlook" subtitle="Weekly units">
+          <Card
+            title="Sales Forecast Outlook"
+            subtitle="Weekly units"
+            resultType="Forecasted"
+          >
             <ForecastChart forecast={f.data} />
             <div className="card-bottom">
               <span className="muted">{f.data.selectedModel}</span>
@@ -79,16 +153,17 @@ export default function Overview() {
               <span className="scenario-line centralized" />
               <div>
                 <h3>Centralized</h3>
-                <p>Supplier → Manila → Customers</p>
+                <p>Supplier → Manila → Customer</p>
               </div>
             </div>
             <div className="scenario-summary">
               <span className="scenario-line decentralized" />
               <div>
                 <h3>Decentralized</h3>
-                <p>Supplier → Manila → Regional hubs → Customers</p>
+                <p>Supplier → Manila → Regional Hub → Customer</p>
                 <p className="muted">
-                  Manila also serves applicable customer demand.
+                  Both configurations are evaluated using the same
+                  forecast-derived fulfillment workload.
                 </p>
               </div>
             </div>

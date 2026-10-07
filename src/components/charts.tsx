@@ -19,9 +19,10 @@ import {
   peso,
   whole,
   isAvailable,
-  kpiUnavailable,
+  analyticalNumber,
 } from "../utils/format";
 import { State } from "./ui";
+import { costComponents, totalLogisticsCost, scenarioMetric } from "../utils/logistics";
 
 const navy = "var(--scenario-centralized)";
 const gold = "var(--scenario-decentralized)";
@@ -31,35 +32,35 @@ export function ForecastChart({
 }: {
   forecast: Forecast;
 }) {
-  if (!forecast.series.length) {
-    return <State />;
-  }
-
-  const hasHistorical = forecast.series.some(
-    (row) => row.historical !== undefined,
+  // Series definitions stay separate from rendering so additional backend
+  // evidence (such as validation predictions) can be added without mock data.
+  const seriesDefinitions = [
+    { key: "historical", label: "Historical Actual", stroke: navy, dash: undefined },
+    { key: "forecast", label: forecast.filters.region === "All Regions" ? "Future Forecast" : "Future Forecast · Regional Allocation", stroke: gold, dash: "5 4" },
+  ] as const;
+  const visibleSeries = seriesDefinitions.filter((series) =>
+    forecast.series.some((row) => isAvailable(row[series.key])),
   );
-
+  if (!visibleSeries.length) return <State empty="Forecast series not available" />;
+  const data = forecast.series.map((row) => ({
+    ...row,
+    historical: isAvailable(row.historical) ? row.historical : null,
+    forecast: isAvailable(row.forecast) ? row.forecast : null,
+  }));
+  const hasHistorical = visibleSeries.some((series) => series.key === "historical");
   const forecastStart = hasHistorical
-    ? forecast.series.find(
-        (row) => row.forecast !== undefined,
-      )?.period
+    ? forecast.series.find((row) => isAvailable(row.forecast))?.period
     : undefined;
 
   return (
     <div
       className="chart"
       role="img"
-      aria-label={
-        forecast.filters.region !== "All Regions"
-          ? "Weekly regional demand allocated from product forecasts using historical regional shares, in units."
-          : hasHistorical
-            ? "Weekly historical sales and forecast demand in units."
-            : "Weekly forecast demand in units."
-      }
+      aria-label={`Weekly ${visibleSeries.map((series) => series.label).join(" and ")} sales quantities in units.${forecast.filters.region !== "All Regions" ? " Regional forecasts use historical-share allocation." : ""}`}
     >
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
-          data={forecast.series}
+          data={data}
           margin={{
             top: 15,
             right: 25,
@@ -88,7 +89,7 @@ export function ForecastChart({
 
           <Tooltip
             formatter={(v) => [
-              whole(Number(v)),
+              isAvailable(v) ? analyticalNumber(v) : "Not available",
               "Units",
             ]}
           />
@@ -108,32 +109,20 @@ export function ForecastChart({
             />
           )}
 
-          {hasHistorical && (
+          {visibleSeries.map((series) => (
             <Line
+              key={series.key}
               isAnimationActive={false}
-              name="Historical sales"
+              name={series.label}
               type="monotone"
-              dataKey="historical"
-              stroke={navy}
+              dataKey={series.key}
+              stroke={series.stroke}
               strokeWidth={2.5}
+              strokeDasharray={series.dash}
+              connectNulls={false}
               dot={false}
             />
-          )}
-
-          <Line
-            isAnimationActive={false}
-            name={
-              forecast.filters.region === "All Regions"
-                ? "Forecasted demand"
-                : "Allocated regional demand"
-            }
-            type="monotone"
-            dataKey="forecast"
-            stroke={gold}
-            strokeWidth={2.5}
-            strokeDasharray="5 4"
-            dot={false}
-          />
+          ))}
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -145,49 +134,8 @@ export function CostChart({
 }: {
   comparison: Comparison;
 }) {
-  const totalCost = comparison.kpis.find(
-    (k) => k.key === "cost",
-  );
-
-  // Do not show a partial cost comparison while final TLC is unresolved.
-  if (
-    !totalCost ||
-    kpiUnavailable(totalCost)
-  ) {
-    return (
-      <State empty="Final logistics cost comparison is not ready." />
-    );
-  }
-
-  const data = comparison.costs.map(
-    (row) => ({
-      ...row,
-
-      Centralized: isAvailable(
-        row.Centralized,
-      )
-        ? row.Centralized
-        : null,
-
-      Decentralized: isAvailable(
-        row.Decentralized,
-      )
-        ? row.Decentralized
-        : null,
-    }),
-  );
-
-  const hasAvailableCost = data.some(
-    (row) =>
-      row.Centralized !== null ||
-      row.Decentralized !== null,
-  );
-
-  if (!hasAvailableCost) {
-    return (
-      <State empty="Cost results are not ready." />
-    );
-  }
+  const data = costComponents(comparison);
+  if (!data.length) return <State empty="No approved cost components are available." />;
 
   return (
     <div className="chart">
@@ -221,7 +169,7 @@ export function CostChart({
 
           <Tooltip
             formatter={(v) =>
-              peso(Number(v))
+              isAvailable(v) ? peso(v) : "Not available"
             }
           />
 
@@ -251,51 +199,13 @@ export function TradeoffChart({
 }: {
   comparison: Comparison;
 }) {
-  const cost = c.kpis.find(
-    (k) => k.key === "cost",
-  );
-
-  const service = c.kpis.find(
-    (k) => k.key === "service",
-  );
-
-  if (!cost || !service) {
-    return (
-      <p className="muted">
-        Cost and service results unavailable.
-      </p>
-    );
-  }
-
-  const costUnavailable =
-    kpiUnavailable(cost);
-
-  const serviceUnavailable =
-    kpiUnavailable(service);
-
-  if (
-    costUnavailable ||
-    serviceUnavailable
-  ) {
-    return (
-      <State
-        empty={
-          costUnavailable ||
-          serviceUnavailable
-        }
-      />
-    );
-  }
-
-  if (
-    !isAvailable(cost.centralized) ||
-    !isAvailable(cost.decentralized) ||
-    !isAvailable(service.centralized) ||
-    !isAvailable(service.decentralized)
-  ) {
-    return (
-      <State empty="Cost-service trade-off is not ready." />
-    );
+  const centralCost = totalLogisticsCost(c, "Centralized");
+  const decentralizedCost = totalLogisticsCost(c, "Decentralized");
+  const service = c.kpis.find((k) => k.key === "service");
+  const centralService = scenarioMetric(service, "Centralized");
+  const decentralizedService = scenarioMetric(service, "Decentralized");
+  if ([centralCost, decentralizedCost, centralService, decentralizedService].some((metric) => metric.status !== "READY" || !isAvailable(metric.amount))) {
+    return <State empty="Cost–Service Trade-off is not ready. Both configurations require complete Total Logistics Cost and Delivery Service Level results." />;
   }
 
   return (
@@ -337,7 +247,8 @@ export function TradeoffChart({
           <YAxis
             type="number"
             dataKey="service"
-            name="Delivery service"
+            name="Delivery Service Level"
+            label={{ value: "Delivery Service Level (%)", angle: -90, position: "insideLeft" }}
             domain={[0, 100]}
             unit="%"
           />
@@ -349,8 +260,8 @@ export function TradeoffChart({
           <Tooltip
             formatter={(v, name) =>
               name === "Logistics cost"
-                ? peso(Number(v))
-                : `${v}%`
+                ? isAvailable(v) ? peso(v) : "Not available"
+                : isAvailable(v) ? `${analyticalNumber(v)}%` : "Not available"
             }
           />
 
@@ -358,10 +269,9 @@ export function TradeoffChart({
             verticalAlign="top"
           />
 
-          {service.benchmark !==
-            undefined && (
+          {isAvailable(service?.benchmark) && (
             <ReferenceLine
-              y={service.benchmark}
+              y={service?.benchmark}
               stroke="#98a2b3"
               strokeDasharray="4 4"
               label={{
@@ -380,9 +290,9 @@ export function TradeoffChart({
             data={[
               {
                 cost:
-                  cost.centralized,
+                  centralCost.amount,
                 service:
-                  service.centralized,
+                  centralService.amount,
               },
             ]}
           />
@@ -394,9 +304,9 @@ export function TradeoffChart({
             data={[
               {
                 cost:
-                  cost.decentralized,
+                  decentralizedCost.amount,
                 service:
-                  service.decentralized,
+                  decentralizedService.amount,
               },
             ]}
           />
@@ -451,7 +361,7 @@ export function SimpleBars({
 
           <Tooltip
             formatter={(v) => [
-              whole(Number(v)),
+              isAvailable(v) ? analyticalNumber(v) : "Not available",
               "Units",
             ]}
           />

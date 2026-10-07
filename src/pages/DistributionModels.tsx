@@ -4,6 +4,7 @@ import { ArrowRight, Building2, Package, Users } from "lucide-react";
 import { Card, PageHeader, ScenarioBadge, State } from "../components/ui";
 import { assumptionsService } from "../services/api";
 import { useAnalysisContext, useResource } from "../services/state";
+import { simulationEvidenceText } from "../utils/logistics";
 import type {
   Assumption,
   AssumptionsData,
@@ -60,7 +61,7 @@ function displayValue(value: Assumption["value"]): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "object")
     return `${value.min ?? "Not supplied"}–${value.max ?? "Not supplied"}`;
-  return String(value);
+  return simulationEvidenceText(String(value));
 }
 
 function ConfigurationNotes({
@@ -87,12 +88,18 @@ function ConfigurationNotes({
           {assumptions.map((assumption) => (
             <tr key={assumption.id}>
               <th>
-                {assumption.parameter}
-                <p>{assumption.notes ?? "Not supplied"}</p>
+                {simulationEvidenceText(assumption.parameter)}
+                <p>
+                  {simulationEvidenceText(assumption.notes ?? "Not supplied")}
+                </p>
               </th>
               <td>
                 {displayValue(assumption.value)}
-                <div>{assumption.unit ?? "Unit not supplied"}</div>
+                <div>
+                  {simulationEvidenceText(
+                    assumption.unit ?? "Unit not supplied",
+                  )}
+                </div>
               </td>
               <td>
                 {assumption.readiness}
@@ -120,17 +127,17 @@ function ConfigurationNotes({
 }
 
 function Network({ network }: { network: NetworkEvidence }) {
-  if (!network.flow) return <p className="warning">{unavailable}</p>;
-  const nodes = network.flow
+  const flow =
+    network.scenario === "Centralized"
+      ? "Supplier → Manila → Customer"
+      : "Supplier → Manila → Regional Hub → Customer";
+  const nodes = flow
     .split("→")
     .map((node) => node.trim())
     .filter(Boolean);
   const hubs = nodes.slice(1, -1);
   return (
     <>
-      <p>
-        <strong>{network.flow}</strong>
-      </p>
       <div
         className={`network ${network.scenario.toLowerCase()}`}
         aria-hidden="true"
@@ -159,7 +166,20 @@ function Network({ network }: { network: NetworkEvidence }) {
       </div>
       {hubs.length > 1 && (
         <p className="network-caption">
-          Hub replenishment sequence in supplied flow: {hubs.join(" → ")}
+          DSS configuration sequence: {hubs.join(" → ")}
+        </p>
+      )}
+      {!network.flow ? (
+        <p className="warning">{unavailable}</p>
+      ) : network.flow !== flow ? (
+        <p className="warning">
+          Supplied route evidence does not match this DSS configuration. Route
+          validation is not ready.
+        </p>
+      ) : (
+        <p className="muted">
+          This diagram describes the DSS configuration; supplied configuration
+          evidence and run binding must be reviewed separately.
         </p>
       )}
     </>
@@ -183,6 +203,14 @@ function Configuration({
           <ScenarioBadge scenario={scenario} />
         </h2>
       </div>
+      <p>
+        <strong>
+          {scenario === "Centralized"
+            ? "Supplier → Manila → Customer"
+            : "Supplier → Manila → Regional Hub → Customer"}
+        </strong>
+      </p>
+      <p className="muted">DSS configuration path</p>
       {!network || !data ? (
         <p className="warning">{unavailable}</p>
       ) : (
@@ -235,7 +263,11 @@ function Configuration({
                       <td>{mapping.fallbackHub ?? "Not supplied"}</td>
                       <td>
                         {mapping.rawStatus ?? "Not supplied"}
-                        <p>{mapping.notes ?? "Not supplied"}</p>
+                        <p>
+                          {simulationEvidenceText(
+                            mapping.notes ?? "Not supplied",
+                          )}
+                        </p>
                       </td>
                       <td>
                         <Scope data={data} sourceId={mapping.sourceId} />
@@ -249,7 +281,7 @@ function Configuration({
           <h3>Fallback behavior</h3>
           {network.fallbackRules.length ? (
             network.fallbackRules.map((rule, index) => (
-              <p key={index}>{rule}</p>
+              <p key={index}>{simulationEvidenceText(rule)}</p>
             ))
           ) : (
             <p>Not supplied</p>
@@ -357,6 +389,10 @@ export default function DistributionModels() {
         </>
       )}
       <div className="demand-banner">
+        <p>
+          Both configurations are evaluated using the same forecast-derived
+          fulfillment workload.
+        </p>
         <strong>
           Review configuration evidence alongside stored simulation results.
         </strong>

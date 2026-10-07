@@ -26,13 +26,13 @@ export interface Forecast {
     biasDefinition: string;
   };
   horizon: number;
-  series: { period: string; historical?: number; forecast?: number }[];
+  series: { period: string; historical?: number | null; forecast?: number | null }[];
   performance: {
     model: Model;
-    mae: number;
-    rmse: number;
-    mape: number;
-    bias: number;
+    mae?: number | null;
+    rmse?: number | null;
+    mape?: number | null;
+    bias?: number | null;
   }[];
 }
 export type DataStatus =
@@ -119,6 +119,8 @@ export interface CostEvidence {
   notes: string | null;
 }
 export interface Comparison {
+  // Frontend request diagnostics, not backend analytical fields.
+  loadErrors?: Partial<Record<"kpis" | "costs" | "recommendation", string>>;
   id: string;
   createdAt: string | null;
   forecast: Forecast | null;

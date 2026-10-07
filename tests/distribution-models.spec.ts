@@ -1,3 +1,4 @@
+import { simulationEvidenceText } from "../src/utils/logistics";
 import { test, expect } from "@playwright/test";
 import { distributionResponse } from "./fixtures/distribution-models.mjs";
 import { decisionResponses } from "./fixtures/decision-support.mjs";
@@ -55,12 +56,15 @@ test("distribution configurations use scoped assumptions evidence and refresh wi
     }),
   ).toHaveCount(0);
   await expect(decentralized).toContainText(
-    "Hub replenishment sequence in supplied flow: Manila → Regional Hub",
+    "DSS configuration sequence: Manila → Regional Hub",
   );
   await expect(
-    decentralized.getByText(evidence.networks[1].fallbackRules[0], {
-      exact: true,
-    }),
+    decentralized.getByText(
+      simulationEvidenceText(evidence.networks[1].fallbackRules[0]),
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await expect(decentralized).toContainText("MANILA_STOCK_TRANSFER");
   const mapping = decentralized
@@ -113,7 +117,7 @@ test("distribution configurations use scoped assumptions evidence and refresh wi
   await expect(main.locator(".network")).toHaveCount(0);
   await expect(
     main.getByText("Supplier → Manila → Customer", { exact: true }),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   unavailable = true;
   await page.reload();
   await expect(page.getByRole("alert")).toContainText(

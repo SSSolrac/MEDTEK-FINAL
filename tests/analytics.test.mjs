@@ -111,7 +111,7 @@ test("monthly chart, geographic/category exceptions, and source coverage all ren
   const html = render(await load());
   for (const title of [
     "Historical sales trend",
-    "Historical demand by region",
+    "Sales by Region",
     "Historical product-category mix",
     "Data coverage / quality",
   ])

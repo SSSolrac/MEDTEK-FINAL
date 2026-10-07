@@ -1,6 +1,7 @@
 import { Card, NoResults, PageHeader, State } from "../components/ui";
 import { assumptionsService } from "../services/api";
 import { useAnalysisContext, useResource } from "../services/state";
+import { simulationEvidenceText } from "../utils/logistics";
 import type {
   Assumption,
   AssumptionGroup,
@@ -26,7 +27,7 @@ function displayValue(value: Assumption["value"]): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "object")
     return `${value.min ?? "Not supplied"}–${value.max ?? "Not supplied"}`;
-  return String(value);
+  return simulationEvidenceText(String(value));
 }
 function SourceScope({ source }: { source?: DataSource }) {
   return (
@@ -77,22 +78,32 @@ function EvidenceTable({
           {assumptions.map((assumption) => (
             <tr key={assumption.id}>
               <th>
-                {assumption.parameter}
+                {simulationEvidenceText(assumption.parameter)}
                 {assumption.rawStatus?.includes("PROXY") ||
                 assumption.id.startsWith("policy:") ||
                 sources.find((source) => source.id === assumption.sourceId)
                   ?.evidenceScope === "SUPPORTING_REFERENCE" ? (
-                  <p>{assumption.notes ?? "Not supplied"}</p>
+                  <p>
+                    {simulationEvidenceText(assumption.notes ?? "Not supplied")}
+                  </p>
                 ) : (
                   <details>
                     <summary>Evidence notes</summary>
-                    <p>{assumption.notes ?? "Not supplied"}</p>
+                    <p>
+                      {simulationEvidenceText(
+                        assumption.notes ?? "Not supplied",
+                      )}
+                    </p>
                   </details>
                 )}
               </th>
               <td>
                 {displayValue(assumption.value)}
-                <div>{assumption.unit ?? "Unit not supplied"}</div>
+                <div>
+                  {simulationEvidenceText(
+                    assumption.unit ?? "Unit not supplied",
+                  )}
+                </div>
               </td>
               <td>{assumption.scenario ?? "Scenario not supplied"}</td>
               <td>
@@ -147,7 +158,7 @@ function Evidence({ data }: { data: AssumptionsData }) {
         </div>
       </Card>
       {groups.map(([group, title]) => (
-        <Card key={group} title={title}>
+        <Card key={group} title={title} resultType="Assumption">
           {group === "NETWORK_CONFIGURATION" &&
             data.networks.map((network) => (
               <section key={network.scenario}>
@@ -157,7 +168,15 @@ function Evidence({ data }: { data: AssumptionsData }) {
                     (source) => source.id === network.sourceId,
                   )}
                 />
-                <p>{network.flow ?? "Network flow not supplied"}</p>
+                <p>
+                  DSS configuration:{" "}
+                  <span>
+                    {network.scenario === "Centralized"
+                      ? "Supplier → Manila → Customer"
+                      : "Supplier → Manila → Regional Hub → Customer"}
+                  </span>
+                </p>
+                {!network.flow && <p>Network flow evidence not available</p>}
                 <p>
                   Hubs:{" "}
                   {network.hubs.length
@@ -165,7 +184,7 @@ function Evidence({ data }: { data: AssumptionsData }) {
                     : "Not supplied"}
                 </p>
                 {network.fallbackRules.map((rule, index) => (
-                  <p key={index}>{rule}</p>
+                  <p key={index}>{simulationEvidenceText(rule)}</p>
                 ))}
                 <details>
                   <summary>Current hub mappings</summary>
@@ -194,7 +213,11 @@ function Evidence({ data }: { data: AssumptionsData }) {
                                 )}
                               />
                               <div>{mapping.rawStatus ?? "Not supplied"}</div>
-                              <p>{mapping.notes ?? "Not supplied"}</p>
+                              <p>
+                                {simulationEvidenceText(
+                                  mapping.notes ?? "Not supplied",
+                                )}
+                              </p>
                             </td>
                           </tr>
                         ))}

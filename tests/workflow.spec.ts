@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { decisionResponses } from "./fixtures/decision-support.mjs";
 
-// Test-only server responses. The application has no data or authentication fallback.
+// Test-only server responses. This suite explicitly exercises API authentication.
 const user = {
   id: "test-user",
   name: "Test Analyst",
@@ -38,7 +39,9 @@ async function api(page: Page, signedIn = false) {
       return respond({ message: "Please sign in again." }, 401);
     if (path === "/forecast-options")
       return respond({ periods: [], products: [], regions: [] });
-    if (["/comparisons/latest", "/analytics", "/assumptions"].includes(path))
+    if (
+      ["/simulation/runs/latest", "/analytics", "/assumptions"].includes(path)
+    )
       return respond(null);
     return respond({ message: "Endpoint not configured." }, 404);
   });
@@ -157,13 +160,13 @@ test("unavailable backend never grants access or fakes registration", async ({
   ).toHaveCount(0);
 });
 
-test("all eight pages show clean empty states at desktop and tablet sizes", async ({
+test("all eight pages show clean empty states at desktop, tablet and mobile sizes", async ({
   page,
 }) => {
   await api(page, true);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  for (const width of [1366, 768]) {
+  for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of [
       "/",
@@ -200,12 +203,12 @@ test("all eight pages show clean empty states at desktop and tablet sizes", asyn
   expect(errors).toEqual([]);
 });
 
-test("data errors can be retried and expired sessions return to login", async ({
+test("data errors retain FastAPI detail and can be retried", async ({
   page,
 }) => {
   await api(page, true);
   await page.route("**/api/analytics", (route) =>
-    route.fulfill({ status: 503, json: { message: "Analytics unavailable." } }),
+    route.fulfill({ status: 503, json: { detail: "Analytics unavailable." } }),
   );
   await page.goto("/historical");
   await expect(page.getByRole("alert")).toContainText("Analytics unavailable.");
@@ -220,21 +223,17 @@ test("data errors can be retried and expired sessions return to login", async ({
   await expect(
     page.getByText("Historical records are unavailable"),
   ).toBeVisible();
-  await page.route("**/api/assumptions", (route) =>
-    route.fulfill({ status: 401, json: { message: "Session expired." } }),
-  );
   await page
     .getByRole("link", { name: "Data & Assumptions", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("alert")).toContainText(
-    "Your session has expired",
-  );
+  await expect(
+    page.getByText("No comparison results available yet"),
+  ).toBeVisible();
 });
 
 test("account screens fit desktop and mobile without overflow", async ({
   page,
-}) => {
+}, testInfo) => {
   await api(page);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -258,23 +257,27 @@ test("account screens fit desktop and mobile without overflow", async ({
   await expect(
     page.getByRole("button", { name: "Login", exact: true }),
   ).toBeEnabled();
-  await page.screenshot({ path: "tests/login.png", fullPage: true });
+  await page.screenshot({
+    path: testInfo.outputPath("login.png"),
+    fullPage: true,
+  });
 });
 
-test("forecast and comparison use only backend-provided values", async ({
+test("forecast, stored comparison and incomplete recommendation use only the supported backend contracts", async ({
   page,
 }) => {
-  await api(page, true);
+  const calls = await api(page, true);
   const filters = {
-    period: "Backend period",
+    period: "2026",
     product: "Backend product",
-    region: "Backend location",
+    region: "All Regions",
   };
-  // Synthetic responses exist only in this test, never in application code.
   const forecast = {
-    id: "server-forecast",
+    id: "forecast-run-7:2026:Backend product:All Regions",
     filters,
     demand: 520,
+    simulationDemand: 400,
+    simulationEligibleProducts: 1,
     products: 1,
     regions: 1,
     selectedModel: "SARIMA",
@@ -285,7 +288,7 @@ test("forecast and comparison use only backend-provided values", async ({
       initialTrainingWeeks: 104,
       validationHorizonWeeks: 13,
       completedFolds: 2,
-      biasUnit: "%",
+      biasUnit: "units",
       biasDefinition: "Backend bias definition",
     },
     horizon: 52,
@@ -298,40 +301,7 @@ test("forecast and comparison use only backend-provided values", async ({
       { model: "Exponential Smoothing", mae: 2, rmse: 3, mape: 4, bias: 1 },
     ],
   };
-  const result = {
-    id: "server-comparison",
-    createdAt: "2026-01-01T00:00:00Z",
-    forecast,
-    settings: { replications: 5, seed: 7 },
-    kpis: [
-      {
-        key: "cost",
-        label: "Total Logistics Cost",
-        unit: "peso",
-        centralized: 1000,
-        decentralized: 1200,
-        direction: "lower",
-        benchmark: 1500,
-      },
-      {
-        key: "service",
-        label: "Delivery Service Level",
-        unit: "percent",
-        centralized: 90,
-        decentralized: 98,
-        direction: "higher",
-        benchmark: 95,
-      },
-    ],
-    costs: [
-      {
-        name: "Backend cost component",
-        Centralized: 1000,
-        Decentralized: 1200,
-      },
-    ],
-    recommendation: null,
-  };
+  const responses = decisionResponses();
   await page.route("**/api/forecast-options", (route) =>
     route.fulfill({
       json: {
@@ -344,14 +314,13 @@ test("forecast and comparison use only backend-provided values", async ({
   await page.route("**/api/forecasts?*", (route) =>
     route.fulfill({ json: forecast }),
   );
-  let submission: unknown;
-  await page.route("**/api/comparisons", (route) => {
-    submission = route.request().postDataJSON();
-    return route.fulfill({ json: result });
-  });
-  await page.route(
-    "**/api/comparisons/server-comparison/recommendation",
-    (route) => route.fulfill({ contentType: "application/json", body: "null" }),
+  await page.route("**/api/simulation/**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify(
+        responses[new URL(route.request().url()).pathname] ?? null,
+      ),
+    }),
   );
   await page.goto("/forecast");
   await expect(page.getByLabel("Product", { exact: true })).toHaveValue(
@@ -360,89 +329,69 @@ test("forecast and comparison use only backend-provided values", async ({
   await expect(
     page
       .locator(".stat")
-      .filter({ hasText: "Forecasted demand" })
+      .filter({ hasText: "Forecasted Sales" })
       .locator("strong"),
   ).toHaveText("520");
   await expect(page.locator(".forecast-breakdown tbody tr")).toHaveCount(52);
   await expect(page.getByText("104 weeks", { exact: true })).not.toBeVisible();
   await page.getByText("Forecast methodology", { exact: true }).click();
   await expect(page.getByText("104 weeks", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Use in comparison" }).click();
-  await page
-    .getByRole("button", { name: "Run Comparison", exact: true })
-    .click();
-  await expect(page.getByText("Both scenarios completed")).toBeVisible();
-  expect(submission).toEqual({
-    forecastId: forecast.id,
-    settings: {},
-    scenarios: ["Centralized", "Decentralized"],
-  });
-  await page.getByRole("link", { name: "View Scenario Comparison" }).click();
+  await page.getByRole("link", { name: "View Stored Simulation" }).click();
   await expect(
-    page.getByRole("cell", { name: "₱1,000", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("Completed Jan 1, 2026")).toBeVisible();
-  await page.getByRole("link", { name: "Review recommendation" }).click();
-  await expect(
-    page.getByText("Recommendation unavailable for this comparison"),
-  ).toBeVisible();
-  await page.route("**/api/comparisons/latest", (route) =>
-    route.fulfill({
-      json: {
-        ...result,
-        costs: [],
-        kpis: [
-          { ...result.kpis[0], centralized: null, decentralized: null },
-          {
-            ...result.kpis[1],
-            key: "utilization",
-            label: "Resource Utilization",
-            centralized: null,
-            decentralized: null,
-            status: "NOT_READY",
-          },
-        ],
-      },
+    page.getByRole("button", {
+      name: "New Simulation Execution — Not Connected",
     }),
-  );
-  await page.goto("/comparison");
-  const costRow = page
-    .getByRole("row")
-    .filter({ hasText: "Total Logistics Cost" });
-  await expect(costRow).toContainText("No data available");
-  await expect(costRow).not.toContainText("₱0");
-  await expect(costRow).not.toContainText("meets");
-  const utilization = page
-    .getByRole("row")
-    .filter({ hasText: "Resource Utilization" });
-  await expect(utilization).toContainText("Not ready");
-  await expect(utilization).not.toContainText("NaN");
-  await page.route(
-    "**/api/comparisons/server-comparison/recommendation",
-    (route) => route.fulfill({ json: { status: "NOT_READY", scenario: null } }),
-  );
+  ).toBeDisabled();
+  await expect(
+    page.getByText(/this selection has not been re-simulated/),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "View Scenario Comparison" })
+    .first()
+    .click();
+  const kpis = page.locator(".logistics-kpis");
+  await expect(
+    kpis.getByRole("row").filter({ hasText: "Total Logistics Cost" }),
+  ).toContainText("Not ready");
+  await expect(
+    kpis.getByRole("row").filter({ hasText: "Total Logistics Cost" }),
+  ).not.toContainText("₱0");
+  await expect(
+    kpis.getByRole("row").filter({ hasText: "Resource Utilization" }),
+  ).toContainText("Not ready");
+  await expect(
+    kpis.getByRole("row").filter({ hasText: "Resource Utilization" }),
+  ).not.toContainText("NaN");
   await page.getByRole("link", { name: "Review recommendation" }).click();
   await expect(
-    page.getByRole("heading", { name: "Not ready", exact: true }),
+    page.getByRole("heading", {
+      name: "Recommendation not ready",
+      exact: true,
+    }),
   ).toBeVisible();
-  for (const scenario of ["Centralized", "Decentralized"]) {
-    await page.route(
-      "**/api/comparisons/server-comparison/recommendation",
-      (route) =>
-        route.fulfill({
-          json: {
-            scenario,
-            summary: "Backend recommendation",
-            tradeoff: "Backend tradeoff",
-            basis: ["Backend basis"],
-          },
-        }),
-    );
+  for (const scenario of ["CENTRALIZED", "DECENTRALIZED"]) {
+    responses["/api/simulation/runs/19/recommendation"].recommended_scenario =
+      scenario;
+    responses["/api/simulation/runs/19/recommendation"].status = "READY";
     await page.reload();
-    await expect(page.locator(".recommendation h2")).toHaveText(
-      `${scenario} distribution`,
-    );
+    await expect(
+      page.getByRole("heading", {
+        name: "Recommendation not ready",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: "Best-Performing Evaluated Configuration",
+        exact: true,
+      }),
+    ).toHaveCount(0);
   }
+  expect(
+    calls
+      .filter((call) => !call.path.startsWith("/auth/"))
+      .every((call) => call.body === undefined),
+  ).toBeTruthy();
 });
 
 // Formatting rules also apply to report exports and recommendation evidence.
@@ -471,4 +420,22 @@ test("missing KPIs cannot become zero, a winner, or a benchmark result", async (
     expect(meets(100, kpi)).toBeNull();
   }
   expect(delta({ ...base, centralized: "NOT_READY" })).toBe("Not ready");
+});
+
+test("expired API session on refresh returns to login instead of granting access", async ({
+  page,
+}) => {
+  await api(page, true);
+  await page.goto("/comparison");
+  await expect(
+    page.getByText("No comparison results available yet"),
+  ).toBeVisible();
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({ status: 401, json: { message: "Session expired." } }),
+  );
+  await page.reload();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(
+    page.getByRole("button", { name: "Sign out", exact: true }),
+  ).toHaveCount(0);
 });

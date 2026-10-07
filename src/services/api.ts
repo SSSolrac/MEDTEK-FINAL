@@ -360,22 +360,16 @@ function buildKpis(
         "DECENTRALIZED",
     );
 
-  if (
-    !centralized ||
-    !decentralized
-  ) {
-    return [];
-  }
 
   const centralizedMap = new Map(
-    centralized.kpis.map((kpi) => [
+    (centralized?.kpis ?? []).map((kpi) => [
       kpi.code,
       kpi,
     ]),
   );
 
   const decentralizedMap = new Map(
-    decentralized.kpis.map((kpi) => [
+    (decentralized?.kpis ?? []).map((kpi) => [
       kpi.code,
       kpi,
     ]),
@@ -480,22 +474,16 @@ function buildCosts(
         "DECENTRALIZED",
     );
 
-  if (
-    !centralized ||
-    !decentralized
-  ) {
-    return [];
-  }
 
   const centralMap = new Map(
-    centralized.costs.map((cost) => [
+    (centralized?.costs ?? []).map((cost) => [
       cost.code,
       cost,
     ]),
   );
 
   const decentralMap = new Map(
-    decentralized.costs.map((cost) => [
+    (decentralized?.costs ?? []).map((cost) => [
       cost.code,
       cost,
     ]),
@@ -641,7 +629,7 @@ async function loadLatestComparison(): Promise<
     kpiResponse,
     costResponse,
     recommendationResponse,
-  ] = await Promise.all([
+  ] = await Promise.allSettled([
     simulationRequest<KPIResponse>(
       `/simulation/runs/${id}/kpis`,
     ),
@@ -654,6 +642,13 @@ async function loadLatestComparison(): Promise<
       `/simulation/runs/${id}/recommendation`,
     ),
   ]);
+
+  const loadErrors: NonNullable<Comparison["loadErrors"]> = {};
+  for (const [key, result] of [
+    ["kpis", kpiResponse], ["costs", costResponse], ["recommendation", recommendationResponse],
+  ] as const) {
+    if (result.status === "rejected") loadErrors[key] = result.reason instanceof Error ? result.reason.message : "Unable to load evidence.";
+  }
 
   return {
     id: String(id),
@@ -706,22 +701,14 @@ async function loadLatestComparison(): Promise<
         : {}),
     },
 
-    kpis:
-      buildKpis(
-        kpiResponse,
-      ),
+    kpis: kpiResponse.status === "fulfilled" && kpiResponse.value ? buildKpis(kpiResponse.value) : [],
 
-    costs:
-      buildCosts(
-        costResponse,
-      ),
+    costs: costResponse.status === "fulfilled" && costResponse.value ? buildCosts(costResponse.value) : [],
 
-    costEvidence: buildCostEvidence(costResponse),
+    costEvidence: costResponse.status === "fulfilled" && costResponse.value ? buildCostEvidence(costResponse.value) : [],
 
-    recommendation:
-      buildRecommendation(
-        recommendationResponse,
-      ),
+    recommendation: recommendationResponse.status === "fulfilled" && recommendationResponse.value ? buildRecommendation(recommendationResponse.value) : null,
+    loadErrors,
   };
 }
 
