@@ -112,7 +112,7 @@ export default function Overview() {
               ) : !recommendation?.ready ? (
                 <ResultBadge type="Not Ready" />
               ) : (
-                recommendation.status
+                `${recommendation.status} · ${recommendation.scenario}`
               )}
             </dd>
           </div>

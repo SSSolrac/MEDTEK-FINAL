@@ -12,6 +12,10 @@ import type {
   Recommendation,
   Scenario,
   Settings,
+  WeightedEvaluation,
+  WeightedCriterion,
+  WeightedKPIEvaluation,
+  EvidenceJSON,
 } from "../types";
 import { request } from "./http";
 
@@ -22,8 +26,7 @@ const env = (
 ).env;
 
 const simulationApiUrl = (
-  env.VITE_SIMULATION_API_URL ||
-  "http://127.0.0.1:8000/api"
+  env.VITE_SIMULATION_API_URL || "http://127.0.0.1:8000/api"
 ).replace(/\/$/, "");
 
 // ============================================================
@@ -107,9 +110,150 @@ interface RecommendationResponse {
   cost_comparison_status: string;
   service_comparison_status: string;
   summary: string | null;
+  recommendation_summary?: string | null;
+  evaluation_status?: string | null;
+  scoring_rule_version?: string | null;
+  scoring_blockers?: string[];
   rationale: string | null;
   tradeoff?: string | null;
   basis?: string[] | null;
+}
+
+export interface EvaluationCriterionResponse {
+  kpi_code: string;
+  weight: number | null;
+  direction: string | null;
+  normalization_status: string | null;
+  normalization_method: string | null;
+  normalization_parameters?: Record<string, EvidenceJSON>;
+  normalization_provenance?: string | null;
+  benchmark?: Record<string, EvidenceJSON> | null;
+  benchmark_provenance?: string | null;
+  provenance?: string | null;
+  notes?: string | null;
+}
+export interface EvaluationKPIResponse extends EvaluationCriterionResponse {
+  raw_value: number | null;
+  raw_status: string | null;
+  unit: string | null;
+  normalized_score: number | null;
+  weighted_contribution: number | null;
+  benchmark_status: string | null;
+  blocker: string | null;
+  evaluation_item_status: string | null;
+  evidence_source: string | null;
+}
+export interface EvaluationResponse {
+  simulation_run_id: number;
+  evaluation_id?: number | null;
+  evaluation_status: string;
+  scoring_rule_version: string | null;
+  scoring_rule_sha256?: string | null;
+  scoring_rule?: {
+    status?: string | null;
+    provenance?: string | null;
+    notes?: string | null;
+    items?: EvaluationCriterionResponse[];
+  };
+  missing_kpi_policy?: string | null;
+  scenarios?: {
+    scenario: string;
+    evaluation_status: string | null;
+    overall_score: number | null;
+    items: EvaluationKPIResponse[];
+  }[];
+  centralized_score: number | null;
+  decentralized_score: number | null;
+  score_difference: number | null;
+  evaluation_blockers?: string[];
+  missing_evidence?: { scenario: string; kpi_code: string; reason: string }[];
+  normalization_blockers?: {
+    scenario: string;
+    kpi_code: string;
+    reason: string;
+  }[];
+  evidence_origin?: string | null;
+  created_at?: string | null;
+  recommendation_status?: string | null;
+  recommended_scenario?: string | null;
+}
+
+const evaluationNumber = (input: unknown): number | null =>
+  typeof input === "number" && Number.isFinite(input) ? input : null;
+const evaluationCriterion = (
+  row: EvaluationCriterionResponse,
+): WeightedCriterion => ({
+  code: row.kpi_code,
+  weight: evaluationNumber(row.weight),
+  direction: row.direction ?? null,
+  normalizationStatus: row.normalization_status ?? null,
+  normalizationMethod: row.normalization_method ?? null,
+  normalizationParameters: row.normalization_parameters ?? {},
+  normalizationProvenance: row.normalization_provenance ?? null,
+  benchmark: row.benchmark ?? null,
+  benchmarkProvenance: row.benchmark_provenance ?? null,
+  provenance: row.provenance ?? null,
+  notes: row.notes ?? null,
+});
+export function buildEvaluation(
+  response: EvaluationResponse,
+): WeightedEvaluation {
+  const blockers = (rows: EvaluationResponse["missing_evidence"]) =>
+    (rows ?? []).map((row) => ({
+      scenario: normalizeScenario(row.scenario),
+      code: row.kpi_code ?? null,
+      reason: row.reason ?? null,
+    }));
+  return {
+    simulationRunId: response.simulation_run_id,
+    evaluationId: evaluationNumber(response.evaluation_id),
+    evaluationStatus: response.evaluation_status ?? null,
+    scoringRuleVersion: response.scoring_rule_version ?? null,
+    scoringRuleHash: response.scoring_rule_sha256 ?? null,
+    missingKPIPolicy: response.missing_kpi_policy ?? null,
+    scoringRule: {
+      status: response.scoring_rule?.status ?? null,
+      provenance: response.scoring_rule?.provenance ?? null,
+      notes: response.scoring_rule?.notes ?? null,
+      items: (response.scoring_rule?.items ?? []).map(evaluationCriterion),
+    },
+    scenarios: (response.scenarios ?? []).flatMap((row) => {
+      const scenario = normalizeScenario(row.scenario);
+      return scenario
+        ? [
+            {
+              scenario,
+              evaluationStatus: row.evaluation_status ?? null,
+              overallScore: evaluationNumber(row.overall_score),
+              items: (row.items ?? []).map((item): WeightedKPIEvaluation => ({
+                ...evaluationCriterion(item),
+                rawValue: evaluationNumber(item.raw_value),
+                rawStatus: item.raw_status ?? null,
+                unit: item.unit ?? null,
+                normalizedScore: evaluationNumber(item.normalized_score),
+                weightedContribution: evaluationNumber(
+                  item.weighted_contribution,
+                ),
+                benchmarkStatus: item.benchmark_status ?? null,
+                blocker: item.blocker ?? null,
+                itemStatus: item.evaluation_item_status ?? null,
+                evidenceSource: item.evidence_source ?? null,
+              })),
+            },
+          ]
+        : [];
+    }),
+    centralizedScore: evaluationNumber(response.centralized_score),
+    decentralizedScore: evaluationNumber(response.decentralized_score),
+    scoreDifference: evaluationNumber(response.score_difference),
+    blockers: response.evaluation_blockers ?? [],
+    missingEvidence: blockers(response.missing_evidence),
+    normalizationBlockers: blockers(response.normalization_blockers),
+    evidenceOrigin: response.evidence_origin ?? null,
+    createdAt: response.created_at ?? null,
+    recommendationStatus: response.recommendation_status ?? null,
+    recommendedScenario: normalizeScenario(response.recommended_scenario),
+  };
 }
 
 // ============================================================
@@ -123,16 +267,13 @@ async function simulationRequest<T>(
   let response: Response;
 
   try {
-    response = await fetch(
-      `${simulationApiUrl}${path}`,
-      {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-        },
-        signal: AbortSignal.timeout(timeoutMs),
+    response = await fetch(`${simulationApiUrl}${path}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
       },
-    );
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch {
     throw new Error(
       "Simulation service unavailable. Make sure the MedTek backend is running.",
@@ -144,18 +285,14 @@ async function simulationRequest<T>(
     ?.includes("application/json");
 
   if (!isJson) {
-    throw new Error(
-      "Unable to read the simulation server response.",
-    );
+    throw new Error("Unable to read the simulation server response.");
   }
 
   const data = await response.json();
 
   if (!response.ok) {
     const message =
-      data &&
-      typeof data === "object" &&
-      typeof data.detail === "string"
+      data && typeof data === "object" && typeof data.detail === "string"
         ? data.detail
         : "Simulation request failed.";
 
@@ -580,26 +717,25 @@ function buildCostEvidence(response: CostResponse): NonNullable<Comparison["cost
 // RECOMMENDATION ADAPTER
 // ============================================================
 
-function buildRecommendation(
-  response: RecommendationResponse,
-): Recommendation {
+function buildRecommendation(response: RecommendationResponse): Recommendation {
   return {
-    status: normalizeStatus(
-      response.status,
-    ),
+    status: normalizeStatus(response.status),
     rawStatus: response.status ?? null,
-    serviceComparisonStatus: normalizeStatus(response.service_comparison_status),
+    evaluationStatus: response.evaluation_status ?? null,
+    scoringRuleVersion: response.scoring_rule_version ?? null,
+    scoringBlockers: response.scoring_blockers ?? [],
+    serviceComparisonStatus: normalizeStatus(
+      response.service_comparison_status,
+    ),
     rawServiceComparisonStatus: response.service_comparison_status ?? null,
     costComparisonStatus: normalizeStatus(response.cost_comparison_status),
     rawCostComparisonStatus: response.cost_comparison_status ?? null,
     serviceWinner: normalizeScenario(response.service_winner),
     costWinner: normalizeScenario(response.cost_winner),
 
-    scenario: normalizeScenario(
-      response.recommended_scenario,
-    ),
+    scenario: normalizeScenario(response.recommended_scenario),
 
-    summary: response.summary ?? null,
+    summary: response.recommendation_summary ?? response.summary ?? null,
     tradeoff: response.tradeoff ?? null,
     rationale: response.rationale ?? null,
     basis: response.basis ?? [],
@@ -610,44 +746,45 @@ function buildRecommendation(
 // BUILD FRONTEND COMPARISON
 // ============================================================
 
-async function loadLatestComparison(): Promise<
-  Comparison | null
-> {
-  const run =
-    await simulationRequest<SimulationRunResponse>(
-      "/simulation/runs/latest",
-    );
+async function loadLatestComparison(): Promise<Comparison | null> {
+  const run = await simulationRequest<SimulationRunResponse>(
+    "/simulation/runs/latest",
+  );
 
   if (!run) {
     return null;
   }
 
-  const id =
-    run.simulation_run_id;
+  const id = run.simulation_run_id;
 
   const [
     kpiResponse,
     costResponse,
     recommendationResponse,
+    evaluationResponse,
   ] = await Promise.allSettled([
-    simulationRequest<KPIResponse>(
-      `/simulation/runs/${id}/kpis`,
-    ),
+    simulationRequest<KPIResponse>(`/simulation/runs/${id}/kpis`),
 
-    simulationRequest<CostResponse>(
-      `/simulation/runs/${id}/costs`,
-    ),
+    simulationRequest<CostResponse>(`/simulation/runs/${id}/costs`),
 
     simulationRequest<RecommendationResponse>(
       `/simulation/runs/${id}/recommendation`,
     ),
+    simulationService.evaluation(id),
   ]);
 
   const loadErrors: NonNullable<Comparison["loadErrors"]> = {};
   for (const [key, result] of [
-    ["kpis", kpiResponse], ["costs", costResponse], ["recommendation", recommendationResponse],
+    ["kpis", kpiResponse],
+    ["costs", costResponse],
+    ["recommendation", recommendationResponse],
+    ["evaluation", evaluationResponse],
   ] as const) {
-    if (result.status === "rejected") loadErrors[key] = result.reason instanceof Error ? result.reason.message : "Unable to load evidence.";
+    if (result.status === "rejected")
+      loadErrors[key] =
+        result.reason instanceof Error
+          ? result.reason.message
+          : "Unable to load evidence.";
   }
 
   return {
@@ -668,20 +805,26 @@ async function loadLatestComparison(): Promise<
       completedAt: run.completed_at ?? null,
       scenarios: run.scenarios.flatMap((scenario) => {
         const name = normalizeScenario(scenario.scenario);
-        return name ? [{
-          scenarioResultId: scenario.scenario_result_id,
-          scenario: name,
-          status: normalizeStatus(scenario.status),
-          rawStatus: scenario.status ?? null,
-        }] : [];
+        return name
+          ? [
+              {
+                scenarioResultId: scenario.scenario_result_id,
+                scenario: name,
+                status: normalizeStatus(scenario.status),
+                rawStatus: scenario.status ?? null,
+              },
+            ]
+          : [];
       }),
-      linkedForecast: run.linked_forecast ? {
-        forecastRunId: run.linked_forecast.forecast_run_id,
-        status: run.linked_forecast.status ?? null,
-        startDate: run.linked_forecast.forecast_start_date ?? null,
-        endDate: run.linked_forecast.forecast_end_date ?? null,
-        inputHash: run.linked_forecast.input_dataset_hash ?? null,
-      } : null,
+      linkedForecast: run.linked_forecast
+        ? {
+            forecastRunId: run.linked_forecast.forecast_run_id,
+            status: run.linked_forecast.status ?? null,
+            startDate: run.linked_forecast.forecast_start_date ?? null,
+            endDate: run.linked_forecast.forecast_end_date ?? null,
+            inputHash: run.linked_forecast.input_dataset_hash ?? null,
+          }
+        : null,
     },
 
     /*
@@ -695,19 +838,35 @@ async function loadLatestComparison(): Promise<
     settings: {
       ...(run.random_seed != null
         ? {
-            seed:
-              run.random_seed,
+            seed: run.random_seed,
           }
         : {}),
     },
 
-    kpis: kpiResponse.status === "fulfilled" && kpiResponse.value ? buildKpis(kpiResponse.value) : [],
+    kpis:
+      kpiResponse.status === "fulfilled" && kpiResponse.value
+        ? buildKpis(kpiResponse.value)
+        : [],
 
-    costs: costResponse.status === "fulfilled" && costResponse.value ? buildCosts(costResponse.value) : [],
+    costs:
+      costResponse.status === "fulfilled" && costResponse.value
+        ? buildCosts(costResponse.value)
+        : [],
 
-    costEvidence: costResponse.status === "fulfilled" && costResponse.value ? buildCostEvidence(costResponse.value) : [],
+    costEvidence:
+      costResponse.status === "fulfilled" && costResponse.value
+        ? buildCostEvidence(costResponse.value)
+        : [],
 
-    recommendation: recommendationResponse.status === "fulfilled" && recommendationResponse.value ? buildRecommendation(recommendationResponse.value) : null,
+    recommendation:
+      recommendationResponse.status === "fulfilled" &&
+      recommendationResponse.value
+        ? buildRecommendation(recommendationResponse.value)
+        : null,
+    evaluation:
+      evaluationResponse.status === "fulfilled"
+        ? evaluationResponse.value
+        : null,
     loadErrors,
   };
 }
@@ -760,6 +919,16 @@ export const forecastService = {
 // ============================================================
 
 export const simulationService = {
+  evaluation: async (id: number): Promise<WeightedEvaluation> => {
+    const response = await simulationRequest<EvaluationResponse | null>(
+      `/simulation/runs/${encodeURIComponent(String(id))}/evaluation`,
+    );
+    if (!response || response.simulation_run_id !== id)
+      throw new Error(
+        "Weighted evaluation is not available for this simulation run.",
+      );
+    return buildEvaluation(response);
+  },
   latest:
     loadLatestComparison,
 

@@ -1,6 +1,4 @@
 import type { Comparison, Recommendation } from "../types";
-import { isAvailable } from "./format";
-import { scenarioMetric, scenarios, totalLogisticsCost } from "./logistics";
 
 // Manuscript criteria supplied by the user. These are display references,
 // not a frontend scoring algorithm or a claim about backend-applied weights.
@@ -22,7 +20,7 @@ export function backendRecommendationState(rec?: Recommendation | null) {
   )
     return "Not Ready / Insufficient Evidence";
   if (rec.status === "READY" && rec.scenario)
-    return `${rec.scenario} Recommended`;
+    return `Diagnostic selection: ${rec.scenario}`;
   if ((rec.status === "READY" || rec.status === "PROVISIONAL") && !rec.scenario)
     return "Comparable / Inconclusive";
   return "Not Ready / Insufficient Evidence";
@@ -32,63 +30,58 @@ export function recommendationBlockers(
   comparison: Comparison,
   rec?: Recommendation | null,
 ) {
-  const blockers: string[] = Object.entries(comparison.loadErrors ?? {}).map(
-    ([resource, error]) => `${resource} request: ${error}`,
-  );
-  if (!rec) blockers.push("Recommendation evidence is not available.");
-  else {
-    if (
-      rec.status !== "READY" &&
-      backendRecommendationState(rec) !== "Comparable / Inconclusive"
-    )
-      blockers.push(
-        `Backend recommendation status: ${rec.rawStatus || rec.status || "Not available"}.`,
-      );
-    if (rec.costComparisonStatus !== "READY")
-      blockers.push(
-        `Backend cost comparison: ${rec.rawCostComparisonStatus || rec.costComparisonStatus}.`,
-      );
-    if (rec.serviceComparisonStatus !== "READY")
-      blockers.push(
-        `Backend service comparison: ${rec.rawServiceComparisonStatus || rec.serviceComparisonStatus}.`,
-      );
+  const evaluation = comparison.evaluation;
+  const blockers: string[] = [];
+  if (!evaluation || evaluation.evaluationStatus !== "READY") {
+    blockers.push(
+      "Normalized KPI scores, weighted contributions, and overall scores require READY backend weighted evaluation." +
+        (comparison.loadErrors?.evaluation
+          ? ` Weighted evaluation request: ${comparison.loadErrors.evaluation}`
+          : ""),
+    );
+    blockers.push(...(evaluation?.blockers ?? []));
   }
-  for (const criterion of manuscriptWeights) {
-    for (const scenario of scenarios) {
-      const metric =
-        criterion.key === "cost"
-          ? totalLogisticsCost(comparison, scenario)
-          : scenarioMetric(
-              comparison.kpis.find((k) => k.key === criterion.key),
-              scenario,
-            );
-      if (metric.status !== "READY" || !isAvailable(metric.amount)) {
-        const reason = "reason" in metric ? metric.reason : metric.notes;
-        blockers.push(
-          `${scenario} · ${criterion.label}: ${reason || "Required evidence is not ready."}`,
-        );
-      }
-    }
-  }
-  // The inspected recommendation API has no scoring contract. Do not invent
-  // fields, normalize KPIs, or infer weighted readiness from a cost-service winner.
-  blockers.push(
-    "Normalized KPI scores, weighted contributions, and overall scores are not available from the recommendation API.",
-  );
-  return blockers;
+  if (rec?.scoringRuleVersion && evaluation?.scoringRuleVersion && rec.scoringRuleVersion !== evaluation.scoringRuleVersion)
+    blockers.push("The recommendation and weighted evaluation reference different backend scoring rule versions.");
+  if (rec?.evaluationStatus === "NOT_READY" && evaluation?.evaluationStatus === "READY")
+    blockers.push("The backend recommendation still reports weighted evaluation as NOT_READY.");
+  if (!rec && !evaluation?.recommendedScenario)
+    blockers.push("Recommendation evidence is not available.");
+  if (rec && (rec.status !== "READY" || !rec.scenario))
+    blockers.push(
+      "A final recommended scenario has not been explicitly supplied as READY by the backend.",
+    );
+  if (comparison.loadErrors?.recommendation)
+    blockers.push(
+      `Recommendation request: ${comparison.loadErrors.recommendation}`,
+    );
+  return [...new Set(blockers)];
 }
 
 export function finalRecommendationReadiness(
   comparison: Comparison,
   rec = comparison.recommendation,
 ) {
-  const blockers = recommendationBlockers(comparison, rec);
+  const evaluation = comparison.evaluation;
+  const scenario =
+    rec?.status === "READY"
+      ? rec.scenario
+      : evaluation?.recommendationStatus === "READY"
+        ? evaluation.recommendedScenario
+        : null;
+  const sameRule =
+    !rec?.scoringRuleVersion ||
+    !evaluation?.scoringRuleVersion ||
+    rec.scoringRuleVersion === evaluation.scoringRuleVersion;
   const ready =
-    blockers.length === 0 && rec?.status === "READY" && Boolean(rec.scenario);
+    evaluation?.evaluationStatus === "READY" &&
+    rec?.evaluationStatus !== "NOT_READY" &&
+    sameRule &&
+    Boolean(scenario);
   return {
     ready,
     status: ready ? ("Ready" as const) : ("Not Ready" as const),
-    scenario: ready ? rec!.scenario : null,
-    blockers,
+    scenario: ready ? scenario : null,
+    blockers: ready ? [] : recommendationBlockers(comparison, rec),
   };
 }
