@@ -69,6 +69,11 @@ class RecalculationTests(unittest.TestCase):
                 source=BACKEND/relative
                 if source.exists():shutil.copy2(source,target)
                 else:target.write_text('Check_ID,Status\nTEST,PASS\n')
+            # New evaluator is an independently generated artifact; no fake
+            # scores or raw-value substitution is needed for the mocked worker.
+            from analytics.simulation.weighted_evaluation import build_weighted_evaluation
+            evaluation=build_weighted_evaluation(pd.read_csv(runtime/ARTIFACTS['costs']),pd.read_csv(runtime/ARTIFACTS['kpis']))
+            (runtime/ARTIFACTS['evaluation']).write_text(json.dumps(evaluation))
 
     def stream(self,frame=None):
         stream=BytesIO();(self.sales_frame(2025) if frame is None else frame).to_excel(stream,index=False);stream.seek(0);return stream

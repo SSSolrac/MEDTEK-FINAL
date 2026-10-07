@@ -36,6 +36,7 @@ ARTIFACTS = {
     'kpis': 'data/outputs/simulation_runs/SIM_KPI_COMPARISON.csv',
     'costs': 'data/outputs/simulation_runs/SIM_COST_COMPARISON.csv',
     'recommendation': 'data/outputs/simulation_runs/SIM_RECOMMENDATION.json',
+    'evaluation': 'data/outputs/simulation_runs/SIM_WEIGHTED_EVALUATION.json',
 }
 
 
@@ -293,10 +294,12 @@ class RecalculationService:
                 if len(hashes) != 1 or set(summary.Scenario) != {'CENTRALIZED', 'DECENTRALIZED'}:
                     raise SourceValidationError('Both scenarios must retain one verified demand workload hash.')
                 recommendation = json.loads((runtime / ARTIFACTS['recommendation']).read_text())
+                evaluation = json.loads((runtime / ARTIFACTS['evaluation']).read_text())
                 reference_dir = runtime / 'data/outputs/simulation_inputs'
                 result.update(status='READY', active_stage=None, simulation_artifacts=artifacts,
                     workload_hash=str(hashes[0]), recommendation_status=recommendation['status'],
-                    recommendation=recommendation, forecast_output_id=artifacts['forecast']['sha256'],
+                    recommendation=recommendation, evaluation_status=evaluation['evaluation_status'],
+                    scoring_rule_version=evaluation['scoring_rule_version'], forecast_output_id=artifacts['forecast']['sha256'],
                     assumption_register_sha256=artifacts['assumptions']['sha256'],
                     reference_hashes={p.name: sha256(p) for p in reference_dir.glob('*.csv')}, blockers=[])
                 if recommendation['status'] != 'READY':

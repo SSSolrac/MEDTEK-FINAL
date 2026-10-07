@@ -18,7 +18,8 @@ from analytics.simulation.engine import (
     SimulationInputError,
 )
 from analytics.simulation.kpi import build_kpi_summary
-from analytics.simulation.recommendation import build_recommendation
+from analytics.simulation.recommendation import build_recommendation, build_manuscript_recommendation
+from analytics.simulation.weighted_evaluation import build_weighted_evaluation
 from analytics.simulation.validation import (
     blockers,
     production_ready,
@@ -1092,9 +1093,12 @@ def main():
         index=False,
     )
 
-    decision = build_recommendation(cost_comparison, kpi_comparison)
+    diagnostic = build_recommendation(cost_comparison, kpi_comparison)
+    evaluation = build_weighted_evaluation(cost_comparison, kpi_comparison)
+    (OUTPUT_ROOT / "SIM_WEIGHTED_EVALUATION.json").write_text(json.dumps(evaluation, indent=2) + "\n")
+    decision = build_manuscript_recommendation(cost_comparison, kpi_comparison, evaluation=evaluation)
     recommendation_path = OUTPUT_ROOT / "SIM_RECOMMENDATION.json"
-    recommendation_path.write_text(json.dumps(decision.as_dict(), indent=2) + "\n")
+    recommendation_path.write_text(json.dumps({**decision.as_dict(), "diagnostic_status": diagnostic.status, "evaluation_status": evaluation["evaluation_status"], "scoring_rule_version": evaluation["scoring_rule_version"]}, indent=2) + "\n")
     print("RECOMMENDATION")
     print(decision.recommendation_summary)
     print(decision.rationale)
