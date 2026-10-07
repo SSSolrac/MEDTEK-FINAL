@@ -149,8 +149,9 @@ export function DecisionEvidence({ comparison }: { comparison: Comparison }) {
         </ul>
       ) : (
         <p className="muted">
-          Scoring evidence is unavailable. Additional per-input readiness is
-          shown only when supplied.
+          Weighted evaluation status:{" "}
+          {comparison.evaluation?.evaluationStatus ?? "Not available"}.
+          Additional per-input readiness is shown only when supplied.
         </p>
       )}
       <h3>Important limitations</h3>

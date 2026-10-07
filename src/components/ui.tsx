@@ -32,7 +32,7 @@ export function PartialEvidenceNotice({ comparison, retry }: { comparison: Compa
   if (!errors.length) return null;
   return <div className="card warning" role="status">
     <strong>Some stored evidence is unavailable</strong>
-    <ul>{errors.map(([resource, message]) => <li key={resource}>{resource === "kpis" ? "KPI results" : resource === "costs" ? "Cost results" : "Recommendation"}: {message}</li>)}</ul>
+    <ul>{errors.map(([resource, message]) => <li key={resource}>{resource === "kpis" ? "KPI results" : resource === "costs" ? "Cost results" : resource === "evaluation" ? "Weighted evaluation" : "Recommendation"}: {message}</li>)}</ul>
     <p>Successfully loaded results remain available. Missing portions are not treated as zero.</p>
     {retry && <button type="button" className="secondary" onClick={retry}>Retry unavailable evidence</button>}
   </div>;

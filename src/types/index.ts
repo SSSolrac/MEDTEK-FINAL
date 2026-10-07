@@ -26,7 +26,11 @@ export interface Forecast {
     biasDefinition: string;
   };
   horizon: number;
-  series: { period: string; historical?: number | null; forecast?: number | null }[];
+  series: {
+    period: string;
+    historical?: number | null;
+    forecast?: number | null;
+  }[];
   performance: {
     model: Model;
     mae?: number | null;
@@ -36,11 +40,7 @@ export interface Forecast {
   }[];
 }
 export type DataStatus =
-  | "READY"
-  | "PROVISIONAL"
-  | "NOT_READY"
-  | "LOADING"
-  | "ERROR";
+  "READY" | "PROVISIONAL" | "NOT_READY" | "LOADING" | "ERROR";
 export type MetricValue = number | null | "NOT_READY";
 export interface KPIEvidence {
   value: number | null;
@@ -60,7 +60,10 @@ export interface KPI {
   direction: "lower" | "higher" | "range";
   benchmark?: number;
   upper?: number;
-  evidence?: { Centralized: KPIEvidence | null; Decentralized: KPIEvidence | null };
+  evidence?: {
+    Centralized: KPIEvidence | null;
+    Decentralized: KPIEvidence | null;
+  };
 }
 export interface Settings {
   replications?: number;
@@ -69,6 +72,9 @@ export interface Settings {
 export interface Recommendation {
   status?: DataStatus;
   rawStatus: string | null;
+  evaluationStatus?: string | null;
+  scoringRuleVersion?: string | null;
+  scoringBlockers?: string[];
   serviceComparisonStatus: DataStatus;
   rawServiceComparisonStatus: string | null;
   costComparisonStatus: DataStatus;
@@ -120,7 +126,9 @@ export interface CostEvidence {
 }
 export interface Comparison {
   // Frontend request diagnostics, not backend analytical fields.
-  loadErrors?: Partial<Record<"kpis" | "costs" | "recommendation", string>>;
+  loadErrors?: Partial<
+    Record<"kpis" | "costs" | "recommendation" | "evaluation", string>
+  >;
   id: string;
   createdAt: string | null;
   forecast: Forecast | null;
@@ -133,6 +141,7 @@ export interface Comparison {
     Decentralized: MetricValue;
   }[];
   recommendation: Recommendation | null;
+  evaluation?: WeightedEvaluation | null;
   costEvidence?: {
     scenario: Scenario;
     status: DataStatus;
@@ -140,7 +149,8 @@ export interface Comparison {
     costs: CostEvidence[];
   }[];
 }
-export type EvidenceScope = "STORED_RUN" | "CURRENT_CONFIGURATION" | "SUPPORTING_REFERENCE";
+export type EvidenceScope =
+  "STORED_RUN" | "CURRENT_CONFIGURATION" | "SUPPORTING_REFERENCE";
 export type AssumptionGroup =
   | "STORED_RUN_PARAMETERS"
   | "NETWORK_CONFIGURATION"
@@ -150,7 +160,12 @@ export type AssumptionGroup =
 export interface Assumption {
   id: string;
   parameter: string;
-  value: string | number | boolean | { min: number | null; max: number | null } | null;
+  value:
+    | string
+    | number
+    | boolean
+    | { min: number | null; max: number | null }
+    | null;
   unit: string | null;
   scenario: Scenario | null;
   sourceId: string;
@@ -166,7 +181,12 @@ export interface Historical {
   quantityBasis: string;
   regionField: string;
   categoryField: string;
-  monthly: { period: string; sales: number; recordCount: number; sourceRecordCount: number }[];
+  monthly: {
+    period: string;
+    sales: number;
+    recordCount: number;
+    sourceRecordCount: number;
+  }[];
   regions: { name: string; units: number; recordCount: number }[];
   products: { name: string; units: number; recordCount: number }[];
   quality: {
@@ -183,11 +203,14 @@ export interface Historical {
     unclassifiedCategoryRows: number | null;
     notes: string[];
   };
-  availability: Record<"monthly" | "regions" | "products", {
-    status: DataStatus;
-    rawStatus?: string | null;
-    reason: string | null;
-  }>;
+  availability: Record<
+    "monthly" | "regions" | "products",
+    {
+      status: DataStatus;
+      rawStatus?: string | null;
+      reason: string | null;
+    }
+  >;
   sources: {
     name: string;
     periodFrom: string | null;
@@ -242,4 +265,72 @@ export interface AssumptionsData {
     blockers: { scenario: Scenario | null; text: string }[];
     notes: { scenario: Scenario | null; text: string }[];
   };
+}
+
+export type EvidenceJSON =
+  | null
+  | boolean
+  | number
+  | string
+  | EvidenceJSON[]
+  | { [key: string]: EvidenceJSON };
+export interface WeightedCriterion {
+  code: string;
+  weight: number | null;
+  direction: string | null;
+  normalizationStatus: string | null;
+  normalizationMethod: string | null;
+  normalizationParameters: Record<string, EvidenceJSON>;
+  normalizationProvenance: string | null;
+  benchmark: Record<string, EvidenceJSON> | null;
+  benchmarkProvenance: string | null;
+  provenance: string | null;
+  notes: string | null;
+}
+export interface WeightedKPIEvaluation extends WeightedCriterion {
+  rawValue: number | null;
+  rawStatus: string | null;
+  unit: string | null;
+  normalizedScore: number | null;
+  weightedContribution: number | null;
+  benchmarkStatus: string | null;
+  blocker: string | null;
+  itemStatus: string | null;
+  evidenceSource: string | null;
+}
+export interface WeightedScenarioEvaluation {
+  scenario: Scenario;
+  evaluationStatus: string | null;
+  overallScore: number | null;
+  items: WeightedKPIEvaluation[];
+}
+export interface WeightedBlocker {
+  scenario: Scenario | null;
+  code: string | null;
+  reason: string | null;
+}
+export interface WeightedEvaluation {
+  simulationRunId: number;
+  evaluationId: number | null;
+  scoringRuleVersion: string | null;
+  scoringRuleHash: string | null;
+  evaluationStatus: string | null;
+  missingKPIPolicy: string | null;
+  scoringRule: {
+    status: string | null;
+    provenance: string | null;
+    notes: string | null;
+    items: WeightedCriterion[];
+  };
+  scenarios: WeightedScenarioEvaluation[];
+  centralizedScore: number | null;
+  decentralizedScore: number | null;
+  scoreDifference: number | null;
+  blockers: string[];
+  missingEvidence: WeightedBlocker[];
+  normalizationBlockers: WeightedBlocker[];
+  evidenceOrigin: string | null;
+  createdAt: string | null;
+  recommendationStatus: string | null;
+  recommendedScenario: Scenario | null;
 }

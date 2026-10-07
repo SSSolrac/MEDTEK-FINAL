@@ -171,7 +171,10 @@ test("NOT_READY recommendation leaves all four evidence sections visible without
   assert.match(resource, /<strong>NOT_READY/);
   assert.match(resource, /No defensible resource-capacity denominator/);
   const recommendation = section(html, "Recommendation readiness");
-  assert.match(recommendation, /Backend recommendation status<\/dt><dd>NOT_READY/);
+  assert.match(
+    recommendation,
+    /Backend recommendation status<\/dt><dd>NOT_READY/,
+  );
   assert.match(
     recommendation,
     /Stored recommended scenario<\/dt><dd>Not supplied/,
@@ -314,10 +317,13 @@ test("manuscript weights are reference criteria and backend states are mapped wi
     serviceComparisonStatus: "READY",
     scenario: "Centralized",
   };
-  assert.equal(backendRecommendationState(rec), "Centralized Recommended");
+  assert.equal(
+    backendRecommendationState(rec),
+    "Diagnostic selection: Centralized",
+  );
   assert.equal(
     backendRecommendationState({ ...rec, scenario: "Decentralized" }),
-    "Decentralized Recommended",
+    "Diagnostic selection: Decentralized",
   );
   assert.equal(
     backendRecommendationState({
