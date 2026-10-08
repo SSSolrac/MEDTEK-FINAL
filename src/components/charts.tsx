@@ -329,7 +329,7 @@ export function SimpleBars({
   }
 
   return (
-    <div className="chart">
+    <div className="chart" style={{ height: Math.max(300, data.length * 42 + 50) }}>
       <ResponsiveContainer
         width="100%"
         height="100%"
@@ -357,6 +357,7 @@ export function SimpleBars({
             dataKey="name"
             width={145}
             tick={{ fontSize: 11 }}
+            interval={0}
           />
 
           <Tooltip

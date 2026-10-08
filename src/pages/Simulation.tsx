@@ -45,8 +45,9 @@ export default function Simulation() {
         <div className="grid simulation-grid">
           <Card
             title="Current forecast view"
-            subtitle="Selected forecast filters describe this view only; they do not update stored simulation results."
+            subtitle="Selected forecast scope · not re-simulated"
           >
+            <p className="context-label">Forecast view · filters apply here</p>
             {f.loading || f.error || !f.data ? (
               <State
                 loading={f.loading}
@@ -103,8 +104,11 @@ export default function Simulation() {
 
           <Card
             title="Stored comparison"
-            subtitle="Metadata from the latest stored simulation run."
+            subtitle="Stored simulation scope · recorded workload"
           >
+            <p className="context-label context-label-stored">
+              Stored results · filters do not change this run
+            </p>
             {comparisonLoading || comparisonError ? (
               <State
                 loading={comparisonLoading}
@@ -191,10 +195,7 @@ export default function Simulation() {
             </p>
           </>
         )}
-        <p className="muted">
-          New simulation execution from the frontend is not connected yet. This
-          page reviews stored runs.
-        </p>
+        <p className="muted">Stored-run review only.</p>
         <button className="primary" disabled type="button">
           New Simulation Execution — Not Connected
         </button>

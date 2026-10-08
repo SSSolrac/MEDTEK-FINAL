@@ -55,6 +55,14 @@ test("historical charts, exception categories and coverage come from the analyti
       .filter({ hasText: "Unspecified" }),
   ).toContainText("7");
   await expect(
+    card("Historical product-category mix").getByRole("img", {
+      name: "Historical product-category volume in base-UOM units",
+    }),
+  ).toBeVisible();
+  await card("Historical product-category mix")
+    .getByText("Category quantities and records", { exact: true })
+    .click();
+  await expect(
     card("Historical product-category mix")
       .getByRole("row")
       .filter({ hasText: "Unclassified" }),
