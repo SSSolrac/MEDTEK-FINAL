@@ -36,6 +36,7 @@ def validate_sales_file(path: Path, dataset_id: str, known_products=None):
         raise SourceValidationError('File is not a readable supported Excel workbook.') from exc
     year = int(dataset_id[-4:])
     count, eligible, products = 0, 0, set()
+    rows = None
     try:
         sheet = book.worksheets[0]
         rows = sheet.iter_rows(values_only=True)
@@ -69,6 +70,8 @@ def validate_sales_file(path: Path, dataset_id: str, known_products=None):
         if not count:
             raise SourceValidationError('Sales workbook has no data rows.')
     finally:
+        if rows is not None:
+            rows.close()
         book.close()
     return {'dataset_id': dataset_id, 'rows': count, 'eligible_rows': eligible, 'products': sorted(products),
             'catalog_unmatched_products': sorted(products - known_products) if known_products is not None else []}

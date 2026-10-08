@@ -205,7 +205,7 @@ export function TradeoffChart({
   const centralService = scenarioMetric(service, "Centralized");
   const decentralizedService = scenarioMetric(service, "Decentralized");
   if ([centralCost, decentralizedCost, centralService, decentralizedService].some((metric) => metric.status !== "READY" || !isAvailable(metric.amount))) {
-    return <State empty="Cost–Service Trade-off is not ready. Both configurations require complete Total Logistics Cost and Delivery Service Level results." />;
+    return <State empty="Cost–Service Trade-off is not ready because complete Total Logistics Cost is unavailable. Delivery Service Level results are available, but cost evidence is required to compare configurations." />;
   }
 
   return (
