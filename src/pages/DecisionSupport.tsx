@@ -135,10 +135,7 @@ function Results({ comparison: c }: { comparison: Comparison }) {
         {finalReady && finalScenario && (
           <ScenarioBadge scenario={finalScenario!} />
         )}
-        <p className="muted">
-          The result applies under the defined simulation inputs, assumptions,
-          and evaluation criteria.
-        </p>
+        <span className="evidence-status">{rec?.status ?? "NOT_READY"}</span>
         <p>
           {finalReady
             ? `${finalScenario} Recommended`
@@ -153,10 +150,10 @@ function Results({ comparison: c }: { comparison: Comparison }) {
             ))}
           </ul>
         )}
+        {!finalReady && <p>No final scenario winner is justified.</p>}
         <p className="muted">
-          The backend owns normalization, weights, contributions, and overall
-          scores. Diagnostic cost–service direction is supporting evidence and
-          does not establish a final manuscript-weighted recommendation.
+          Diagnostic results are supporting evidence, not a final weighted
+          recommendation.
         </p>
         {!rec && (
           <State
@@ -166,79 +163,86 @@ function Results({ comparison: c }: { comparison: Comparison }) {
             empty="Recommendation evidence not supplied."
           />
         )}
-        <dl className="details">
-          <div>
-            <dt>Backend recommendation status</dt>
-            <dd>{rec?.status ?? "NOT_READY"}</dd>
-          </div>
-          <div>
-            <dt>Stored status</dt>
-            <dd>{rec?.rawStatus ?? "Not supplied"}</dd>
-          </div>
-          <div>
-            <dt>Stored recommended scenario</dt>
-            <dd>
-              {finalReady
-                ? finalScenario
-                : rec?.scenario
-                  ? "Withheld — insufficient evidence"
-                  : "Not supplied"}
-            </dd>
-          </div>
-          <div>
-            <dt>Service comparison stored status</dt>
-            <dd>{rec?.rawServiceComparisonStatus ?? "Not supplied"}</dd>
-          </div>
-          <div>
-            <dt>Cost comparison stored status</dt>
-            <dd>{rec?.rawCostComparisonStatus ?? "Not supplied"}</dd>
-          </div>
-        </dl>
-        {finalReady ? (
-          <p>Final weighted recommendation: {finalScenario}</p>
-        ) : (
-          <p>
-            No final scenario winner is justified. A final recommendation
-            requires READY backend weighted evaluation and an explicitly
-            supplied READY recommended scenario.
+        <details>
+          <summary>Stored recommendation details and provenance</summary>
+          <p className="muted">
+            The result applies under the defined simulation inputs, assumptions,
+            and evaluation criteria. The backend owns normalization, weights,
+            contributions, and overall scores.
           </p>
-        )}
-        <p>
-          <strong>Stored summary: </strong>
-          {withholdSelectedNarrative
-            ? "A backend-selected configuration is withheld because essential KPI/scoring evidence is incomplete."
-            : (rec?.summary ?? "Not supplied")}
-        </p>
-        <p>
-          <strong>Stored rationale: </strong>
-          {withholdSelectedNarrative
-            ? "Review the missing evidence above before interpreting a final recommendation."
-            : simulationEvidenceText(rec?.rationale ?? "Not supplied")}
-        </p>
-        <p>
-          <strong>Stored trade-off: </strong>
-          {withholdSelectedNarrative
-            ? "Not available for a complete weighted decision"
-            : (rec?.tradeoff ?? "Not supplied")}
-        </p>
-        <h3>Supporting diagnostic direction</h3>
-        <p>Diagnostic cost winner: {rec?.costWinner ?? "Not available"}</p>
-        <p>
-          Diagnostic service winner: {rec?.serviceWinner ?? "Not available"}
-        </p>
-        <p className="muted">
-          These diagnostics are not the final weighted recommendation.
-        </p>
-        <h3>Stored recommendation basis</h3>
-        {!withholdSelectedNarrative && rec?.basis.length ? (
-          <ul className="basis-list">
-            {rec.basis.map((b, i) => (
-              <li key={i}>{b}</li>
-            ))}
-          </ul>
-        ) : (
-          <p>Not supplied</p>
-        )}
+          <dl className="details">
+            <div>
+              <dt>Backend recommendation status</dt>
+              <dd>{rec?.status ?? "NOT_READY"}</dd>
+            </div>
+            <div>
+              <dt>Stored status</dt>
+              <dd>{rec?.rawStatus ?? "Not supplied"}</dd>
+            </div>
+            <div>
+              <dt>Stored recommended scenario</dt>
+              <dd>
+                {finalReady
+                  ? finalScenario
+                  : rec?.scenario
+                    ? "Withheld — insufficient evidence"
+                    : "Not supplied"}
+              </dd>
+            </div>
+            <div>
+              <dt>Service comparison stored status</dt>
+              <dd>{rec?.rawServiceComparisonStatus ?? "Not supplied"}</dd>
+            </div>
+            <div>
+              <dt>Cost comparison stored status</dt>
+              <dd>{rec?.rawCostComparisonStatus ?? "Not supplied"}</dd>
+            </div>
+          </dl>
+          {finalReady ? (
+            <p>Final weighted recommendation: {finalScenario}</p>
+          ) : (
+            <p>
+              A final recommendation requires READY backend weighted evaluation
+              and an explicitly supplied READY recommended scenario.
+            </p>
+          )}
+          <p>
+            <strong>Stored summary: </strong>
+            {withholdSelectedNarrative
+              ? "A backend-selected configuration is withheld because essential KPI/scoring evidence is incomplete."
+              : (rec?.summary ?? "Not supplied")}
+          </p>
+          <p>
+            <strong>Stored rationale: </strong>
+            {withholdSelectedNarrative
+              ? "Review the missing evidence above before interpreting a final recommendation."
+              : simulationEvidenceText(rec?.rationale ?? "Not supplied")}
+          </p>
+          <p>
+            <strong>Stored trade-off: </strong>
+            {withholdSelectedNarrative
+              ? "Not available for a complete weighted decision"
+              : (rec?.tradeoff ?? "Not supplied")}
+          </p>
+          <h3>Supporting diagnostic direction</h3>
+          <p>Diagnostic cost winner: {rec?.costWinner ?? "Not available"}</p>
+          <p>
+            Diagnostic service winner: {rec?.serviceWinner ?? "Not available"}
+          </p>
+          <p className="muted">
+            These diagnostics are not the final weighted recommendation.
+          </p>
+          <h3>Stored recommendation basis</h3>
+          {!withholdSelectedNarrative && rec?.basis.length ? (
+            <ul className="basis-list">
+              {rec.basis.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>Not supplied</p>
+          )}
+        </details>
       </Card>
       <Card title="Stored simulation evidence">
         <StoredSimulationDetails run={c.storedRun} />
@@ -248,11 +252,6 @@ function Results({ comparison: c }: { comparison: Comparison }) {
         <p>
           Delivery Service Level difference (Decentralized minus Centralized):{" "}
           <strong>{service ? delta(service) : "Not available"}</strong>.
-        </p>
-        <p className="muted">
-          Cost differences above use complete stored TLC totals. Service
-          findings below show metric-specific advantages and disadvantages; they
-          do not establish an overall weighted winner.
         </p>
         <div className="stats decision-scores">
           <Stat
@@ -271,25 +270,26 @@ function Results({ comparison: c }: { comparison: Comparison }) {
         </p>
       </Card>
       <Card title="KPI weights · manuscript reference">
-        <p className="muted">
-          These manuscript weights are displayed as reference criteria. They are
-          not silently applied or reweighted by the frontend.
-        </p>
-        <BackendWeights comparison={c} />
+        <details>
+          <summary>View reference weights</summary>
+          <p className="muted">
+            These manuscript weights are displayed as reference criteria. They
+            are not silently applied or reweighted by the frontend.
+          </p>
+          <BackendWeights comparison={c} />
+        </details>
       </Card>
       <Card title="Weighted KPI contributions">
-        <WeightedEvaluationDetails comparison={c} />
-        <p className="muted">
-          A contribution chart requires backend normalized scores, weighted
-          contributions for both configurations, total scores, and the applied
-          normalization and weighting criteria. No scores are calculated here.
+        <p>
+          Evaluation:{" "}
+          <strong>{c.evaluation?.evaluationStatus ?? "NOT_READY"}</strong>
         </p>
+        <details>
+          <summary>View scoring evidence and methodology</summary>
+          <WeightedEvaluationDetails comparison={c} />
+        </details>
       </Card>
       <Card title="Service findings">
-        <p>
-          These are stored service results. Each metric comparison supports
-          review; it does not establish the final cost-service decision.
-        </p>
         <p>
           Service comparison status:{" "}
           <strong>{rec?.serviceComparisonStatus ?? "NOT_READY"}</strong>
@@ -354,11 +354,9 @@ function Results({ comparison: c }: { comparison: Comparison }) {
           Cost comparison status:{" "}
           <strong>{rec?.costComparisonStatus ?? "NOT_READY"}</strong>
         </p>
-        <p>
-          Total Logistics Cost must be complete before a final cost-service
-          weighted recommendation can be generated. Scenario-comparable cost
-          remains supporting diagnostic evidence and cannot substitute for
-          strict TLC.
+        <p className="muted">
+          Only complete TLC supports a final weighted recommendation;
+          scenario-comparable cost is diagnostic.
         </p>
         {scenarios.map((scenario) => (
           <section key={scenario}>
@@ -379,36 +377,38 @@ function Results({ comparison: c }: { comparison: Comparison }) {
           </section>
         ))}
         {cost && <MetricNotes kpi={cost} />}
-        <h3>Stored cost component readiness</h3>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Scenario</th>
-                <th>Component</th>
-                <th>Status</th>
-                <th>Stored status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!c.costEvidence?.length && (
+        <details>
+          <summary>Stored cost component readiness</summary>
+          <div className="table-scroll">
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={4}>Cost readiness evidence not supplied.</td>
+                  <th>Scenario</th>
+                  <th>Component</th>
+                  <th>Status</th>
+                  <th>Stored status</th>
                 </tr>
-              )}
-              {c.costEvidence?.flatMap((scenario) =>
-                scenario.costs.map((entry) => (
-                  <tr key={`${scenario.scenario}:${entry.code}`}>
-                    <td>{scenario.scenario}</td>
-                    <th>{entry.name}</th>
-                    <td>{entry.status}</td>
-                    <td>{entry.rawStatus ?? "Not supplied"}</td>
+              </thead>
+              <tbody>
+                {!c.costEvidence?.length && (
+                  <tr>
+                    <td colSpan={4}>Cost readiness evidence not supplied.</td>
                   </tr>
-                )),
-              )}
-            </tbody>
-          </table>
-        </div>
+                )}
+                {c.costEvidence?.flatMap((scenario) =>
+                  scenario.costs.map((entry) => (
+                    <tr key={`${scenario.scenario}:${entry.code}`}>
+                      <td>{scenario.scenario}</td>
+                      <th>{entry.name}</th>
+                      <td>{entry.status}</td>
+                      <td>{entry.rawStatus ?? "Not supplied"}</td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </div>
+        </details>
         <CostReadinessDetails comparison={c} />
       </Card>
       <Card title="Resource Utilization">

@@ -10,6 +10,7 @@ import {
 } from "../components/ui";
 
 import { CostChart, TradeoffChart } from "../components/charts";
+import { ServiceKpiCharts } from "../components/ServiceKpiCharts";
 import {
   CostReadinessDetails,
   StoredSelectionWarning,
@@ -24,6 +25,11 @@ import {
 } from "../components/LogisticsResults";
 import { useAnalysisContext } from "../services/state";
 import { exportReport } from "../utils/report";
+import {
+  scenarioMetric,
+  scenarios,
+  totalLogisticsCost,
+} from "../utils/logistics";
 
 export default function ScenarioComparison() {
   const {
@@ -72,8 +78,22 @@ export default function ScenarioComparison() {
             </details>
           </Card>
           <TotalCostComparison comparison={c} />
+          <ServiceKpiCharts comparison={c} />
 
           <Card title="KPI comparison" resultType="Simulated">
+            <div className="context-line">
+              {scenarios.map((scenario) => (
+                <span className="evidence-status" key={scenario}>
+                  {scenario} · TLC:{" "}
+                  {totalLogisticsCost(c, scenario).status ?? "NOT_READY"}
+                  {" · "}Resource Utilization:{" "}
+                  {scenarioMetric(
+                    c.kpis.find((kpi) => kpi.key === "resourceUtilization"),
+                    scenario,
+                  ).status ?? "NOT_READY"}
+                </span>
+              ))}
+            </div>
             <LogisticsKpiComparison comparison={c} />
           </Card>
 

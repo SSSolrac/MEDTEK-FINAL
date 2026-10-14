@@ -205,7 +205,7 @@ export function TradeoffChart({
   const centralService = scenarioMetric(service, "Centralized");
   const decentralizedService = scenarioMetric(service, "Decentralized");
   if ([centralCost, decentralizedCost, centralService, decentralizedService].some((metric) => metric.status !== "READY" || !isAvailable(metric.amount))) {
-    return <State empty="Cost–Service Trade-off is not ready. Both configurations require complete Total Logistics Cost and Delivery Service Level results." />;
+    return <State empty="Cost–Service Trade-off is not ready because complete Total Logistics Cost is unavailable. Delivery Service Level results are available, but cost evidence is required to compare configurations." />;
   }
 
   return (
@@ -329,7 +329,7 @@ export function SimpleBars({
   }
 
   return (
-    <div className="chart">
+    <div className="chart" style={{ height: Math.max(300, data.length * 42 + 50) }}>
       <ResponsiveContainer
         width="100%"
         height="100%"
@@ -357,6 +357,7 @@ export function SimpleBars({
             dataKey="name"
             width={145}
             tick={{ fontSize: 11 }}
+            interval={0}
           />
 
           <Tooltip

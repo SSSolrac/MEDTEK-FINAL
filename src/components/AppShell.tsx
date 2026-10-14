@@ -46,6 +46,7 @@ const groups = [
     items: [
       { to: "/historical", label: "Historical Analytics", icon: History },
       { to: "/assumptions", label: "Data & Assumptions", icon: Database },
+      { to: "/data-management", label: "Data Management", icon: Database },
     ],
   },
 ];

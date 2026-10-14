@@ -29,7 +29,33 @@ function displayValue(value: Assumption["value"]): string {
     return `${value.min ?? "Not supplied"}–${value.max ?? "Not supplied"}`;
   return simulationEvidenceText(String(value));
 }
-function SourceScope({ source }: { source?: DataSource }) {
+function SourceScope({
+  source,
+  compact = false,
+}: {
+  source?: DataSource;
+  compact?: boolean;
+}) {
+  if (compact && source) {
+    return (
+      <div className="source-reference">
+        <a href={`#source-${encodeURIComponent(source.id)}`}>{source.name}</a>
+        <span className="evidence-status">
+          {source.evidenceScope
+            ? scopeLabels[source.evidenceScope]
+            : "Scope not supplied"}
+        </span>
+        <span>
+          Run binding:{" "}
+          {source.runBinding === true
+            ? "Yes"
+            : source.runBinding === false
+              ? "No"
+              : "Not supplied"}
+        </span>
+      </div>
+    );
+  }
   return (
     <>
       <div>{source?.name ?? "Source not supplied"}</div>
@@ -108,17 +134,21 @@ function EvidenceTable({
               <td>{assumption.scenario ?? "Scenario not supplied"}</td>
               <td>
                 <SourceScope
+                  compact
                   source={sources.find(
                     (source) => source.id === assumption.sourceId,
                   )}
                 />
               </td>
               <td>
-                <strong>{assumption.readiness}</strong>
-                <div>
+                <span className="evidence-status">
+                  <strong>{assumption.readiness}</strong>
+                </span>
+                <details>
+                  <summary>Stored status</summary>
                   Stored/reference status:{" "}
                   {assumption.rawStatus ?? "Not supplied"}
-                </div>
+                </details>
               </td>
               <td>
                 {assumption.applied === null
@@ -150,7 +180,7 @@ function Evidence({ data }: { data: AssumptionsData }) {
         </p>
         <div className="sources">
           {data.sources.map((source) => (
-            <div key={source.id}>
+            <div key={source.id} id={`source-${encodeURIComponent(source.id)}`}>
               <SourceScope source={source} />
               <p>Availability: {source.availability ?? "Not supplied"}</p>
             </div>
@@ -164,6 +194,7 @@ function Evidence({ data }: { data: AssumptionsData }) {
               <section key={network.scenario}>
                 <h3>{network.scenario}</h3>
                 <SourceScope
+                  compact
                   source={data.sources.find(
                     (source) => source.id === network.sourceId,
                   )}
@@ -208,6 +239,7 @@ function Evidence({ data }: { data: AssumptionsData }) {
                             <td>{mapping.fallbackHub ?? "Not supplied"}</td>
                             <td>
                               <SourceScope
+                                compact
                                 source={data.sources.find(
                                   (source) => source.id === mapping.sourceId,
                                 )}

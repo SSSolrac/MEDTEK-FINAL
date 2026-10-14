@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 DATASETS = {f'SALES_{year}': f'Sales_MODEL_READY_{year}.xlsx' for year in range(2021, 2026)}
 REQUIRED_SALES_COLUMNS = {
     'invoice_date', 'invoice_item_id', 'invoice_item_quantity_uom_item_base',
-    'Forecast_Eligible_Flag', 'region_(sales)', 'subcategory', 'Data_Origin',
+    'Forecast_Eligible_Flag', 'region_(sales)', 'subcategory',
     'customer_id', 'finalCustID', 'customer_name', 'Location_Code', 'territory_(sales_new)',
 }
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
@@ -36,6 +36,7 @@ def validate_sales_file(path: Path, dataset_id: str, known_products=None):
         raise SourceValidationError('File is not a readable supported Excel workbook.') from exc
     year = int(dataset_id[-4:])
     count, eligible, products = 0, 0, set()
+    rows = None
     try:
         sheet = book.worksheets[0]
         rows = sheet.iter_rows(values_only=True)
@@ -69,6 +70,8 @@ def validate_sales_file(path: Path, dataset_id: str, known_products=None):
         if not count:
             raise SourceValidationError('Sales workbook has no data rows.')
     finally:
+        if rows is not None:
+            rows.close()
         book.close()
     return {'dataset_id': dataset_id, 'rows': count, 'eligible_rows': eligible, 'products': sorted(products),
             'catalog_unmatched_products': sorted(products - known_products) if known_products is not None else []}

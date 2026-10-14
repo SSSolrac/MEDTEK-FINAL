@@ -54,6 +54,7 @@ test("stored NOT_READY recommendation leaves service findings and exact blockers
       .filter({ hasText: `Stored TLC blockers: ${blockers}` })
       .first(),
   ).toBeVisible();
+  await cost.getByText("Stored cost component readiness", { exact: true }).click();
   await expect(
     cost
       .getByRole("row")

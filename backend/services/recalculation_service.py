@@ -5,7 +5,11 @@ loggers. They run through direct entry functions in a copied package in a child
 interpreter, avoiding process-wide monkeypatching of path globals in the API.
 """
 from contextlib import contextmanager, closing
-import fcntl
+import errno
+try:
+    import fcntl
+except ImportError:  # Windows
+    import msvcrt
 import hashlib
 import json
 import os
@@ -48,6 +52,33 @@ class WorkspaceBusy(ValueError):
     pass
 
 
+def _lock_file(stream, *, blocking):
+    if 'fcntl' in globals():
+        flags = fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB)
+        fcntl.flock(stream, flags)
+        return
+    stream.seek(0)
+    if stream.seek(0, os.SEEK_END) == 0:
+        stream.write(' ')
+        stream.flush()
+    stream.seek(0)
+    mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
+    try:
+        msvcrt.locking(stream.fileno(), mode, 1)
+    except PermissionError as exc:
+        if blocking:
+            raise
+        raise BlockingIOError(errno.EAGAIN, 'Workspace lock is already held.') from exc
+
+
+def _unlock_file(stream):
+    if 'fcntl' in globals():
+        fcntl.flock(stream, fcntl.LOCK_UN)
+    else:
+        stream.seek(0)
+        msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with Path(path).open('rb') as stream:
@@ -81,13 +112,13 @@ class RecalculationService:
     def _lock(self, workspace):
         with (workspace / '.lock').open('a') as stream:
             try:
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _lock_file(stream, blocking=False)
             except BlockingIOError:
                 raise WorkspaceBusy('A workspace operation is already running.') from None
             try:
                 yield
             finally:
-                fcntl.flock(stream, fcntl.LOCK_UN)
+                _unlock_file(stream)
 
     def create(self):
         token = uuid.uuid4().hex
@@ -348,7 +379,7 @@ class RecalculationService:
         else:
             target = checked_database_path(database_path)
         with self._lock(workspace), (target.parent / (target.name + '.activation.lock')).open('a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            _lock_file(lock, blocking=True)
             result = self.result(token)
             if result['status'] != 'READY':
                 raise SourceValidationError('All calculation stages must succeed before activation.')

@@ -45,7 +45,7 @@ class RecalculationTests(unittest.TestCase):
         return pd.DataFrame([dict(invoice_date=day,invoice_item_id=cls.product,
             invoice_item_quantity_uom_item_base=quantity,Forecast_Eligible_Flag=True,
             **{'region_(sales)':region,'territory_(sales_new)':region},subcategory='CONSUMABLE',
-            Data_Origin='ACTUAL_2025' if year==2025 else f'SYNTHETIC_{year}',customer_id='C_'+region,
+            customer_id='C_'+region,
             finalCustID='C_'+region,customer_name='Test customer '+region,Location_Code='MANILA')
             for day in dates for region in ['NCR','NORTH VISAYAS','MINDANAO']])
 
@@ -192,9 +192,11 @@ class RecalculationTests(unittest.TestCase):
         self.assertEqual(service.validate(token)['validation_status'],'READY')
         result=service.calculate(token)
         evidence=service._workspace(token)
+        backup_pointer=Path('/tmp/medtek_operational_backup')
+        backup_root=Path(backup_pointer.read_text().strip()) if backup_pointer.exists() else None
         if result['status']!='READY':
-            backup=Path('/tmp/medtek_operational_backup').read_text()
-            shutil.copytree(evidence,Path(backup)/'failed_staged_recalculation_proofs'/token,dirs_exist_ok=True)
+            if backup_root is not None:
+                shutil.copytree(evidence,backup_root/'failed_staged_recalculation_proofs'/token,dirs_exist_ok=True)
             # Keep full private stage diagnostics when the integration fails.
             for log in evidence.glob('*.log'):
                 print(log.name,log.read_text()[-6000:])
@@ -211,15 +213,20 @@ class RecalculationTests(unittest.TestCase):
         # the production path. The direct importer guards remain unchanged.
         from sqlalchemy import create_engine
         from database.database import Base
+        from database import models  # Register all ORM tables with Base.metadata.
+
         database=self.root/'real-activation-copy.db'
-        engine=create_engine('sqlite:///'+str(database));Base.metadata.create_all(engine);engine.dispose()
+        engine=create_engine('sqlite:///'+str(database))
+        Base.metadata.create_all(bind=engine)
+        engine.dispose()
         activated=service.persist(token,database)
         self.assertTrue(activated['persistence_occurred'])
         self.assertGreater(activated['forecast_run_id'],0);self.assertGreater(activated['simulation_run_id'],0)
         self.assertEqual(sha256(BACKEND/'data/medtek_dss.db'),self.production_before)
-        # Preserve proof after temporary fixture cleanup.
-        backup=Path('/tmp/medtek_operational_backup').read_text()
-        shutil.copytree(evidence,Path(backup)/'staged_recalculation_proofs'/token,dirs_exist_ok=True)
+        # Preserve proof after temporary fixture cleanup when an
+        # external operational-backup location has been configured.
+        if backup_root is not None:
+            shutil.copytree(evidence,backup_root/'staged_recalculation_proofs'/token,dirs_exist_ok=True)
 
 
 if __name__=='__main__':unittest.main()

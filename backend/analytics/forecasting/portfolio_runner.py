@@ -1197,6 +1197,10 @@ def run_portfolio_forecasting(
             "Completed results are already checkpointed."
         )
 
+        raise ValueError(
+            "Portfolio forecasting was interrupted before all selected products completed."
+        ) from None
+
 
     # ========================================================
     # FINAL OUTPUTS

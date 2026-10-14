@@ -1,162 +1,91 @@
-import pandas as pd
+import math
+import unittest
 from pathlib import Path
+
+import pandas as pd
 
 from app.data_loader import load_multi_year_sales
 
-sales = load_multi_year_sales()
 
-missing_forecast_fields = sales[
-    sales["invoice_item_id"].isna() |
-    sales["invoice_item_quantity_uom_item_base"].isna()
-].copy()
+class MultiYearValidationTests(unittest.TestCase):
 
-print("Total affected rows:", len(missing_forecast_fields))
+    @classmethod
+    def setUpClass(cls):
+        cls.sales = load_multi_year_sales()
+        cls.sales_dir = Path("data/model_ready/sales")
 
-print("\nBY YEAR")
-print(
-    missing_forecast_fields["Source_Year"]
-    .value_counts()
-    .sort_index()
-)
+    def test_all_annual_workbooks_exist(self):
+        expected = {
+            f"Sales_MODEL_READY_{year}.xlsx"
+            for year in range(2021, 2026)
+        }
 
-print("\nFORECAST ELIGIBILITY")
-print(
-    missing_forecast_fields[
-        "Forecast_Eligible_Flag"
-    ].value_counts(dropna=False)
-)
+        actual = {
+            path.name
+            for path in self.sales_dir.glob("Sales_MODEL_READY_*.xlsx")
+        }
 
-print("\nBOTH FIELDS MISSING?")
-print(
-    (
-        missing_forecast_fields["invoice_item_id"].isna() &
-        missing_forecast_fields[
-            "invoice_item_quantity_uom_item_base"
-        ].isna()
-    ).value_counts()
-)
+        self.assertEqual(actual, expected)
 
-from pathlib import Path
-import pandas as pd
-
-
-sales_dir = Path(
-    "data/model_ready/sales"
-)
-
-files = sorted(
-    sales_dir.glob(
-        "Sales_MODEL_READY_*.xlsx"
-    )
-)
-
-schemas = {}
-
-for file in files:
-    columns = pd.read_excel(
-        file,
-        nrows=0
-    ).columns.tolist()
-
-    schemas[file.name] = set(columns)
-
-
-reference_file = files[-1].name
-reference_schema = schemas[reference_file]
-
-print(
-    "Reference:",
-    reference_file
-)
-
-for filename, schema in schemas.items():
-
-    missing = reference_schema - schema
-    extra = schema - reference_schema
-
-    print(
-        f"\n{filename}"
-    )
-
-    print(
-        "Missing columns:",
-        sorted(missing)
-    )
-
-    print(
-        "Extra columns:",
-        sorted(extra)
-    )
-
-    eligible = sales[
-    sales["Forecast_Eligible_Flag"] == True
-].copy()
-
-eligible["invoice_date"] = pd.to_datetime(
-    eligible["invoice_date"],
-    errors="coerce"
-)
-
-product_history = (
-    eligible
-    .groupby("invoice_item_id")
-    .agg(
-        First_Sale_Date=(
+    def test_each_annual_workbook_contains_required_contract_columns(self):
+        required = {
             "invoice_date",
-            "min"
-        ),
-        Last_Sale_Date=(
-            "invoice_date",
-            "max"
-        ),
-        Active_Years=(
-            "Source_Year",
-            "nunique"
-        ),
-        First_Year=(
-            "Source_Year",
-            "min"
-        ),
-        Last_Year=(
-            "Source_Year",
-            "max"
+            "invoice_item_id",
+            "invoice_item_quantity_uom_item_base",
+            "Forecast_Eligible_Flag",
+            "region_(sales)",
+            "subcategory",
+            "customer_id",
+            "finalCustID",
+            "customer_name",
+            "Location_Code",
+            "territory_(sales_new)",
+        }
+
+        for year in range(2021, 2026):
+            path = self.sales_dir / f"Sales_MODEL_READY_{year}.xlsx"
+            columns = set(pd.read_excel(path, nrows=0).columns)
+            self.assertTrue(
+                required.issubset(columns),
+                msg=f"Missing required columns in {path.name}",
+            )
+
+    def test_forecast_eligible_rows_have_valid_core_fields(self):
+        eligible = self.sales[
+            self.sales["Forecast_Eligible_Flag"].isin([True, 1])
+        ].copy()
+
+        self.assertGreater(len(eligible), 0)
+
+        dates = pd.to_datetime(
+            eligible["invoice_date"],
+            errors="coerce",
         )
-    )
-    .reset_index()
-)
 
-print(
-    "\nACTIVE YEARS"
-)
+        quantities = pd.to_numeric(
+            eligible["invoice_item_quantity_uom_item_base"],
+            errors="coerce",
+        )
 
-print(
-    product_history[
-        "Active_Years"
-    ]
-    .value_counts()
-    .sort_index()
-)
+        products = (
+            eligible["invoice_item_id"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
 
-print(
-    "\nFIRST YEAR"
-)
+        self.assertTrue(dates.notna().all())
+        self.assertTrue(quantities.notna().all())
+        self.assertTrue(quantities.map(math.isfinite).all())
+        self.assertTrue((quantities >= 0).all())
+        self.assertTrue(products.ne("").all())
+        self.assertTrue(
+            (
+                dates.dt.year
+                == eligible["Source_Year"]
+            ).all()
+        )
 
-print(
-    product_history[
-        "First_Year"
-    ]
-    .value_counts()
-    .sort_index()
-)
 
-print(
-    "\nPRODUCTS PRESENT ALL 5 YEARS:"
-)
-
-print(
-    (
-        product_history[
-            "Active_Years"
-        ] == 5
-    ).sum()
-)
+if __name__ == "__main__":
+    unittest.main()

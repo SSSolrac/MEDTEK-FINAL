@@ -180,28 +180,39 @@ function Evidence({ data }: { data: Historical }) {
           />
           {data.availability.products.status !== "NOT_READY" &&
             Boolean(data.products.length) && (
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Product category</th>
-                      <th className="numeric">Units</th>
-                      <th className="numeric">Records</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.products.map((category) => (
-                      <tr key={category.name}>
-                        <th>{category.name}</th>
-                        <td className="numeric">{units(category.units)}</td>
-                        <td className="numeric">
-                          {count(category.recordCount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div
+                  role="img"
+                  aria-label="Historical product-category volume in base-UOM units"
+                >
+                  <SimpleBars data={data.products} />
+                </div>
+                <details>
+                  <summary>Category quantities and records</summary>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Product category</th>
+                          <th className="numeric">Units</th>
+                          <th className="numeric">Records</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.products.map((category) => (
+                          <tr key={category.name}>
+                            <th>{category.name}</th>
+                            <td className="numeric">{units(category.units)}</td>
+                            <td className="numeric">
+                              {count(category.recordCount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </>
             )}
         </Card>
       </div>

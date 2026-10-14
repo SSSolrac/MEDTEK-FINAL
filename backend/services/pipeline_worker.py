@@ -44,7 +44,7 @@ def main():
         result = {'status': 'READY'}
     except Exception as exc:
         traceback.print_exc()  # Retained private stage log, never an API stack trace.
-        safe = str(exc).replace(str(root), '<workspace>').splitlines()[0][:500] if isinstance(exc, (ValueError, FileNotFoundError)) else 'Stage could not complete; inspect the retained stage log.'
+        safe = str(exc).replace(str(root), '<workspace>').splitlines()[0][:500] if isinstance(exc, (ValueError, FileNotFoundError, ImportError)) else 'Stage could not complete; inspect the retained stage log.'
         result = {'status': 'NOT_READY', 'blocker': safe}
     (root / f'{args.stage}_result.json').write_text(json.dumps(result))
     if result['status'] != 'READY':

@@ -1,98 +1,67 @@
-from app.data_loader import load_multi_year_sales
+import unittest
 
+import pandas as pd
+
+from app.data_loader import load_multi_year_sales
 from analytics.forecasting.preprocess import (
     create_multi_year_weekly_panel,
-    create_product_history_summary
+    create_product_history_summary,
 )
 
 
-sales = load_multi_year_sales()
+class MultiYearWeeklyTests(unittest.TestCase):
 
-panel = create_multi_year_weekly_panel(
-    sales
-)
+    @classmethod
+    def setUpClass(cls):
+        sales = load_multi_year_sales()
+        cls.panel = create_multi_year_weekly_panel(sales)
+        cls.summary = create_product_history_summary(cls.panel)
 
-summary = create_product_history_summary(
-    panel
-)
+    def test_weekly_panel_is_not_empty(self):
+        self.assertFalse(self.panel.empty)
+        self.assertGreater(
+            self.panel["invoice_item_id"].nunique(),
+            0,
+        )
 
+    def test_weekly_panel_uses_complete_training_window(self):
+        dates = pd.to_datetime(self.panel["invoice_date"])
 
-print("\nMULTI-YEAR WEEKLY PANEL")
-print("=" * 50)
+        self.assertEqual(
+            dates.min(),
+            pd.Timestamp("2021-01-10"),
+        )
+        self.assertEqual(
+            dates.max(),
+            pd.Timestamp("2025-12-28"),
+        )
 
-print(
-    "Rows:",
-    len(panel)
-)
+    def test_weekly_panel_has_expected_fields(self):
+        required = {
+            "invoice_item_id",
+            "invoice_date",
+            "weekly_sales_qty",
+        }
 
-print(
-    "Products:",
-    panel["invoice_item_id"].nunique()
-)
+        self.assertTrue(required.issubset(self.panel.columns))
 
-print(
-    "Weeks available globally:",
-    panel["invoice_date"].nunique()
-)
-
-print(
-    "Earliest week:",
-    panel["invoice_date"].min()
-)
-
-print(
-    "Latest week:",
-    panel["invoice_date"].max()
-)
-
-
-print("\nPRODUCT HISTORY LENGTH")
-print("=" * 50)
-
-print(
-    summary["Total_Weeks"]
-    .describe()
-)
-
-
-print("\nPRODUCTS WITH FULL 260 WEEKS")
-print("=" * 50)
-
-print(
-    (summary["Total_Weeks"] == 260).sum()
-)
+    def test_product_history_is_bounded_by_training_window(self):
+        self.assertFalse(self.summary.empty)
+        self.assertTrue((self.summary["Total_Weeks"] > 0).all())
+        self.assertTrue((self.summary["Total_Weeks"] <= 260).all())
+        self.assertTrue(
+            (
+                self.summary["Active_Weeks"]
+                <= self.summary["Total_Weeks"]
+            ).all()
+        )
+        self.assertTrue(
+            (
+                self.summary["Zero_Sales_Weeks"]
+                <= self.summary["Total_Weeks"]
+            ).all()
+        )
 
 
-print("\nACTIVE WEEK SUMMARY")
-print("=" * 50)
-
-print(
-    summary["Active_Weeks"]
-    .describe()
-)
-
-
-print("\nZERO-SALES WEEK SUMMARY")
-print("=" * 50)
-
-print(
-    summary["Zero_Sales_Weeks"]
-    .describe()
-)
-
-
-print("\nTOP 20 LONGEST PRODUCT HISTORIES")
-print("=" * 50)
-
-print(
-    summary
-    .sort_values(
-        [
-            "Total_Weeks",
-            "Active_Weeks"
-        ],
-        ascending=False
-    )
-    .head(20)
-    .to_string(index=False)
-)
+if __name__ == "__main__":
+    unittest.main()
