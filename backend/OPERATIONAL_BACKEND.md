@@ -17,7 +17,7 @@ The first worksheet must have unique column headers including:
 
 - `invoice_date`, `invoice_item_id`, `invoice_item_quantity_uom_item_base`
 - `Forecast_Eligible_Flag` (Excel boolean or numeric 0/1; textual flags are rejected)
-- `region_(sales)`, `territory_(sales_new)`, `subcategory`, `Data_Origin`
+- `region_(sales)`, `territory_(sales_new)`, `subcategory`
 - `customer_id`, `finalCustID`, `customer_name`, `Location_Code`
 
 Eligible rows require a date within their identified year, nonnegative finite

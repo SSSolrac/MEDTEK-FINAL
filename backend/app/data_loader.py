@@ -25,11 +25,6 @@ def load_excel(filename: str, sheet_name=0):
     )
 
 
-def load_sales_data():
-    return load_excel(
-        "Sales_MODEL_READY_FINAL.xlsx"
-    )
-
 def load_multi_year_sales():
     """
     Load and combine all yearly model-ready Sales files.
@@ -68,13 +63,6 @@ def load_multi_year_sales():
         # Keep lineage information
         df["Source_Year"] = source_year
         df["Source_File"] = file.name
-
-        # Distinguish synthetic vs actual history
-        df["Data_Origin"] = (
-            "ACTUAL"
-            if source_year == 2025
-            else "SYNTHETIC"
-        )
 
         frames.append(df)
 

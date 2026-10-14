@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 DATASETS = {f'SALES_{year}': f'Sales_MODEL_READY_{year}.xlsx' for year in range(2021, 2026)}
 REQUIRED_SALES_COLUMNS = {
     'invoice_date', 'invoice_item_id', 'invoice_item_quantity_uom_item_base',
-    'Forecast_Eligible_Flag', 'region_(sales)', 'subcategory', 'Data_Origin',
+    'Forecast_Eligible_Flag', 'region_(sales)', 'subcategory',
     'customer_id', 'finalCustID', 'customer_name', 'Location_Code', 'territory_(sales_new)',
 }
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024

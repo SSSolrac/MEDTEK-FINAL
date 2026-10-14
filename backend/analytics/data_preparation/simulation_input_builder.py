@@ -1562,12 +1562,12 @@ def build_satellite_product_policy(
     MedTek supplied the business rule, but did not supply a numeric
     definition of fast-moving. Until an exact list/cutoff is provided,
     the backend uses a transparent model-design proxy based only on
-    ACTUAL 2025 records:
+    2025 historical records:
 
       Consumable AND positive eligible sales in >= N distinct months.
 
-    Default N = 9. Synthetic 2021-2024 records are intentionally not
-    used to decide current satellite stocking eligibility.
+    Default N = 9. Earlier historical years are not used to decide
+    current satellite stocking eligibility.
 
     If SATELLITE_ELIGIBILITY_APPROVED.csv exists, its explicit product
     flags override the proxy.
