@@ -132,58 +132,37 @@ test("adapter preserves recommendation fields, nulls, raw statuses, cost blocker
   assert.equal(JSON.stringify(responses), original);
 });
 
-test("NOT_READY recommendation leaves all four evidence sections visible without a final winner", async () => {
+test("Decision Support renders exactly five concise sections and no hidden technical report", async () => {
   const responses = decisionResponses();
-  const html = render(await load(responses));
-  for (const heading of [
-    "Service findings",
-    "Cost readiness",
-    "Resource Utilization",
-    "Recommendation readiness",
-  ])
-    assert.match(html, new RegExp(`<h2>${heading}</h2>`));
-  const services = section(html, "Service findings");
-  for (const name of [
-    "Lead Time",
-    "OTIF / Delivery Service Level",
-    "Stockout Occurrence",
-    "Order Fulfillment Rate",
-    "Product Availability",
-    "Stockout Event Rate",
-  ])
-    assert.ok(services.includes(name));
-  assert.match(services, /17\.3 days/);
-  assert.match(services, /7\.7 days/);
-  assert.match(services, /91\.3%/);
-  assert.match(services, /<td>Decentralized<\/td>/);
-  assert.match(services, /LEAD_TIME stored definition/);
-  const costs = section(html, "Cost readiness");
-  assert.match(costs, /Total Logistics Cost<\/h3><strong>NOT_READY/);
+  const comparison = await load(responses);
+  const before = JSON.stringify(comparison);
+  const html = render(comparison);
+  assert.deepEqual(
+    Array.from(html.matchAll(/<h2>(.*?)<\/h2>/g), (match) => match[1]),
+    [
+      "Decision Summary",
+      "Overall Weighted Scores",
+      "Service Performance Summary",
+      "KPI Weight Distribution",
+      "Cost–Service Evaluation",
+    ],
+  );
+  assert.match(html, /Final recommendation unavailable/);
+  assert.match(html, /Final cost–service evaluation unavailable/);
+  assert.match(html, /Not Available/);
+  assert.doesNotMatch(
+    html,
+    /<table|<details|<dialog|NOT_CONFIGURED|NOT_READY|Evaluation Details|readiness-blockers|LEAD_TIME stored definition|READY_PROVISIONAL_CUSTOMER_MODEL|resource-capacity denominator/,
+  );
   assert.ok(
-    costs.includes(
+    !html.includes(
       responses["/api/simulation/runs/19/costs"].scenarios[0].costs[0]
         .blocker_message,
     ),
   );
-  assert.match(costs, /<td>PROVISIONAL<\/td>/);
-  assert.match(costs, /READY_PROVISIONAL_CUSTOMER_MODEL/);
-  const resource = section(html, "Resource Utilization");
-  assert.match(resource, /<strong>NOT_READY/);
-  assert.match(resource, /No defensible resource-capacity denominator/);
-  const recommendation = section(html, "Recommendation readiness");
-  assert.match(
-    recommendation,
-    /Backend recommendation status<\/dt><dd>NOT_READY/,
-  );
-  assert.match(
-    recommendation,
-    /Stored recommended scenario<\/dt><dd>Not supplied/,
-  );
-  assert.match(recommendation, /No final scenario winner is justified/);
-  assert.doesNotMatch(
-    html,
-    /RECOMMENDED CONFIGURATION|Stored cost-service recommendation:/,
-  );
+  assert.match(section(html, "Service Performance Summary"), /17\.30 days/);
+  assert.match(section(html, "Service Performance Summary"), /91\.30%/);
+  assert.equal(JSON.stringify(comparison), before);
 });
 
 test("service values and per-metric comparisons respond to changed runtime API values", async () => {
@@ -193,12 +172,12 @@ test("service values and per-metric comparisons respond to changed runtime API v
   const second = render(
     await load(decisionResponses({ leadTime: [43.9, 1.2] })),
   );
-  assert.match(first, /2\.6 days/);
-  assert.match(first, /32\.8 days/);
-  assert.match(first, /<td>Centralized<\/td>/);
-  assert.match(second, /43\.9 days/);
-  assert.match(second, /1\.2 days/);
-  assert.doesNotMatch(second, /32\.8 days|2\.6 days/);
+  assert.match(first, /2\.60 days/);
+  assert.match(first, /32\.80 days/);
+  assert.match(first, /Decentralized:/);
+  assert.match(second, /43\.90 days/);
+  assert.match(second, /1\.20 days/);
+  assert.doesNotMatch(second, /32\.80 days|2\.60 days/);
   assert.doesNotMatch(
     first + second,
     /9\.821904|4\.411429|79\.163278|87\.398705/,
@@ -225,9 +204,13 @@ test("READY_PROVISIONAL statuses stay provisional and never yield final recommen
   );
   assert.equal(comparison.kpis[0].status, "PROVISIONAL");
   const html = render(comparison);
-  assert.match(html, /Backend recommendation status<\/dt><dd>PROVISIONAL/);
+  assert.match(html, /Final recommendation unavailable/);
+  assert.doesNotMatch(html, /PROVISIONAL|READY_PROVISIONAL_KPI_REVIEW/);
   assert.doesNotMatch(html, /Stored cost-service recommendation:/);
-  assert.doesNotMatch(section(html, "Service findings"), /17\.3 days/);
+  assert.doesNotMatch(
+    section(html, "Service Performance Summary"),
+    /17\.3 days/,
+  );
 });
 
 test("even a READY recommendation cannot show a final winner while TLC is unresolved", async () => {
@@ -239,7 +222,10 @@ test("even a READY recommendation cannot show a final winner while TLC is unreso
   responses["/api/simulation/runs/19/recommendation"].cost_comparison_status =
     "READY";
   const html = render(await load(responses));
-  assert.match(html, /No final scenario winner is justified/);
+  assert.match(
+    section(html, "Decision Summary"),
+    /Final recommendation unavailable/,
+  );
   assert.doesNotMatch(html, /Stored cost-service recommendation:/);
 });
 
@@ -283,10 +269,10 @@ test("recommendation request errors do not hide stored service, cost or resource
     error: "Recommendation unavailable",
     retry() {},
   });
-  assert.match(html, /Recommendation unavailable/);
-  assert.match(html, /17\.3 days/);
-  assert.match(html, /Stored TLC blockers/);
-  assert.match(html, /No defensible resource-capacity denominator/);
+  assert.match(html, /Final recommendation unavailable/);
+  assert.match(html, /17\.30 days/);
+  assert.doesNotMatch(html, /Supplier → Manila transport unresolved/);
+  assert.doesNotMatch(html, /No defensible resource-capacity denominator/);
 });
 
 test("one missing scenario does not hide the other stored READY value or invent a comparison", async () => {
@@ -298,12 +284,12 @@ test("one missing scenario does not hide the other stored READY value or invent 
   assert.equal(kpi.evidence.Centralized, null);
   assert.equal(kpi.evidence.Decentralized.value, 7.7);
   const html = render(comparison);
-  const row = section(html, "Service findings")
-    .split("<th>Lead Time</th>")[1]
-    .split("</tr>")[0];
-  assert.match(row, /7\.7 days/);
-  assert.match(row, /Not supplied/);
-  assert.doesNotMatch(row, /<td>Decentralized<\/td>/);
+  const row = section(html, "Service Performance Summary")
+    .split('aria-label="Delivery Lead Time"')[1]
+    .split("</article>")[0];
+  assert.match(row, /7\.70 days/);
+  assert.match(row, /Not Available/);
+  assert.doesNotMatch(row, /class="decision-caption"/);
 });
 
 test("manuscript weights are reference criteria and backend states are mapped without inventing a winner", () => {
@@ -371,17 +357,20 @@ test("a READY backend cost-service selection is withheld when manuscript scoring
     const snapshot = JSON.stringify(c);
     assert.equal(recommendationBlockers(c, c.recommendation).length, 1);
     const html = render(c);
-    const header = section(html, "Recommendation readiness");
-    assert.match(header, /Recommendation not ready/);
-    assert.match(header, /Withheld — insufficient evidence/);
+    const header = section(html, "Decision Summary");
+    assert.match(header, /Final recommendation unavailable/);
+    assert.doesNotMatch(html, /Withheld — insufficient evidence/);
     assert.doesNotMatch(
       header,
       /Best-Performing Evaluated Configuration|is recommended under/,
     );
-    assert.match(html, /₱200/);
-    assert.match(html, /\+20\.0%/);
-    assert.match(html, /29\.6 pp/);
-    assert.match(html, /not silently applied or reweighted/);
+    assert.doesNotMatch(html, /₱1,000/);
+    assert.doesNotMatch(html, /₱1,200/);
+    assert.match(html, /29\.60 percentage points/);
+    assert.doesNotMatch(
+      html,
+      /Reference weights · Not applied to final scoring/,
+    );
     assert.equal(JSON.stringify(c), snapshot);
   }
 });
@@ -394,13 +383,8 @@ test("backend inconclusive comparisons remain distinct from missing weighted sco
   responses["/api/simulation/runs/19/recommendation"].cost_comparison_status =
     "READY";
   const html = render(await load(responses));
-  assert.match(html, /Backend cost–service result: Comparable \/ Inconclusive/);
-  assert.match(
-    html,
-    /Weighted recommendation: Not Ready \/ Insufficient Evidence/,
-  );
-  assert.match(
-    html,
-    /Not available — weighted scoring evidence is not supplied/,
-  );
+  assert.doesNotMatch(html, /Backend cost–service result/);
+  assert.doesNotMatch(html, /Comparable \/ Inconclusive/);
+  assert.match(html, /Final recommendation unavailable/);
+  assert.match(html, /Final cost–service evaluation unavailable/);
 });

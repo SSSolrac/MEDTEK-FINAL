@@ -325,16 +325,19 @@ test("Simulation displays stored results even when the current forecast is unava
     const html = renderToStaticMarkup(
       createElement(MemoryRouter, null, createElement(Simulation)),
     );
-    assert.match(html, /Current forecast unavailable/);
-    assert.match(html, /Stored comparison/);
+    assert.doesNotMatch(html, /Current forecast unavailable/);
+    assert.match(html, /Simulation Overview/);
     assert.match(html, /2026-01-04/);
-    assert.match(html, /Random seed<\/dt><dd>0<\/dd>/);
+    assert.doesNotMatch(
+      html,
+      /Technical Details|Stored cost readiness and blockers/,
+    );
   } finally {
     delete globalThis.__medtekTestState;
   }
 });
 
-test("both pages keep the stored period and seed when the current forecast selection changes", async () => {
+test("Simulation keeps the stored period while comparison omits redundant metadata and selected forecast values", async () => {
   globalThis.__medtekTestState = {
     comparison: await load(),
     comparisonLoading: false,
@@ -361,18 +364,19 @@ test("both pages keep the stored period and seed when the current forecast selec
       createElement(MemoryRouter, null, createElement(Simulation)),
     );
     const storedSection = simulation
-      .split("<h2>Stored comparison</h2>")[1]
-      .split("</section>")[0];
+      .split('<dl class="simulation-overview-grid">')[1]
+      .split("</dl>")[0];
     assert.match(storedSection, /2026-01-04/);
     assert.doesNotMatch(storedSection, /2027/);
-    assert.match(storedSection, /has not been re-simulated/);
+    assert.doesNotMatch(simulation, /Current forecast selection:/);
     const comparison = renderToStaticMarkup(
       createElement(MemoryRouter, null, createElement(ScenarioComparison)),
     );
-    assert.match(comparison, /2026-01-04/);
-    assert.doesNotMatch(comparison, /2027/);
-    assert.match(comparison, /Random seed<\/dt><dd>0<\/dd>/);
-    assert.match(comparison, /has not been re-simulated/);
+    assert.match(comparison, /Scenario legend/);
+    assert.doesNotMatch(
+      comparison,
+      /2027|Random seed|Stored simulation metadata/,
+    );
     assert.doesNotMatch(comparison, /9,999,999/);
   } finally {
     delete globalThis.__medtekTestState;

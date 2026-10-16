@@ -1,137 +1,15 @@
-import { test, expect } from "@playwright/test";
-import { assumptionsResponse } from "./fixtures/assumptions.mjs";
+import { test, expect, type Page } from "@playwright/test";
 import { decisionResponses } from "./fixtures/decision-support.mjs";
-
-test("stored NOT_READY recommendation leaves service findings and exact blockers visible", async ({
-  page,
-}) => {
-  let responses = decisionResponses();
+const card = (page: Page, title: string) =>
+  page
+    .locator("section.card")
+    .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+async function api(page: Page, responses: any) {
   const calls: string[] = [];
   await page.route("**/api/**", (route) => {
-    const request = route.request();
-    calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
-    const path = new URL(request.url()).pathname;
-    if (path === "/api/auth/me")
-      return route.fulfill({
-        json: {
-          user: {
-            id: "reviewer",
-            name: "Review User",
-            email: "review@example.test",
-          },
-        },
-      });
-    if (path === "/api/assumptions")
-      return route.fulfill({ json: assumptionsResponse() });
-    return route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify(responses[path] ?? null),
-    });
-  });
-  await page.goto("/decision");
-  const card = (title: string) =>
-    page
-      .locator("section.card")
-      .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-  const service = card("Service findings");
-  await expect(service).toBeVisible();
-  await expect(service.getByText("17.3 days", { exact: true })).toBeVisible();
-  await expect(service.getByText("7.7 days", { exact: true })).toBeVisible();
-  await expect(
-    service.getByRole("row").filter({ hasText: "Lead Time" }),
-  ).toContainText("Decentralized");
-  await expect(service.getByText("91.3%", { exact: true })).toBeVisible();
-  const cost = card("Cost readiness");
-  await expect(cost).toContainText("Total Logistics Cost");
-  await expect(cost).toContainText("NOT_READY");
-  // The exact TLC blocker is visible without opening audit details.
-  const blockers =
-    responses["/api/simulation/runs/19/costs"].scenarios[0].costs[0]
-      .blocker_message;
-  await expect(
-    cost
-      .locator("p")
-      .filter({ hasText: `Stored TLC blockers: ${blockers}` })
-      .first(),
-  ).toBeVisible();
-  await cost.getByText("Stored cost component readiness", { exact: true }).click();
-  await expect(
-    cost
-      .getByRole("row")
-      .filter({ hasText: "Customer delivery transport" })
-      .first(),
-  ).toContainText("PROVISIONAL");
-  await expect(card("Resource Utilization")).toContainText("NOT_READY");
-  await expect(card("Resource Utilization")).toContainText(
-    "No defensible resource-capacity denominator",
-  );
-  await expect(card("Recommendation readiness")).toContainText("NOT_READY");
-  await expect(card("Recommendation readiness")).toContainText(
-    "No final scenario winner is justified",
-  );
-  await expect(
-    page.getByText("RECOMMENDED CONFIGURATION", { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByText(/Stored cost-service recommendation:/),
-  ).toHaveCount(0);
-
-  responses = decisionResponses({ leadTime: [2.6, 32.8] });
-  await page.reload();
-  await expect(service.getByText("2.6 days", { exact: true })).toBeVisible();
-  await expect(service.getByText("32.8 days", { exact: true })).toBeVisible();
-  const lead = service.getByRole("row").filter({ hasText: "Lead Time" });
-  await expect(lead.locator("td").last()).toHaveText("Centralized");
-  await expect(service.getByText("17.3 days", { exact: true })).toHaveCount(0);
-  expect(calls.every((call) => call.startsWith("GET "))).toBeTruthy();
-  expect(calls.some((call) => /\/api\/analytics/.test(call))).toBeFalsy();
-});
-
-test("weighted recommendation stays unavailable despite a READY cost-service selection, and values agree with comparison", async ({
-  page,
-}) => {
-  const responses = decisionResponses({
-    serviceStatus: "READY",
-    recommendationStatus: "READY",
-    recommendedScenario: "DECENTRALIZED",
-  });
-  responses["/api/simulation/runs/19/recommendation"].cost_comparison_status =
-    "READY";
-  responses["/api/simulation/runs/19/recommendation"].summary =
-    "Decentralized is recommended under modeled conditions.";
-  responses["/api/simulation/runs/19/kpis"].scenarios.forEach((scenario, i) => {
-    scenario.kpis.forEach((kpi) => {
-      kpi.status = "READY";
-      if (kpi.code === "TOTAL_LOGISTICS_COST") kpi.value = i ? 1200 : 1000;
-      if (kpi.code === "RESOURCE_UTILIZATION") kpi.value = i ? 75 : 65;
-    });
-  });
-  responses["/api/simulation/runs/19/costs"].scenarios.forEach(
-    (scenario, i) => {
-      Object.assign(scenario.costs[0], {
-        amount: i ? 1200 : 1000,
-        status: "READY",
-        provisional: false,
-      });
-    },
-  );
-  const provenance = assumptionsResponse();
-  provenance.assumptions.push({
-    id: "config:Centralized:Inventory_Policy",
-    parameter: "Inventory/replenishment policy",
-    value: "RECORDED_REFERENCE_POLICY",
-    unit: null,
-    scenario: "Centralized",
-    sourceId: "current",
-    readiness: "READY",
-    rawStatus: null,
-    applied: null,
-    notes: "Current reference only",
-    group: "NETWORK_CONFIGURATION",
-  });
-  await page.route("**/api/**", (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === "/api/auth/me")
+    const url = new URL(route.request().url());
+    calls.push(`${route.request().method()} ${url.pathname}`);
+    if (url.pathname === "/api/auth/me")
       return route.fulfill({
         json: {
           user: {
@@ -141,66 +19,243 @@ test("weighted recommendation stays unavailable despite a READY cost-service sel
           },
         },
       });
-    if (path === "/api/assumptions") {
-      expect(
-        new URL(route.request().url()).searchParams.get("simulation_run_id"),
-      ).toBe("19");
-      return route.fulfill({ json: provenance });
-    }
-    return route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify(responses[path] ?? null),
-    });
+    return route.fulfill({ json: responses[url.pathname] ?? null });
   });
-  const card = (name: string) =>
-    page
-      .locator("section.card")
-      .filter({ has: page.getByRole("heading", { name, exact: true }) });
-  let displayedTotals: string[] = [];
+  return calls;
+}
+test("strict Decision Support has five sections and no technical report, including hidden content", async ({
+  page,
+}, testInfo) => {
+  const responses = decisionResponses();
+  const calls = await api(page, responses);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/decision");
-    const readiness = card("Recommendation readiness");
-    await expect(readiness).toContainText("Recommendation not ready");
-    await expect(readiness).toContainText("Withheld — insufficient evidence");
-    await expect(readiness).not.toContainText("Decentralized is recommended");
+    await expect(page.locator("main h2")).toHaveText([
+      "Decision Summary",
+      "Overall Weighted Scores",
+      "Service Performance Summary",
+      "KPI Weight Distribution",
+      "Cost–Service Evaluation",
+    ]);
     await expect(
-      page.getByRole("heading", {
-        name: "Best-Performing Evaluated Configuration",
+      page.locator("main table, main details, main dialog"),
+    ).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText(
+      /Evaluation Details|NOT_READY|NOT_CONFIGURED|MANUSCRIPT_WEIGHTED_V1|READY_PROVISIONAL|Stored recommended scenario|Diagnostic notes/,
+    );
+    await expect(card(page, "Decision Summary")).toContainText(
+      "Final recommendation unavailable",
+    );
+    await expect(
+      card(page, "Overall Weighted Scores").locator("strong"),
+    ).toHaveText(["Not Available", "Not Available"]);
+    await expect(card(page, "Cost–Service Evaluation")).toHaveText(
+      "Cost–Service EvaluationFinal cost–service evaluation unavailable.",
+    );
+    await expect(
+      card(page, "Cost–Service Evaluation").locator("svg"),
+    ).toHaveCount(0);
+    const service = card(page, "Service Performance Summary");
+    for (const text of [
+      "Complete logistics cost and weighted evaluation results are required.",
+      "Service results · Separate from the final recommendation",
+      "Reference weights · Not applied to final scoring.",
+    ])
+      await expect(page.locator("main")).not.toContainText(text);
+    const otif = service.getByRole("article", {
+      name: "Delivery Service Level / OTIF",
+      exact: true,
+    });
+    const lead = service.getByRole("article", {
+      name: "Delivery Lead Time",
+      exact: true,
+    });
+    for (const panel of [otif, lead]) {
+      await expect(panel.getByRole("img")).toBeVisible();
+      await expect(
+        panel.locator('.recharts-bar-rectangle path[fill="#26375D"]'),
+      ).toHaveCount(1);
+      await expect(
+        panel.locator('.recharts-bar-rectangle path[fill="#E3BF2A"]'),
+      ).toHaveCount(1);
+    }
+    await expect(otif.getByText("100%", { exact: true })).toBeVisible();
+    await expect(otif.getByText("91.30%", { exact: true })).toBeVisible();
+    await expect(lead.getByText("17.30 days", { exact: true })).toBeVisible();
+    await expect(otif).toContainText("Decentralized: +29.60 percentage points");
+    await expect(lead).toContainText("Decentralized: 9.60 days shorter");
+    await lead.locator(".recharts-bar-rectangle").first().hover();
+    await expect(lead.locator(".recharts-tooltip-wrapper")).toBeVisible();
+    await expect(lead.locator(".recharts-tooltip-wrapper")).toContainText(
+      "17.30 days",
+    );
+    await page.mouse.move(0, 0);
+    const widths = await lead
+      .locator(".recharts-bar-rectangle path")
+      .evaluateAll((paths) =>
+        paths.map((path) => path.getBoundingClientRect().width),
+      );
+    expect(widths[0] / widths[1]).toBeCloseTo(17.3 / 7.7, 2);
+
+    await expect(service).toContainText("17.30 days");
+    await expect(service).toContainText("7.70 days");
+    await expect(service).toContainText("91.30%");
+    await expect(
+      card(page, "KPI Weight Distribution").locator(
+        ".decision-accessible-values li",
+      ),
+    ).toHaveText([
+      "Total Logistics Cost: 30%",
+      "Delivery Service Level / OTIF: 20%",
+      "Delivery Lead Time: 15%",
+      "Order Fulfillment Rate: 15%",
+      "Product Availability: 10%",
+      "Stockout Event Rate: 5%",
+      "Resource Utilization: 5%",
+    ]);
+    await expect(
+      page.getByText("Reference weights · Not applied to final scoring.", {
         exact: true,
       }),
     ).toHaveCount(0);
-    await expect(
-      card("KPI weights · manuscript reference").locator("tbody td"),
-    ).toHaveText(["30%", "20%", "15%", "15%", "10%", "5%", "5%"]);
-    await expect(card("Weighted KPI contributions")).toContainText(
-      "Not available",
-    );
-    await expect(card("Weighted KPI contributions").locator("svg")).toHaveCount(
-      0,
-    );
-    await expect(card("Cost–Service Summary")).toContainText("29.6 pp");
-    await expect(
-      card("Cost–Service Summary").locator(".stat strong"),
-    ).toHaveText(["Not available", "Not available"]);
-    await expect(card("Evidence and assumptions")).toContainText(
-      "RECORDED REFERENCE POLICY",
-    );
-    await expect(card("Evidence and assumptions")).toContainText(
-      "only when run binding is explicitly confirmed",
-    );
-    displayedTotals = await card("Total Logistics Cost")
-      .locator(".stat strong")
-      .allTextContents();
-    expect(displayedTotals).toEqual(["₱1,000", "₱1,200", "₱200", "+20.0%"]);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBeTruthy();
+    await page.screenshot({
+      path: testInfo.outputPath(`decision-strict-${width}.png`),
+      fullPage: true,
+    });
   }
-  await page.goto("/comparison");
-  await expect(card("Total Logistics Cost").locator(".stat strong")).toHaveText(
-    displayedTotals,
+  responses["/api/simulation/runs/19/kpis"].scenarios[0].kpis.find(
+    (k: any) => k.code === "LEAD_TIME",
+  ).value = 2.6;
+  responses["/api/simulation/runs/19/kpis"].scenarios[1].kpis.find(
+    (k: any) => k.code === "LEAD_TIME",
+  ).value = 32.8;
+  await page.reload();
+  await expect(card(page, "Service Performance Summary")).toContainText(
+    "2.60 days",
   );
+  await expect(card(page, "Service Performance Summary")).toContainText(
+    "32.80 days",
+  );
+  await expect(card(page, "Service Performance Summary")).toContainText(
+    "Decentralized: 30.20 days longer",
+  );
+  expect(calls.every((call) => call.startsWith("GET "))).toBeTruthy();
+  await page
+    .getByRole("link", { name: "Review Scenario Comparison", exact: true })
+    .click();
+  await expect(page.locator("main h1")).toHaveText("Scenario Comparison");
+  await page.goto("/decision");
+  await page
+    .locator("main")
+    .getByRole("link", { name: "Data & Assumptions", exact: true })
+    .click();
+  await expect(page.locator("main h1")).toHaveText("Data & Assumptions");
+});
+test("complete costs and a diagnostic selection never fabricate a weighted recommendation or contribution chart", async ({
+  page,
+}) => {
+  const responses = decisionResponses({
+    serviceStatus: "READY",
+    recommendationStatus: "READY",
+    recommendedScenario: "DECENTRALIZED",
+  });
+  const rec = responses["/api/simulation/runs/19/recommendation"];
+  rec.cost_comparison_status = "READY";
+  rec.summary = "Decentralized is recommended under modeled conditions.";
+  responses["/api/simulation/runs/19/kpis"].scenarios.forEach(
+    (row: any, index: number) =>
+      Object.assign(
+        row.kpis.find((k: any) => k.code === "TOTAL_LOGISTICS_COST"),
+        { status: "READY", value: index ? 1200 : 1000 },
+      ),
+  );
+  responses["/api/simulation/runs/19/costs"].scenarios.forEach(
+    (row: any, index: number) =>
+      Object.assign(row.costs[0], {
+        status: "READY",
+        provisional: false,
+        amount: index ? 1200 : 1000,
+      }),
+  );
+  await api(page, responses);
+  await page.goto("/decision");
+  await expect(card(page, "Decision Summary")).toContainText(
+    "Final recommendation unavailable",
+  );
+  await expect(page.locator("main")).not.toContainText(
+    "Decentralized is recommended",
+  );
+  await expect(
+    card(page, "Overall Weighted Scores").locator("strong"),
+  ).toHaveText(["Not Available", "Not Available"]);
+  await expect(card(page, "Cost–Service Evaluation")).toContainText(
+    "Final cost–service evaluation unavailable.",
+  );
+  await expect(
+    card(page, "Cost–Service Evaluation").locator("svg"),
+  ).toHaveCount(0);
+  await page
+    .getByRole("link", { name: "Review Scenario Comparison", exact: true })
+    .click();
+  await expect(
+    card(page, "Total Logistics Cost").locator(".stat strong"),
+  ).toHaveText(["₱1,000", "₱1,200"]);
+});
+
+test("service charts preserve genuine zeros and never plot unavailable peer values", async ({
+  page,
+}) => {
+  const responses = decisionResponses();
+  const rows = responses["/api/simulation/runs/19/kpis"].scenarios;
+  for (const [index, row] of rows.entries()) {
+    Object.assign(
+      row.kpis.find((k: any) => k.code === "LEAD_TIME"),
+      { status: "READY", value: index ? 43.123456 : 0 },
+    );
+    Object.assign(
+      row.kpis.find((k: any) => k.code === "DELIVERY_SERVICE_LEVEL_OTIF"),
+      { status: "READY", value: index ? 100 : 0 },
+    );
+  }
+  await api(page, responses);
+  await page.goto("/decision");
+  const service = card(page, "Service Performance Summary");
+  const otif = service.getByRole("article", {
+    name: "Delivery Service Level / OTIF",
+    exact: true,
+  });
+  const lead = service.getByRole("article", {
+    name: "Delivery Lead Time",
+    exact: true,
+  });
+  await expect(otif.getByText("0.00%", { exact: true })).toBeVisible();
+  await expect(otif.getByText("100.00%", { exact: true })).toBeVisible();
+  await expect(lead.getByText("0.00 days", { exact: true })).toBeVisible();
+  await expect(lead.getByText("43.12 days", { exact: true })).toBeVisible();
+  Object.assign(
+    rows[0].kpis.find((k: any) => k.code === "LEAD_TIME"),
+    { status: "NOT_READY", value: 17.3 },
+  );
+  for (const row of rows)
+    row.kpis.find((k: any) => k.code === "DELIVERY_SERVICE_LEVEL_OTIF").value =
+      null;
+  await page.reload();
+  await expect(otif.getByRole("img")).toHaveCount(0);
+  await expect(otif.locator(".decision-service-missing li")).toHaveText([
+    "Centralized: Not Available",
+    "Decentralized: Not Available",
+  ]);
+  await expect(lead.locator(".decision-service-missing")).toHaveText(
+    "Centralized: Not Available",
+  );
+  await expect(lead.getByText("43.12 days", { exact: true })).toBeVisible();
+  await expect(lead.getByText("17.30 days", { exact: true })).toHaveCount(0);
+  await expect(lead.getByText("0.00 days", { exact: true })).toHaveCount(0);
+  await expect(lead.locator(".decision-caption")).toHaveCount(0);
 });

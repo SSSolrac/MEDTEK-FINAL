@@ -188,7 +188,13 @@ test("all eight pages show clean empty states at desktop, tablet and mobile size
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBeTruthy();
-      await expect(page.locator(".stat")).toHaveCount(0);
+      await expect(page.locator(".stat")).toHaveCount(route === "/" ? 3 : 0);
+      if (route === "/")
+        await expect(page.locator(".overview-stats strong")).toHaveText([
+          "Not Available",
+          "Not Available",
+          "Not Available",
+        ]);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await expect(
         page.getByText(/illustrative|demo workspace|periodic review/i),
@@ -293,7 +299,7 @@ test("forecast, stored comparison and incomplete recommendation use only the sup
     },
     horizon: 52,
     series: Array.from({ length: 52 }, (_, i) => ({
-      period: `W${i + 1}`,
+      period: new Date(Date.UTC(2026, 0, 4 + i * 7)).toISOString().slice(0, 10),
       forecast: 10,
     })),
     performance: [
@@ -332,40 +338,46 @@ test("forecast, stored comparison and incomplete recommendation use only the sup
       .filter({ hasText: "Forecasted Sales" })
       .locator("strong"),
   ).toHaveText("520");
-  await expect(page.locator(".forecast-breakdown tbody tr")).toHaveCount(52);
+  await expect(page.getByLabel("Forecast month", { exact: true })).toHaveValue(
+    "2026-01",
+  );
+  await expect(
+    page
+      .getByRole("list", { name: "Weekly forecast breakdown" })
+      .getByRole("listitem"),
+  ).toHaveCount(4);
   await expect(page.getByText("104 weeks", { exact: true })).not.toBeVisible();
-  await page.getByText("Forecast methodology", { exact: true }).click();
-  await expect(page.getByText("104 weeks", { exact: true })).toBeVisible();
+  await expect(page.locator(".methodology-disclosure")).toHaveCount(0);
+  await page.goto("/assumptions");
+  await expect(page.locator(".assumptions-scenario").first()).toContainText(
+    "104 weeks",
+  );
+  await expect(page.locator(".methodology-disclosure")).toHaveCount(0);
+  await page.goto("/forecast");
   await page.getByRole("link", { name: "View Stored Simulation" }).click();
   await expect(
     page.getByRole("button", {
       name: "New Simulation Execution — Not Connected",
     }),
-  ).toBeDisabled();
-  await expect(
-    page.getByText(/this selection has not been re-simulated/),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(page.locator(".simulation-overview-grid")).toContainText(
+    "2026-01-04",
+  );
   await page
     .getByRole("link", { name: "View Scenario Comparison" })
     .first()
     .click();
-  const kpis = page.locator(".logistics-kpis");
-  await expect(
-    kpis.getByRole("row").filter({ hasText: "Total Logistics Cost" }),
-  ).toContainText("Not ready");
-  await expect(
-    kpis.getByRole("row").filter({ hasText: "Total Logistics Cost" }),
-  ).not.toContainText("₱0");
-  await expect(
-    kpis.getByRole("row").filter({ hasText: "Resource Utilization" }),
-  ).toContainText("Not ready");
-  await expect(
-    kpis.getByRole("row").filter({ hasText: "Resource Utilization" }),
-  ).not.toContainText("NaN");
+  const tlc = page.locator(".comparison-total-cost");
+  await expect(tlc.locator(".stat strong")).toHaveText([
+    "Not Ready",
+    "Not Ready",
+  ]);
+  await expect(tlc).not.toContainText("₱0");
+  await expect(page.locator("main table")).toHaveCount(0);
   await page.getByRole("link", { name: "Review recommendation" }).click();
   await expect(
     page.getByRole("heading", {
-      name: "Recommendation not ready",
+      name: "Final recommendation unavailable",
       exact: true,
     }),
   ).toBeVisible();
@@ -376,7 +388,7 @@ test("forecast, stored comparison and incomplete recommendation use only the sup
     await page.reload();
     await expect(
       page.getByRole("heading", {
-        name: "Recommendation not ready",
+        name: "Final recommendation unavailable",
         exact: true,
       }),
     ).toBeVisible();

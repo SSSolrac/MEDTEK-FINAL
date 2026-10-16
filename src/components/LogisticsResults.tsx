@@ -2,66 +2,18 @@ import type { Comparison, KPI, Scenario } from "../types";
 import { Card, ScenarioBadge, Stat } from "./ui";
 import { analyticalNumber, isAvailable, peso, value } from "../utils/format";
 import {
-  distributionPaths,
   scenarioMetric,
   scenarios,
   totalLogisticsCost,
-  costComponents,
   simulationEvidenceText,
 } from "../utils/logistics";
 
-export function CostComponentTable({ comparison }: { comparison: Comparison }) {
-  const rows = costComponents(comparison);
-  if (!rows.length) return null;
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Approved component · PHP</th>
-            <th className="numeric">Centralized</th>
-            <th className="numeric">Decentralized</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.code}>
-              <th>{row.name}</th>
-              <td className="numeric">{value(row.Centralized, "peso")}</td>
-              <td className="numeric">{value(row.Decentralized, "peso")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-export function ScenarioIdentity() {
-  return (
-    <div className="evaluated-configurations">
-      <div className="grid">
-        {scenarios.map((scenario) => (
-          <div key={scenario}>
-            <h3>
-              <ScenarioBadge scenario={scenario} />
-            </h3>
-            <p>{distributionPaths[scenario]}</p>
-          </div>
-        ))}
-      </div>
-      <p className="muted">
-        Both configurations are evaluated using the same forecast-derived
-        fulfillment workload.
-      </p>
-    </div>
-  );
-}
-
 export function TotalCostComparison({
   comparison,
+  compact = false,
 }: {
   comparison: Comparison;
+  compact?: boolean;
 }) {
   const central = totalLogisticsCost(comparison, "Centralized");
   const decentralized = totalLogisticsCost(comparison, "Decentralized");
@@ -79,6 +31,53 @@ export function TotalCostComparison({
           (central.amount as number)) *
         100
       : null;
+  if (compact)
+    return (
+      <Card
+        title="Total Logistics Cost"
+        subtitle="↓ Lower is better"
+        className="comparison-total-cost"
+      >
+        <div className="comparison-cost-values">
+          {scenarios.map((scenario, index) => {
+            const metric = index === 0 ? central : decentralized;
+            const available =
+              metric.status === "READY" && isAvailable(metric.amount);
+            return (
+              <div className={`stat ${scenario.toLowerCase()}`} key={scenario}>
+                <span>{scenario} · PHP</span>
+                <strong
+                  className={available ? undefined : "comparison-unavailable"}
+                >
+                  {available ? peso(metric.amount as number) : "Not Ready"}
+                </strong>
+              </div>
+            );
+          })}
+        </div>
+        {ready && (
+          <dl className="comparison-cost-differences">
+            <div>
+              <dt>Absolute difference</dt>
+              <dd>{peso(difference as number)}</dd>
+            </div>
+            {isAvailable(percentage) && (
+              <div>
+                <dt>Percentage difference · Decentralized vs. Centralized</dt>
+                <dd>
+                  {percentage > 0 ? "+" : ""}
+                  {percentage.toLocaleString("en-PH", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                  %
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
+      </Card>
+    );
   return (
     <Card
       title="Total Logistics Cost"
@@ -148,7 +147,11 @@ const groups = [
     keys: ["stockoutOccurrence", "stockoutEventRate"],
     unit: "count / %",
   },
-  { label: "Order Fulfillment Rate", keys: ["orderFulfillmentRate"], unit: "%" },
+  {
+    label: "Order Fulfillment Rate",
+    keys: ["orderFulfillmentRate"],
+    unit: "%",
+  },
   { label: "Product Availability", keys: ["productAvailability"], unit: "%" },
   { label: "Resource Utilization", keys: ["resourceUtilization"], unit: "%" },
 ];
@@ -217,7 +220,9 @@ export function LogisticsKpiComparison({
               <tr key={group.label}>
                 <th>
                   {group.label}
-                  {!metrics.length && <small>{group.unit} · Awaiting required data</small>}
+                  {!metrics.length && (
+                    <small>{group.unit} · Awaiting required data</small>
+                  )}
                   {metrics.map((kpi) => (
                     <small key={kpi.key}>
                       {metrics.length > 1 ? `${kpi.label}: ` : ""}

@@ -111,8 +111,8 @@ test("READY backend scores are displayed exactly rather than recomputed", async 
   const html = render(DecisionSupport, c);
   assert.match(html, /72\.45/);
   assert.match(html, /88\.91/);
-  assert.match(html, /84\.27/);
-  assert.match(html, /3\.21/);
+  assert.doesNotMatch(html, /84\.27/);
+  assert.match(html, /Final cost–service evaluation unavailable/);
   assert.match(html, /Decentralized Recommended/);
 });
 test("evaluation 404 preserves KPI cost metadata and recommendation evidence", async () => {
@@ -124,9 +124,9 @@ test("evaluation 404 preserves KPI cost metadata and recommendation evidence", a
   assert.equal(c.storedRun.simulationRunId, 19);
   assert.ok(c.recommendation);
   const html = render(DecisionSupport, c);
-  assert.match(html, /Service findings/);
-  assert.match(html, /Cost readiness/);
-  assert.match(html, /Weighted evaluation/);
+  assert.match(html, /Service Performance Summary/);
+  assert.match(html, /Cost–Service Evaluation/);
+  assert.match(html, /Final cost–service evaluation unavailable/);
   assert.equal(finalRecommendationReadiness(c).ready, false);
 });
 test("missing RU retains backend 5% weight and remains unavailable", async () => {
@@ -137,17 +137,16 @@ test("missing RU retains backend 5% weight and remains unavailable", async () =>
   assert.equal(ru.weight, 5);
   assert.equal(ru.rawValue, null);
   assert.equal(ru.weightedContribution, null);
-  const html = section(
-    render(DecisionSupport, c),
-    "Weighted KPI contributions",
-  );
-  assert.match(html, /Resource Utilization/);
-  assert.match(html, /5%/);
-  assert.match(html, /NOT_READY/);
-  const row = html.match(
-    /<tr><th>Centralized · Resource Utilization[\s\S]*?<\/tr>/,
+  const html = render(DecisionSupport, c);
+  const dashboard = html.split(
+    '<details class="card decision-evaluation-details">',
   )[0];
-  assert.doesNotMatch(row, />0 ?%|>0<\//);
+  assert.match(dashboard, /Resource Utilization: 5%/);
+  assert.match(
+    section(html, "Cost–Service Evaluation"),
+    /Final cost–service evaluation unavailable/,
+  );
+  assert.doesNotMatch(html, /<tr|<table|<details|NOT_READY/);
 });
 test("comparable cost cannot substitute for strict TLC weighted evidence", async () => {
   const responses = weightedResponses();
@@ -167,7 +166,7 @@ test("comparable cost cannot substitute for strict TLC weighted evidence", async
   assert.equal(tlc.normalizedScore, null);
   assert.equal(tlc.weight, 30);
   assert.doesNotMatch(
-    section(render(DecisionSupport, c), "Weighted KPI contributions"),
+    section(render(DecisionSupport, c), "Cost–Service Evaluation"),
     /9,999/,
   );
 });
@@ -176,10 +175,7 @@ test("NOT_READY evaluation with a diagnostic selected scenario never becomes fin
   responses["/api/simulation/runs/19/recommendation"].status = "READY";
   const c = await load(responses);
   assert.equal(finalRecommendationReadiness(c).scenario, null);
-  const header = section(
-    render(DecisionSupport, c),
-    "Recommendation readiness",
-  );
+  const header = section(render(DecisionSupport, c), "Decision Summary");
   assert.doesNotMatch(
     header,
     /Decentralized Recommended|Best-Performing Evaluated/,
@@ -203,18 +199,15 @@ test("Overview Decision Support and CSV share authoritative READY gate", async (
   for (const ready of [false, true]) {
     const c = await load(weightedResponses({ ready }));
     const overview = render(Overview, c),
-      decision = section(
-        render(DecisionSupport, c),
-        "Recommendation readiness",
-      ),
+      decision = section(render(DecisionSupport, c), "Decision Summary"),
       csv = buildReport(c).csv;
     if (ready) {
-      assert.match(overview, /Ready · Decentralized/);
+      assert.match(overview, /Final recommendation: Decentralized/);
       assert.match(decision, /Decentralized Recommended/);
       assert.match(csv, /"Final recommendation","Decentralized"/);
     } else {
-      assert.doesNotMatch(overview, /Ready · Decentralized/);
-      assert.match(decision, /Not Ready \/ Insufficient Evidence/);
+      assert.doesNotMatch(overview, /Final recommendation: Decentralized/);
+      assert.match(decision, /Final recommendation unavailable/);
       assert.match(csv, /"Final recommendation",""/);
     }
     assert.match(csv, /"WEIGHTED EVALUATION"/);
@@ -241,8 +234,9 @@ test("partial scenario evaluation preserves raw evidence without inferring the m
   assert.equal(c.evaluation.scenarios.length, 1);
   assert.match(
     render(DecisionSupport, c),
-    /Centralized · Total Logistics Cost/,
+    /Final cost–service evaluation unavailable/,
   );
+  assert.equal(c.evaluation.scenarios[0].items[0].code, "TOTAL_LOGISTICS_COST");
   assert.equal(c.evaluation.decentralizedScore, null);
 });
 test("conflicting rule versions or recommendation evaluation status withhold final decision", async () => {

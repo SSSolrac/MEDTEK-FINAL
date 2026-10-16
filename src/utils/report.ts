@@ -7,6 +7,8 @@ import type {
 } from "../types";
 import { better, isAvailable } from "./format";
 import { finalRecommendationReadiness } from "./recommendation";
+import { totalLogisticsCost } from "./logistics";
+import { resourceUtilizationMetric } from "./comparisonEvidence";
 import { storedPeriod } from "./storedRun";
 
 type Cell = string | number | boolean | null | undefined;
@@ -30,16 +32,39 @@ function readiness(statuses: (DataStatus | undefined)[]): DataStatus {
   return statuses.find((status) => status !== "READY") ?? "READY";
 }
 
-function metric(kpi: KPI | undefined, scenario: Scenario) {
+function metric(
+  kpi: KPI | undefined,
+  scenario: Scenario,
+  comparison: Comparison,
+  key = kpi?.key,
+) {
   const evidence = kpi?.evidence?.[scenario];
   const rawValue = kpi?.evidence
     ? evidence?.value
     : scenario === "Centralized"
       ? kpi?.centralized
       : kpi?.decentralized;
+  const guarded =
+    key === "cost"
+      ? totalLogisticsCost(comparison, scenario)
+      : key === "resourceUtilization"
+        ? resourceUtilizationMetric(kpi, scenario)
+        : null;
+  const guardedStatus: DataStatus | undefined =
+    guarded?.status === "READY" && !isAvailable(guarded.amount)
+      ? "NOT_READY"
+      : guarded?.status;
   return {
-    value: isAvailable(rawValue) ? rawValue : null,
+    storedValue: isAvailable(rawValue) ? rawValue : null,
+    value: guarded
+      ? guarded.status === "READY" && isAvailable(guarded.amount)
+        ? guarded.amount
+        : null
+      : isAvailable(rawValue)
+        ? rawValue
+        : null,
     status:
+      guardedStatus ??
       (kpi?.evidence ? evidence?.status : kpi?.status) ??
       ("NOT_READY" as DataStatus),
     rawStatus: evidence?.rawStatus,
@@ -49,9 +74,13 @@ function metric(kpi: KPI | undefined, scenario: Scenario) {
 }
 
 function costStatus(cost?: CostEvidence): DataStatus {
-  return cost?.status === "READY" && cost.provisional
-    ? "PROVISIONAL"
-    : (cost?.status ?? "NOT_READY");
+  if (!cost) return "NOT_READY";
+  if (cost.status !== "READY") return cost.status;
+  if (!isAvailable(cost.amount)) return "NOT_READY";
+  if (cost.provisional === true) return "PROVISIONAL";
+  return cost.provisional === false && cost.currency === "PHP"
+    ? "READY"
+    : "NOT_READY";
 }
 
 const numeric = (value: unknown): number | null =>
@@ -139,8 +168,8 @@ export function buildReport(comparison: Comparison): {
       "Decentralized notes",
     ],
     ...comparison.kpis.map((kpi): Row => {
-      const central = metric(kpi, "Centralized");
-      const decentral = metric(kpi, "Decentralized");
+      const central = metric(kpi, "Centralized", comparison);
+      const decentral = metric(kpi, "Decentralized", comparison);
       const status = readiness([
         kpi.status ?? "READY",
         central.status,
@@ -249,9 +278,14 @@ export function buildReport(comparison: Comparison): {
     ],
     ...scenarios.flatMap((scenario): Row[] => {
       const cost = costGroups.get("TOTAL_LOGISTICS_COST")?.[scenario];
-      const total = metric(tlc, scenario);
-      const utilization = metric(resource, scenario);
-      const totalStatus = readiness([total.status, costStatus(cost)]);
+      const total = metric(tlc, scenario, comparison, "cost");
+      const utilization = metric(
+        resource,
+        scenario,
+        comparison,
+        "resourceUtilization",
+      );
+      const totalStatus = total.status;
       return [
         [
           "TOTAL_LOGISTICS_COST",
@@ -260,7 +294,7 @@ export function buildReport(comparison: Comparison): {
           totalStatus,
           total.rawStatus,
           cost?.rawStatus,
-          total.value,
+          total.storedValue,
           total.basis,
           cost?.costBasis,
           cost?.blockerMessage,
@@ -276,14 +310,12 @@ export function buildReport(comparison: Comparison): {
           utilization.status,
           utilization.rawStatus,
           missing,
-          utilization.value,
+          utilization.storedValue,
           utilization.basis,
           missing,
           missing,
           utilization.notes,
-          utilization.status === "NOT_READY"
-            ? "No defensible resource-capacity denominator is currently available. A denominator has not been estimated."
-            : missing,
+          resourceUtilizationMetric(resource, scenario).reason ?? missing,
         ],
       ];
     }),

@@ -15,39 +15,68 @@ import {
   ReferenceLine,
 } from "recharts";
 import type { Comparison, Forecast } from "../types";
-import {
-  peso,
-  whole,
-  isAvailable,
-  analyticalNumber,
-} from "../utils/format";
+import { peso, whole, isAvailable, analyticalNumber } from "../utils/format";
 import { State } from "./ui";
-import { costComponents, totalLogisticsCost, scenarioMetric } from "../utils/logistics";
+import {
+  costComponents,
+  totalLogisticsCost,
+  scenarioMetric,
+} from "../utils/logistics";
 
 const navy = "var(--scenario-centralized)";
 const gold = "var(--scenario-decentralized)";
+const forecastDateTick = (period: string) => {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(period)
+    ? new Date(`${period}T00:00:00Z`)
+    : null;
+  return date && Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat("en-PH", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      }).format(date)
+    : period;
+};
 
 export function ForecastChart({
   forecast,
+  dashboard = false,
 }: {
   forecast: Forecast;
+  dashboard?: boolean;
 }) {
   // Series definitions stay separate from rendering so additional backend
   // evidence (such as validation predictions) can be added without mock data.
   const seriesDefinitions = [
-    { key: "historical", label: "Historical Actual", stroke: navy, dash: undefined },
-    { key: "forecast", label: forecast.filters.region === "All Regions" ? "Future Forecast" : "Future Forecast · Regional Allocation", stroke: gold, dash: "5 4" },
+    {
+      key: "historical",
+      label: "Historical Actual",
+      stroke: navy,
+      dash: undefined,
+    },
+    {
+      key: "forecast",
+      label:
+        forecast.filters.region === "All Regions"
+          ? "Future Forecast"
+          : "Future Forecast · Regional Allocation",
+      stroke: gold,
+      dash: "5 4",
+    },
   ] as const;
   const visibleSeries = seriesDefinitions.filter((series) =>
     forecast.series.some((row) => isAvailable(row[series.key])),
   );
-  if (!visibleSeries.length) return <State empty="Forecast series not available" />;
+  if (!visibleSeries.length)
+    return <State empty="Forecast series not available" />;
   const data = forecast.series.map((row) => ({
     ...row,
     historical: isAvailable(row.historical) ? row.historical : null,
     forecast: isAvailable(row.forecast) ? row.forecast : null,
   }));
-  const hasHistorical = visibleSeries.some((series) => series.key === "historical");
+  const hasHistorical = visibleSeries.some(
+    (series) => series.key === "historical",
+  );
   const forecastStart = hasHistorical
     ? forecast.series.find((row) => isAvailable(row.forecast))?.period
     : undefined;
@@ -68,18 +97,26 @@ export function ForecastChart({
             left: 10,
           }}
         >
-          <CartesianGrid
-            strokeDasharray="3 3"
-            vertical={false}
-          />
+          <CartesianGrid strokeDasharray="3 3" vertical={false} />
 
           <XAxis
             dataKey="period"
-            minTickGap={35}
+            minTickGap={dashboard ? 45 : 35}
+            tickFormatter={dashboard ? forecastDateTick : undefined}
+            axisLine={dashboard ? false : undefined}
+            tickLine={dashboard ? false : undefined}
           />
 
           <YAxis
-            tickFormatter={(n) => `${n / 1000}k`}
+            tickFormatter={(n) =>
+              dashboard
+                ? Math.abs(n) >= 1000
+                  ? `${analyticalNumber(n / 1000)}k`
+                  : analyticalNumber(n)
+                : `${n / 1000}k`
+            }
+            axisLine={dashboard ? false : undefined}
+            tickLine={dashboard ? false : undefined}
             label={{
               value: "Units",
               angle: -90,
@@ -88,13 +125,31 @@ export function ForecastChart({
           />
 
           <Tooltip
+            contentStyle={
+              dashboard
+                ? {
+                    border: "1px solid #E5E7EB",
+                    borderRadius: 8,
+                    boxShadow: "0 4px 16px #26375d12",
+                    fontSize: 12,
+                  }
+                : undefined
+            }
+            labelStyle={
+              dashboard
+                ? { color: "#26375D", fontWeight: 600, marginBottom: 4 }
+                : undefined
+            }
             formatter={(v) => [
               isAvailable(v) ? analyticalNumber(v) : "Not available",
               "Units",
             ]}
           />
 
-          <Legend />
+          <Legend
+            iconType={dashboard ? "plainline" : undefined}
+            iconSize={dashboard ? 14 : undefined}
+          />
 
           {forecastStart && (
             <ReferenceLine
@@ -114,11 +169,13 @@ export function ForecastChart({
               key={series.key}
               isAnimationActive={false}
               name={series.label}
-              type="monotone"
+              type={dashboard ? "linear" : "monotone"}
               dataKey={series.key}
               stroke={series.stroke}
               strokeWidth={2.5}
-              strokeDasharray={series.dash}
+              strokeDasharray={
+                dashboard && series.key === "forecast" ? undefined : series.dash
+              }
               connectNulls={false}
               dot={false}
             />
@@ -129,91 +186,146 @@ export function ForecastChart({
   );
 }
 
-export function CostChart({
-  comparison,
+const compactCost = (amount: number) =>
+  `₱${Math.abs(amount) < 1 ? analyticalNumber(amount) : amount.toLocaleString("en-PH", { notation: "compact", maximumFractionDigits: 2 })}`;
+const exactCost = (amount: number) =>
+  amount.toLocaleString("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 20,
+  });
+
+function CostComponentLabel({
+  x = 0,
+  y = 0,
+  payload,
 }: {
-  comparison: Comparison;
+  x?: number;
+  y?: number;
+  payload?: { value: string };
 }) {
-  const data = costComponents(comparison);
-  if (!data.length) return <State empty="No approved cost components are available." />;
-
+  const lines: string[] = [];
+  for (const word of (payload?.value ?? "").split(" ")) {
+    const chunks = word.match(/.{1,16}/g) ?? [];
+    for (const chunk of chunks) {
+      const last = lines.length - 1;
+      if (last >= 0 && `${lines[last]} ${chunk}`.length <= 16)
+        lines[last] += ` ${chunk}`;
+      else lines.push(chunk);
+    }
+  }
   return (
-    <div className="chart">
-      <ResponsiveContainer
-        width="100%"
-        height="100%"
-      >
-        <BarChart
-          data={data}
-          margin={{
-            left: 5,
-            right: 20,
-            bottom: 5,
-          }}
+    <text x={x - 6} y={y} textAnchor="end" fontSize={10} fill="#667085">
+      {lines.map((line, index) => (
+        <tspan
+          x={x - 6}
+          dy={index === 0 ? -((lines.length - 1) * 12) / 2 + 3 : 12}
+          key={index}
         >
-          <CartesianGrid
-            strokeDasharray="3 3"
-            vertical={false}
-          />
-
-          <XAxis
-            dataKey="name"
-            tick={{ fontSize: 11 }}
-          />
-
-          <YAxis
-            tickFormatter={(n) =>
-              `₱${n / 1000000}m`
-            }
-          />
-
-          <Tooltip
-            formatter={(v) =>
-              isAvailable(v) ? peso(v) : "Not available"
-            }
-          />
-
-          <Legend />
-
-          <Bar
-            isAnimationActive={false}
-            dataKey="Centralized"
-            fill={navy}
-            radius={[3, 3, 0, 0]}
-          />
-
-          <Bar
-            isAnimationActive={false}
-            dataKey="Decentralized"
-            fill={gold}
-            radius={[3, 3, 0, 0]}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+          {line}
+        </tspan>
+      ))}
+    </text>
   );
 }
 
-export function TradeoffChart({
-  comparison: c,
-}: {
-  comparison: Comparison;
-}) {
+export function CostChart({ comparison }: { comparison: Comparison }) {
+  const data = costComponents(comparison);
+  if (!data.length)
+    return (
+      <p className="comparison-unavailable" role="status">
+        No approved cost components are available.
+      </p>
+    );
+  return (
+    <>
+      <div
+        className="chart comparison-cost-chart"
+        role="img"
+        aria-label="Ready cost components in PHP by scenario"
+        style={{ height: Math.max(240, data.length * 60 + 40) }}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={data}
+            layout="vertical"
+            margin={{ left: 0, right: 16, top: 10, bottom: 4 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+            <XAxis
+              type="number"
+              domain={[0, "auto"]}
+              tickFormatter={compactCost}
+              interval="preserveStartEnd"
+              minTickGap={16}
+            />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={104}
+              tick={<CostComponentLabel />}
+              interval={0}
+            />
+            <Tooltip
+              formatter={(v) =>
+                isAvailable(v) ? exactCost(v) : "Not available"
+              }
+            />
+            <Bar
+              isAnimationActive={false}
+              dataKey="Centralized"
+              fill={navy}
+              barSize={14}
+              radius={[0, 3, 3, 0]}
+            />
+            <Bar
+              isAnimationActive={false}
+              dataKey="Decentralized"
+              fill={gold}
+              barSize={14}
+              radius={[0, 3, 3, 0]}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="comparison-chart-values">
+        {data.flatMap((row) =>
+          (["Centralized", "Decentralized"] as const).map((scenario) => (
+            <li key={`${row.code}:${scenario}`}>
+              {row.name} · {scenario}:{" "}
+              {isAvailable(row[scenario])
+                ? exactCost(row[scenario] as number)
+                : "Not Available"}
+            </li>
+          )),
+        )}
+      </ul>
+    </>
+  );
+}
+
+export function TradeoffChart({ comparison: c }: { comparison: Comparison }) {
   const centralCost = totalLogisticsCost(c, "Centralized");
   const decentralizedCost = totalLogisticsCost(c, "Decentralized");
   const service = c.kpis.find((k) => k.key === "service");
   const centralService = scenarioMetric(service, "Centralized");
   const decentralizedService = scenarioMetric(service, "Decentralized");
-  if ([centralCost, decentralizedCost, centralService, decentralizedService].some((metric) => metric.status !== "READY" || !isAvailable(metric.amount))) {
-    return <State empty="Cost–Service Trade-off is not ready because complete Total Logistics Cost is unavailable. Delivery Service Level results are available, but cost evidence is required to compare configurations." />;
+  if (
+    [centralCost, decentralizedCost, centralService, decentralizedService].some(
+      (metric) => metric.status !== "READY" || !isAvailable(metric.amount),
+    )
+  ) {
+    return (
+      <p className="comparison-unavailable" role="status">
+        Cost–service comparison unavailable.
+      </p>
+    );
   }
 
   return (
     <div className="chart">
-      <ResponsiveContainer
-        width="100%"
-        height="100%"
-      >
+      <ResponsiveContainer width="100%" height="100%">
         <ScatterChart
           margin={{
             top: 20,
@@ -222,23 +334,16 @@ export function TradeoffChart({
             bottom: 25,
           }}
         >
-          <CartesianGrid
-            strokeDasharray="3 3"
-          />
+          <CartesianGrid strokeDasharray="3 3" />
 
           <XAxis
             type="number"
             dataKey="cost"
             name="Logistics cost"
             domain={[0, "auto"]}
-            tickFormatter={(n) =>
-              `₱${(
-                n / 1000000
-              ).toFixed(1)}m`
-            }
+            tickFormatter={(n) => compactCost(n)}
             label={{
-              value:
-                "Total logistics cost (PHP)",
+              value: "Total logistics cost (PHP)",
               position: "bottom",
               offset: 6,
             }}
@@ -248,25 +353,33 @@ export function TradeoffChart({
             type="number"
             dataKey="service"
             name="Delivery Service Level"
-            label={{ value: "Delivery Service Level (%)", angle: -90, position: "insideLeft" }}
+            label={{
+              value: "Delivery Service Level (%)",
+              angle: -90,
+              position: "insideLeft",
+            }}
             domain={[0, 100]}
+            tickFormatter={(n) =>
+              Number(n).toLocaleString("en-PH", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })
+            }
             unit="%"
           />
 
-          <ZAxis
-            range={[130, 130]}
-          />
+          <ZAxis range={[130, 130]} />
 
           <Tooltip
             formatter={(v, name) =>
               name === "Logistics cost"
-                ? isAvailable(v) ? peso(v) : "Not available"
-                : isAvailable(v) ? `${analyticalNumber(v)}%` : "Not available"
+                ? isAvailable(v)
+                  ? exactCost(v)
+                  : "Not available"
+                : isAvailable(v)
+                  ? `${v.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
+                  : "Not available"
             }
-          />
-
-          <Legend
-            verticalAlign="top"
           />
 
           {isAvailable(service?.benchmark) && (
@@ -277,8 +390,7 @@ export function TradeoffChart({
               label={{
                 value: "Service target",
                 fontSize: 10,
-                position:
-                  "insideBottomRight",
+                position: "insideBottomRight",
               }}
             />
           )}
@@ -289,10 +401,8 @@ export function TradeoffChart({
             fill={navy}
             data={[
               {
-                cost:
-                  centralCost.amount,
-                service:
-                  centralService.amount,
+                cost: centralCost.amount,
+                service: centralService.amount,
               },
             ]}
           />
@@ -303,10 +413,8 @@ export function TradeoffChart({
             fill={gold}
             data={[
               {
-                cost:
-                  decentralizedCost.amount,
-                service:
-                  decentralizedService.amount,
+                cost: decentralizedCost.amount,
+                service: decentralizedService.amount,
               },
             ]}
           />

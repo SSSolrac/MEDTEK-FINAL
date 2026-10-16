@@ -2,7 +2,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
+  LabelList,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -10,16 +10,54 @@ import {
 } from "recharts";
 import type { Comparison } from "../types";
 import { analyticalNumber, isAvailable } from "../utils/format";
+import { resourceUtilizationMetric } from "../utils/comparisonEvidence";
 import { scenarioMetric, scenarios } from "../utils/logistics";
 import { Card, State } from "./ui";
 
 const percentageMetrics = [
-  { key: "service", label: "OTIF" },
-  { key: "orderFulfillmentRate", label: "Order fulfillment" },
-  { key: "productAvailability", label: "Availability" },
-  { key: "stockoutEventRate", label: "Stockout rate" },
+  { key: "service", label: "OTIF ↑" },
+  { key: "orderFulfillmentRate", label: "Order Fulfillment Rate ↑" },
+  { key: "productAvailability", label: "Product Availability ↑" },
+  { key: "stockoutEventRate", label: "Stockout Event Rate ↓" },
 ];
-const leadTimeMetrics = [{ key: "leadTime", label: "Lead time" }];
+const leadTimeMetrics = [{ key: "leadTime", label: "Lead time ↓" }];
+
+const twoDecimals = (amount: number) =>
+  amount.toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+function MetricLabel({
+  x = 0,
+  y = 0,
+  payload,
+}: {
+  x?: number;
+  y?: number;
+  payload?: { value: string };
+}) {
+  const lines: string[] = [];
+  for (const word of (payload?.value ?? "").split(" ")) {
+    const last = lines.length - 1;
+    if (last >= 0 && `${lines[last]} ${word}`.length <= 16)
+      lines[last] += ` ${word}`;
+    else lines.push(word);
+  }
+  return (
+    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="#667085">
+      {lines.map((line, index) => (
+        <tspan
+          key={index}
+          x={x - 6}
+          dy={index === 0 ? -((lines.length - 1) * 12) / 2 + 3 : 12}
+        >
+          {line}
+        </tspan>
+      ))}
+    </text>
+  );
+}
 
 function MetricBars({
   comparison,
@@ -44,7 +82,6 @@ function MetricBars({
         decentral.status === "READY" && isAvailable(decentral.amount)
           ? decentral.amount
           : null,
-      evidence: { Centralized: central, Decentralized: decentral },
     };
   });
   const available = rows.some((row) =>
@@ -56,17 +93,19 @@ function MetricBars({
         <div
           className="chart service-kpi-chart"
           role="img"
-          aria-label={`Stored Centralized and Decentralized ${unit === "%" ? "service percentages" : "lead time in days"}; numerical details in the KPI comparison table`}
-          style={{ height: Math.max(210, metrics.length * 85 + 70) }}
+          aria-label={`Stored Centralized and Decentralized ${unit === "%" ? "service percentages" : "lead time in days"}`}
+          style={{ height: unit === "%" ? metrics.length * 64 + 46 : 240 }}
         >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={rows}
               layout="vertical"
-              margin={{ top: 10, right: 20, bottom: 10, left: 0 }}
+              margin={{ top: 10, right: 56, bottom: 4, left: 0 }}
             >
               <CartesianGrid strokeDasharray="3 3" horizontal={false} />
               <XAxis
+                interval="preserveStartEnd"
+                minTickGap={16}
                 type="number"
                 domain={unit === "%" ? [0, 100] : [0, "auto"]}
                 tickFormatter={(n) =>
@@ -76,85 +115,175 @@ function MetricBars({
               <YAxis
                 type="category"
                 dataKey="label"
-                width={105}
-                tick={{ fontSize: 11 }}
+                width={104}
+                tick={<MetricLabel />}
                 interval={0}
               />
               <Tooltip
                 formatter={(n) =>
-                  isAvailable(n)
-                    ? `${analyticalNumber(n)} ${unit}`
-                    : "Not supplied"
+                  isAvailable(n) ? `${twoDecimals(n)} ${unit}` : "Not supplied"
                 }
               />
-              <Legend />
               <Bar
                 dataKey="Centralized"
                 fill="var(--scenario-centralized)"
                 isAnimationActive={false}
-                barSize={16}
-              />
+                barSize={14}
+              >
+                <LabelList
+                  dataKey="Centralized"
+                  position="right"
+                  fontSize={10}
+                  formatter={(n) =>
+                    isAvailable(n)
+                      ? `${twoDecimals(n)}${unit === "%" ? "%" : " d"}`
+                      : ""
+                  }
+                />
+              </Bar>
               <Bar
                 dataKey="Decentralized"
                 fill="var(--scenario-decentralized)"
                 isAnimationActive={false}
-                barSize={16}
-              />
+                barSize={14}
+              >
+                <LabelList
+                  dataKey="Decentralized"
+                  position="right"
+                  fontSize={10}
+                  formatter={(n) =>
+                    isAvailable(n)
+                      ? `${twoDecimals(n)}${unit === "%" ? "%" : " d"}`
+                      : ""
+                  }
+                />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
       ) : (
         <State
-          empty={`Service ${unit === "%" ? "percentages" : "lead time"} are NOT_READY or not supplied.`}
+          empty={`Service ${unit === "%" ? "percentages" : "lead time"} unavailable.`}
         />
       )}
-      <ul className="chart-missing-evidence">
+      <ul className="comparison-chart-values">
         {rows.flatMap((row) =>
-          scenarios.flatMap((scenario) => {
-            if (isAvailable(row[scenario])) return [];
-            const evidence = row.evidence[scenario];
-            return [
-              <li key={`${row.label}:${scenario}`}>
-                {scenario} · {row.label}:{" "}
-                <strong>
-                  {evidence.status === "READY"
-                    ? "Not supplied"
-                    : (evidence.status ?? "NOT_READY")}
-                </strong>
-              </li>,
-            ];
-          }),
+          scenarios.map((scenario) => (
+            <li key={`${row.label}:${scenario}`}>
+              {scenario} · {row.label}:{" "}
+              {isAvailable(row[scenario])
+                ? `${twoDecimals(row[scenario] as number)} ${unit}`
+                : "Not Available"}
+            </li>
+          )),
         )}
       </ul>
+      {available &&
+        rows.some((row) =>
+          scenarios.some((scenario) => !isAvailable(row[scenario])),
+        ) && (
+          <ul className="chart-missing-evidence">
+            {rows.flatMap((row) =>
+              scenarios.flatMap((scenario) =>
+                isAvailable(row[scenario]) ? (
+                  []
+                ) : (
+                  <li key={`${row.label}:${scenario}`}>
+                    {scenario} · {row.label}: Not Available
+                  </li>
+                ),
+              ),
+            )}
+          </ul>
+        )}
     </>
+  );
+}
+
+function CompactKpiComparison({
+  comparison,
+  metricKey,
+  title,
+  unit,
+}: {
+  comparison: Comparison;
+  metricKey: string;
+  title: string;
+  unit: "count" | "%";
+}) {
+  const kpi = comparison.kpis.find((item) => item.key === metricKey);
+  return (
+    <section className="comparison-compact-kpi" aria-label={title}>
+      <h3>
+        {title}
+        <span>{unit === "count" ? "Count · Lower is better" : "%"}</span>
+      </h3>
+      <dl>
+        {scenarios.map((scenario) => {
+          const metric =
+            metricKey === "resourceUtilization"
+              ? resourceUtilizationMetric(kpi, scenario)
+              : scenarioMetric(kpi, scenario);
+          const available =
+            metric.status === "READY" && isAvailable(metric.amount);
+          return (
+            <div key={scenario} className={scenario.toLowerCase()}>
+              <dt>{scenario}</dt>
+              <dd className={available ? undefined : "comparison-unavailable"}>
+                {available
+                  ? unit === "%"
+                    ? `${twoDecimals(metric.amount as number)}%`
+                    : analyticalNumber(metric.amount as number)
+                  : "Not Available"}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
   );
 }
 
 export function ServiceKpiCharts({ comparison }: { comparison: Comparison }) {
   return (
-    <div className="grid service-comparison">
-      <Card title="Service KPIs · %" resultType="Simulated">
-        <MetricBars
-          comparison={comparison}
-          metrics={percentageMetrics}
-          unit="%"
-        />
-        <p className="table-note">
-          Higher is better for OTIF, fulfillment, and availability; lower is
-          better for stockout rate. Metrics do not establish an overall winner.
-        </p>
-      </Card>
-      <Card title="Lead time · days" resultType="Simulated">
-        <MetricBars
-          comparison={comparison}
-          metrics={leadTimeMetrics}
-          unit="days"
-        />
-        <p className="table-note">
-          Lower is better. Only READY backend values are plotted; unavailable
-          values are not zero.
-        </p>
-      </Card>
-    </div>
+    <Card
+      title="Service KPIs · %"
+      subtitle="↑ Higher is better · ↓ Lower is better"
+      className="comparison-service-card"
+    >
+      <MetricBars
+        comparison={comparison}
+        metrics={percentageMetrics}
+        unit="%"
+      />
+      <CompactKpiComparison
+        comparison={comparison}
+        metricKey="stockoutOccurrence"
+        title="Stockout Occurrence"
+        unit="count"
+      />
+      <CompactKpiComparison
+        comparison={comparison}
+        metricKey="resourceUtilization"
+        title="Resource Utilization"
+        unit="%"
+      />
+    </Card>
+  );
+}
+
+export function LeadTimeChart({ comparison }: { comparison: Comparison }) {
+  return (
+    <Card
+      title="Lead time · days"
+      subtitle="↓ Lower is better"
+      className="comparison-lead-card"
+    >
+      <MetricBars
+        comparison={comparison}
+        metrics={leadTimeMetrics}
+        unit="days"
+      />
+    </Card>
   );
 }

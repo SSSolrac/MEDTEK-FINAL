@@ -96,8 +96,10 @@ export function StoredSelectionWarning({
 
 export function CostReadinessDetails({
   comparison,
+  showNotes = true,
 }: {
   comparison: Comparison;
+  showNotes?: boolean;
 }) {
   return (
     <details className="card">
@@ -133,14 +135,18 @@ export function CostReadinessDetails({
                     <dd>{cost.costBasis ?? "Not supplied"}</dd>
                   </div>
                 </dl>
-                <p>
-                  <strong>Blockers: </strong>
-                  {cost.blockerMessage ?? "Not supplied"}
-                </p>
-                <p>
-                  <strong>Stored notes: </strong>
-                  {cost.notes ?? "Not supplied"}
-                </p>
+                {showNotes && (
+                  <>
+                    <p>
+                      <strong>Blockers: </strong>
+                      {cost.blockerMessage ?? "Not supplied"}
+                    </p>
+                    <p>
+                      <strong>Stored notes: </strong>
+                      {cost.notes ?? "Not supplied"}
+                    </p>
+                  </>
+                )}
               </details>
             ))}
           </section>

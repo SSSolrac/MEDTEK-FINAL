@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -17,26 +17,61 @@ import {
   analyticalNumber,
 } from "../utils/format";
 
-export type ResultType = "Historical" | "Forecasted" | "Simulated" | "Assumption" | "Not Ready";
+export type ResultType =
+  "Historical" | "Forecasted" | "Simulated" | "Assumption" | "Not Ready";
 
 export function ResultBadge({ type }: { type: ResultType }) {
-  return <span className={`result-badge ${type === "Not Ready" ? "not-ready" : ""}`}>{type}</span>;
+  return (
+    <span className={`result-badge ${type === "Not Ready" ? "not-ready" : ""}`}>
+      {type}
+    </span>
+  );
 }
 
 export function salesQuantity(n: unknown, suffix = "") {
   return isAvailable(n) ? `${analyticalNumber(n)}${suffix}` : "Not available";
 }
 
-export function PartialEvidenceNotice({ comparison, retry }: { comparison: Comparison; retry?: () => void }) {
+export function PartialEvidenceNotice({
+  comparison,
+  retry,
+}: {
+  comparison: Comparison;
+  retry?: () => void;
+}) {
   const errors = Object.entries(comparison.loadErrors ?? {});
   if (!errors.length) return null;
-  return <div className="card warning" role="status">
-    <strong>Some stored evidence is unavailable</strong>
-    <ul>{errors.map(([resource, message]) => <li key={resource}>{resource === "kpis" ? "KPI results" : resource === "costs" ? "Cost results" : resource === "evaluation" ? "Weighted evaluation" : "Recommendation"}: {message}</li>)}</ul>
-    <p>Successfully loaded results remain available. Missing portions are not treated as zero.</p>
-    {retry && <button type="button" className="secondary" onClick={retry}>Retry unavailable evidence</button>}
-  </div>;
+  return (
+    <div className="card warning" role="status">
+      <strong>Some stored evidence is unavailable</strong>
+      <ul>
+        {errors.map(([resource, message]) => (
+          <li key={resource}>
+            {resource === "kpis"
+              ? "KPI results"
+              : resource === "costs"
+                ? "Cost results"
+                : resource === "evaluation"
+                  ? "Weighted evaluation"
+                  : "Recommendation"}
+            : {message}
+          </li>
+        ))}
+      </ul>
+      <p>
+        Successfully loaded results remain available. Missing portions are not
+        treated as zero.
+      </p>
+      {retry && (
+        <button type="button" className="secondary" onClick={retry}>
+          Retry unavailable evidence
+        </button>
+      )}
+    </div>
+  );
 }
+
+export const PageHeaderControlsContext = createContext<ReactNode>(null);
 
 export function PageHeader({
   eyebrow,
@@ -49,14 +84,22 @@ export function PageHeader({
   description?: string;
   action?: ReactNode;
 }) {
+  const controls = useContext(PageHeaderControlsContext);
   return (
     <header className="page-header">
-      <div>
+      <div className="page-title">
         <div className="eyebrow">{eyebrow}</div>
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
-      {action}
+      {controls ? (
+        <div className="page-heading-actions">
+          {action}
+          {controls}
+        </div>
+      ) : (
+        action
+      )}
     </header>
   );
 }
@@ -106,11 +149,7 @@ export function Stat({
   );
 }
 
-export function ScenarioBadge({
-  scenario,
-}: {
-  scenario: Scenario;
-}) {
+export function ScenarioBadge({ scenario }: { scenario: Scenario }) {
   return (
     <span className="scenario">
       <i className={scenario.toLowerCase()} />
@@ -131,10 +170,7 @@ export function State({
   retry?: () => void;
 }) {
   return (
-    <div
-      className="card state"
-      role={error ? "alert" : "status"}
-    >
+    <div className="card state" role={error ? "alert" : "status"}>
       {loading ? (
         <>
           <LoaderCircle className="spin" />
@@ -147,10 +183,7 @@ export function State({
           <p>{error}</p>
 
           {retry && (
-            <button
-              className="secondary"
-              onClick={retry}
-            >
+            <button className="secondary" onClick={retry}>
               Try again
             </button>
           )}
@@ -168,23 +201,16 @@ export function NoResults() {
   return (
     <Card>
       <div className="state">
-        <div className="eyebrow">
-          COMPARISON REQUIRED
-        </div>
+        <div className="eyebrow">COMPARISON REQUIRED</div>
 
-        <h2>
-          No comparison results available yet
-        </h2>
+        <h2>No comparison results available yet</h2>
 
         <p>
-          Stored simulation results are required to view a comparison.
-          New simulation execution from the frontend is not connected yet.
+          Stored simulation results are required to view a comparison. New
+          simulation execution from the frontend is not connected yet.
         </p>
 
-        <Link
-          className="primary"
-          to="/simulation"
-        >
+        <Link className="primary" to="/simulation">
           View Stored Simulation
           <ArrowRight size={16} />
         </Link>
@@ -193,11 +219,7 @@ export function NoResults() {
   );
 }
 
-export function ForecastSummary({
-  forecast,
-}: {
-  forecast: Forecast;
-}) {
+export function ForecastSummary({ forecast }: { forecast: Forecast }) {
   return (
     <div className="stats">
       <Stat
@@ -235,11 +257,7 @@ export function ForecastSummary({
   );
 }
 
-export function ComparisonTable({
-  kpis,
-}: {
-  kpis: KPI[];
-}) {
+export function ComparisonTable({ kpis }: { kpis: KPI[] }) {
   if (!kpis.length) {
     return <State />;
   }
@@ -259,17 +277,11 @@ export function ComparisonTable({
               <ScenarioBadge scenario="Decentralized" />
             </th>
 
-            <th className="numeric">
-              Delta¹
-            </th>
+            <th className="numeric">Delta¹</th>
 
-            <th>
-              Better performer
-            </th>
+            <th>Better performer</th>
 
-            <th>
-              Benchmark
-            </th>
+            <th>Benchmark</th>
           </tr>
         </thead>
 
@@ -279,28 +291,16 @@ export function ComparisonTable({
               <th>{k.label}</th>
 
               <td className="numeric">
-                {value(
-                  k.centralized,
-                  k.unit,
-                  k.status,
-                )}
+                {value(k.centralized, k.unit, k.status)}
               </td>
 
               <td className="numeric">
-                {value(
-                  k.decentralized,
-                  k.unit,
-                  k.status,
-                )}
+                {value(k.decentralized, k.unit, k.status)}
               </td>
 
-              <td className="numeric">
-                {delta(k)}
-              </td>
+              <td className="numeric">{delta(k)}</td>
 
-              <td>
-                {better(k)}
-              </td>
+              <td>{better(k)}</td>
 
               <td>
                 {k.benchmark !== undefined ? (
@@ -312,36 +312,20 @@ export function ComparisonTable({
                           ? ""
                           : "≥ "}
 
-                      {value(
-                        k.benchmark,
-                        k.unit,
-                      )}
+                      {value(k.benchmark, k.unit)}
 
                       {k.upper !== undefined
-                        ? ` – ${value(
-                            k.upper,
-                            k.unit,
-                          )}`
+                        ? ` – ${value(k.upper, k.unit)}`
                         : ""}
                     </span>
 
                     <small>
-                      Centralized{" "}
-                      {benchmarkResult(
-                        k.centralized,
-                        k,
-                      )}{" "}
-                      · Decentralized{" "}
-                      {benchmarkResult(
-                        k.decentralized,
-                        k,
-                      )}
+                      Centralized {benchmarkResult(k.centralized, k)} ·
+                      Decentralized {benchmarkResult(k.decentralized, k)}
                     </small>
                   </>
                 ) : (
-                  <span className="muted">
-                    No approved benchmark
-                  </span>
+                  <span className="muted">No approved benchmark</span>
                 )}
               </td>
             </tr>
@@ -350,11 +334,9 @@ export function ComparisonTable({
       </table>
 
       <p className="table-note">
-        ¹ Decentralized minus centralized.
-        Percentage differences are percentage
-        points (pp). Benchmark results are shown
-        only when an approved benchmark is
-        available.
+        ¹ Decentralized minus centralized. Percentage differences are percentage
+        points (pp). Benchmark results are shown only when an approved benchmark
+        is available.
       </p>
     </div>
   );
@@ -368,10 +350,7 @@ export function NextLink({
   children: ReactNode;
 }) {
   return (
-    <Link
-      className="text-link"
-      to={to}
-    >
+    <Link className="text-link" to={to}>
       {children}
       <ArrowUpRight size={16} />
     </Link>

@@ -1,26 +1,20 @@
-import { Card, NoResults, PageHeader, State } from "../components/ui";
+import {
+  Card,
+  NoResults,
+  PageHeader,
+  State,
+  salesQuantity,
+} from "../components/ui";
+import { storedPeriod } from "../utils/storedRun";
 import { assumptionsService } from "../services/api";
 import { useAnalysisContext, useResource } from "../services/state";
 import { simulationEvidenceText } from "../utils/logistics";
 import type {
   Assumption,
-  AssumptionGroup,
   AssumptionsData,
-  DataSource,
+  Comparison,
+  Forecast,
 } from "../types";
-
-const scopeLabels = {
-  STORED_RUN: "Stored-run metadata / evidence",
-  CURRENT_CONFIGURATION: "Current configuration reference",
-  SUPPORTING_REFERENCE: "Supporting reference",
-};
-const groups: [AssumptionGroup, string][] = [
-  ["STORED_RUN_PARAMETERS", "Stored run parameters"],
-  ["NETWORK_CONFIGURATION", "Network/configuration assumptions"],
-  ["METHODOLOGY", "Forecast/simulation methodology assumptions"],
-  ["COST_READINESS", "Cost assumptions/readiness"],
-  ["UNRESOLVED_INPUTS", "Unresolved inputs"],
-];
 
 function displayValue(value: Assumption["value"]): string {
   if (value === null || value === undefined) return "Not supplied";
@@ -29,306 +23,227 @@ function displayValue(value: Assumption["value"]): string {
     return `${value.min ?? "Not supplied"}–${value.max ?? "Not supplied"}`;
   return simulationEvidenceText(String(value));
 }
-function SourceScope({
-  source,
-  compact = false,
+function Dashboard({
+  comparison,
+  forecast,
+  data,
 }: {
-  source?: DataSource;
-  compact?: boolean;
+  comparison: Comparison | null;
+  forecast?: Forecast | null;
+  data: AssumptionsData | null;
 }) {
-  if (compact && source) {
-    return (
-      <div className="source-reference">
-        <a href={`#source-${encodeURIComponent(source.id)}`}>{source.name}</a>
-        <span className="evidence-status">
-          {source.evidenceScope
-            ? scopeLabels[source.evidenceScope]
-            : "Scope not supplied"}
-        </span>
-        <span>
-          Run binding:{" "}
-          {source.runBinding === true
-            ? "Yes"
-            : source.runBinding === false
-              ? "No"
-              : "Not supplied"}
-        </span>
-      </div>
+  const run = comparison?.storedRun,
+    method = forecast?.methodology;
+  const fields = (items: [string, React.ReactNode][]) => (
+    <dl className="assumptions-fields">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  const sourceIsStored = (sourceId: string) =>
+    data?.sources.some(
+      (source) =>
+        source.id === sourceId &&
+        source.evidenceScope === "STORED_RUN" &&
+        source.runBinding === true &&
+        source.availability === "AVAILABLE",
     );
-  }
-  return (
-    <>
-      <div>{source?.name ?? "Source not supplied"}</div>
-      <strong>
-        {source?.evidenceScope
-          ? scopeLabels[source.evidenceScope]
-          : "Evidence scope not supplied"}
-      </strong>
-      <div>
-        Run binding:{" "}
-        {source?.runBinding === true
-          ? "Yes — stored database evidence"
-          : source?.runBinding === false
-            ? "No — not proven historical run input"
-            : "Not supplied"}
-      </div>
-    </>
+  const allocation = data?.assumptions.find(
+    (item) =>
+      item.id === "regional-allocation" &&
+      item.group === "METHODOLOGY" &&
+      item.readiness === "READY" &&
+      typeof item.value === "string" &&
+      /historical.*share.*allocation/i.test(item.value) &&
+      sourceIsStored(item.sourceId),
   );
-}
-function EvidenceTable({
-  assumptions,
-  sources,
-}: {
-  assumptions: Assumption[];
-  sources: DataSource[];
-}) {
-  if (!assumptions.length) return <p>Not supplied</p>;
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            {[
-              "Parameter / notes",
-              "Value / unit",
-              "Scenario",
-              "Evidence scope",
-              "Readiness",
-              "Applied",
-            ].map((heading) => (
-              <th key={heading}>{heading}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {assumptions.map((assumption) => (
-            <tr key={assumption.id}>
-              <th>
-                {simulationEvidenceText(assumption.parameter)}
-                {assumption.rawStatus?.includes("PROXY") ||
-                assumption.id.startsWith("policy:") ||
-                sources.find((source) => source.id === assumption.sourceId)
-                  ?.evidenceScope === "SUPPORTING_REFERENCE" ? (
-                  <p>
-                    {simulationEvidenceText(assumption.notes ?? "Not supplied")}
-                  </p>
-                ) : (
-                  <details>
-                    <summary>Evidence notes</summary>
-                    <p>
-                      {simulationEvidenceText(
-                        assumption.notes ?? "Not supplied",
-                      )}
-                    </p>
-                  </details>
-                )}
-              </th>
-              <td>
-                {displayValue(assumption.value)}
-                <div>
-                  {simulationEvidenceText(
-                    assumption.unit ?? "Unit not supplied",
-                  )}
-                </div>
-              </td>
-              <td>{assumption.scenario ?? "Scenario not supplied"}</td>
-              <td>
-                <SourceScope
-                  compact
-                  source={sources.find(
-                    (source) => source.id === assumption.sourceId,
-                  )}
-                />
-              </td>
-              <td>
-                <span className="evidence-status">
-                  <strong>{assumption.readiness}</strong>
-                </span>
-                <details>
-                  <summary>Stored status</summary>
-                  Stored/reference status:{" "}
-                  {assumption.rawStatus ?? "Not supplied"}
-                </details>
-              </td>
-              <td>
-                {assumption.applied === null
-                  ? "Not supplied"
-                  : assumption.applied
-                    ? "Yes — in referenced configuration"
-                    : "No — unapplied"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+  const verifiedForecastInput = Boolean(
+    run?.workloadHash &&
+    run.forecastRunId != null &&
+    data?.context.forecastRunId === run.forecastRunId &&
+    run.linkedForecast?.forecastRunId === run.forecastRunId &&
+    allocation,
   );
-}
-function Evidence({ data }: { data: AssumptionsData }) {
+  const verifiedPolicy = data?.assumptions.find(
+    (item) =>
+      item.scenario === "Decentralized" &&
+      item.group === "NETWORK_CONFIGURATION" &&
+      (item.id === "config:Decentralized:Inventory_Policy" ||
+        item.parameter.toLowerCase() === "inventory/replenishment policy") &&
+      item.readiness === "READY" &&
+      item.applied === true &&
+      typeof item.value === "string" &&
+      item.value.trim().length > 0 &&
+      sourceIsStored(item.sourceId),
+  );
+  const policyNames: Record<string, string> = {
+    FORECAST_DRIVEN_IMPORT_COVERAGE: "Forecast-driven import coverage",
+    MONTHLY_REVIEW_TWO_MONTH_TARGET_COVERAGE:
+      "Monthly review, two-month target coverage",
+  };
+  const replications = comparison?.settings?.replications;
+  const hasReplications =
+    typeof replications === "number" && Number.isFinite(replications);
   return (
-    <>
-      <p className="warning">
-        Current configuration and supporting files are not proven historical
-        inputs for this stored run. Artifact availability does not equal client
-        approval. READY describes supplied evidence/reference readiness; it does
-        not approve a business target or finalize costs.
-      </p>
-      <Card title="Evidence sources">
-        <p>
-          Simulation run {data.context.simulationRunId} · Linked forecast run{" "}
-          {data.context.forecastRunId ?? "Not supplied"}
-        </p>
-        <div className="sources">
-          {data.sources.map((source) => (
-            <div key={source.id} id={`source-${encodeURIComponent(source.id)}`}>
-              <SourceScope source={source} />
-              <p>Availability: {source.availability ?? "Not supplied"}</p>
+    <div className="assumptions-dashboard">
+      <Card title="Overview">
+        <dl className="assumptions-overview-grid">
+          {[
+            [
+              "Linked Runs",
+              `Simulation ${run?.simulationRunId ?? "Not supplied"} · Forecast ${run?.forecastRunId ?? "Not supplied"}`,
+            ],
+            ["Forecast period", storedPeriod(run)],
+            ["Simulation horizon", salesQuantity(run?.horizonDays, " days")],
+            ...(verifiedForecastInput
+              ? [["Simulation Input", "Forecasted Sales Allocation"]]
+              : []),
+          ].map(([label, value]) => (
+            <div key={String(label)}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
             </div>
           ))}
+        </dl>
+      </Card>
+      <Card title="Forecasting & Simulation Configuration">
+        <div
+          className={`assumptions-configuration${hasReplications ? " has-simulation" : ""}`}
+        >
+          <section className="assumptions-scenario assumptions-forecast-settings">
+            <h3>Forecasting</h3>
+            {fields([
+              ["Models", "SARIMA / Exponential Smoothing"],
+              ["Validation", "Rolling-origin"],
+              [
+                "Initial training window",
+                salesQuantity(method?.initialTrainingWeeks, " weeks"),
+              ],
+              [
+                "Validation horizon",
+                salesQuantity(method?.validationHorizonWeeks, " weeks"),
+              ],
+            ])}
+          </section>
+          {hasReplications && (
+            <section className="assumptions-scenario decentralized">
+              <h3>Simulation</h3>
+              {fields([["Replications", replications]])}
+            </section>
+          )}
         </div>
       </Card>
-      {groups.map(([group, title]) => (
-        <Card key={group} title={title} resultType="Assumption">
-          {group === "NETWORK_CONFIGURATION" &&
-            data.networks.map((network) => (
-              <section key={network.scenario}>
-                <h3>{network.scenario}</h3>
-                <SourceScope
-                  compact
-                  source={data.sources.find(
-                    (source) => source.id === network.sourceId,
-                  )}
-                />
-                <p>
-                  DSS configuration:{" "}
-                  <span>
-                    {network.scenario === "Centralized"
-                      ? "Supplier → Manila → Customer"
-                      : "Supplier → Manila → Regional Hub → Customer"}
-                  </span>
-                </p>
-                {!network.flow && <p>Network flow evidence not available</p>}
-                <p>
+      <Card title="Distribution Networks">
+        <div className="assumptions-scenarios">
+          {(["Centralized", "Decentralized"] as const).map((scenario) => {
+            const network = data?.networks.find((n) => n.scenario === scenario);
+            const replenishment = data?.assumptions.find(
+              (item) =>
+                item.group === "NETWORK_CONFIGURATION" &&
+                (item.scenario === scenario || item.scenario == null) &&
+                item.applied === true &&
+                /supplier.*manila/i.test(item.parameter) &&
+                /lead.?time/i.test(item.parameter),
+            );
+            return (
+              <section
+                className={`assumptions-scenario ${scenario.toLowerCase()}`}
+                key={scenario}
+              >
+                <h3>{scenario}</h3>
+                <div className="assumptions-flow">
+                  {(scenario === "Centralized"
+                    ? ["Supplier", "Manila", "Customer"]
+                    : ["Supplier", "Manila", "Regional Hub", "Customer"]
+                  ).map((node, index) => (
+                    <span key={node}>
+                      {index > 0 && <b aria-hidden="true">→ </b>}
+                      {node}
+                    </span>
+                  ))}
+                </div>
+                {scenario === "Decentralized" && (
+                  <p className="assumption-note">
+                    Manila also serves applicable customers.
+                  </p>
+                )}
+                <p className="assumption-note">
                   Hubs:{" "}
-                  {network.hubs.length
+                  {network?.hubs.length
                     ? network.hubs.join(", ")
                     : "Not supplied"}
                 </p>
-                {network.fallbackRules.map((rule, index) => (
-                  <p key={index}>{simulationEvidenceText(rule)}</p>
-                ))}
-                <details>
-                  <summary>Current hub mappings</summary>
-                  <div className="table-scroll">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Region</th>
-                          <th>Hub</th>
-                          <th>Share</th>
-                          <th>Fallback</th>
-                          <th>Evidence scope</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {network.mappings.map((mapping, index) => (
-                          <tr key={index}>
-                            <td>{mapping.region ?? "Not supplied"}</td>
-                            <td>{mapping.hub ?? "Not supplied"}</td>
-                            <td>{mapping.share ?? "Not supplied"}</td>
-                            <td>{mapping.fallbackHub ?? "Not supplied"}</td>
-                            <td>
-                              <SourceScope
-                                compact
-                                source={data.sources.find(
-                                  (source) => source.id === mapping.sourceId,
-                                )}
-                              />
-                              <div>{mapping.rawStatus ?? "Not supplied"}</div>
-                              <p>
-                                {simulationEvidenceText(
-                                  mapping.notes ?? "Not supplied",
-                                )}
-                              </p>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
+                {scenario === "Decentralized" &&
+                  verifiedPolicy &&
+                  typeof verifiedPolicy.value === "string" && (
+                    <p className="assumption-note">
+                      Inventory Replenishment:{" "}
+                      {policyNames[verifiedPolicy.value] ??
+                        verifiedPolicy.value.replaceAll("_", " ")}
+                    </p>
+                  )}
+                {replenishment && (
+                  <p className="assumption-note">
+                    Replenishment reference: {displayValue(replenishment.value)}{" "}
+                    {replenishment.unit ?? ""}
+                  </p>
+                )}
               </section>
-            ))}
-          {group === "COST_READINESS" && (
-            <>
-              <p>
-                Total Logistics Cost readiness:{" "}
-                <strong>{data.costEvidence.status}</strong>
-              </p>
-              {data.costEvidence.blockers.length ? (
-                data.costEvidence.blockers.map((blocker, index) => (
-                  <p key={index}>
-                    <strong>
-                      {blocker.scenario ?? "Scenario not supplied"} stored TLC
-                      blockers:{" "}
-                    </strong>
-                    {blocker.text}
-                  </p>
-                ))
-              ) : (
-                <p>Stored cost blockers not supplied.</p>
-              )}
-              <details>
-                <summary>Stored cost notes</summary>
-                {data.costEvidence.notes.map((note, index) => (
-                  <p key={index}>
-                    {note.scenario ?? "Scenario not supplied"}: {note.text}
-                  </p>
-                ))}
-              </details>
-            </>
-          )}
-          <EvidenceTable
-            assumptions={data.assumptions.filter(
-              (assumption) => assumption.group === group,
-            )}
-            sources={data.sources}
-          />
-        </Card>
-      ))}
-    </>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
   );
 }
 export default function DataAssumptions() {
-  const { comparison, comparisonLoading, comparisonError, retryComparison } =
-    useAnalysisContext();
+  const {
+    comparison,
+    comparisonLoading,
+    comparisonError,
+    retryComparison,
+    forecast,
+  } = useAnalysisContext();
   const runId = comparison?.storedRun?.simulationRunId;
   const resource = useResource(
     () =>
       runId != null ? assumptionsService.get(runId) : Promise.resolve(null),
     [runId],
   );
+  const data =
+    resource.data?.context.simulationRunId === runId
+      ? (resource.data ?? null)
+      : null;
+  const referenceState =
+    comparisonLoading || comparisonError ? (
+      <State
+        loading={comparisonLoading}
+        error={comparisonError}
+        retry={retryComparison}
+      />
+    ) : runId == null ? (
+      <NoResults />
+    ) : resource.loading || resource.error || !data ? (
+      <State
+        loading={resource.loading}
+        error={resource.error}
+        retry={resource.retry}
+        empty="No assumption evidence supplied"
+      />
+    ) : null;
   return (
-    <>
+    <div className="assumptions-page">
       <PageHeader eyebrow="SUPPORT" title="Data & Assumptions" />
-      {comparisonLoading || comparisonError ? (
-        <State
-          loading={comparisonLoading}
-          error={comparisonError}
-          retry={retryComparison}
-        />
-      ) : runId == null ? (
-        <NoResults />
-      ) : resource.loading || resource.error || !resource.data ? (
-        <State
-          loading={resource.loading}
-          error={resource.error}
-          retry={resource.retry}
-          empty="No assumption evidence supplied"
-        />
-      ) : (
-        <Evidence data={resource.data} />
-      )}
-    </>
+      <Dashboard
+        comparison={comparison}
+        forecast={forecast?.data}
+        data={data}
+      />
+      {referenceState}
+    </div>
   );
 }

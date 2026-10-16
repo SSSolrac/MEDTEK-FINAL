@@ -69,11 +69,14 @@ test("Overview, Decision Support and CSV agree that a backend READY direction is
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/");
     await expect(
-      card(page, "Analysis status").locator(".result-badge"),
+      card(page, "Analysis Readiness")
+        .locator(".overview-readiness-item")
+        .last()
+        .locator("strong"),
     ).toHaveText("Not Ready");
     await page.goto("/decision");
-    await expect(card(page, "Recommendation readiness")).toContainText(
-      "Recommendation not ready",
+    await expect(card(page, "Decision Summary")).toContainText(
+      "Final recommendation unavailable",
     );
     await expect(
       page.getByRole("heading", {
@@ -113,14 +116,9 @@ test("recommendation HTTP failure and an absent scenario preserve successful KPI
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/comparison");
     await expect(
-      page.getByText("Some stored evidence is unavailable"),
+      page.locator(".comparison-load-evidence > summary"),
     ).toBeVisible();
-    await expect(
-      page
-        .locator(".logistics-kpis")
-        .getByRole("row")
-        .filter({ hasText: "Delivery Lead Time" }),
-    ).toContainText("17.3 days");
+    await expect(card(page, "Lead time · days")).toContainText("17.30 days");
     await expect(card(page, "Logistics cost breakdown")).toContainText("₱123");
     expect(
       await page.evaluate(
@@ -135,17 +133,16 @@ test("recommendation HTTP failure and an absent scenario preserve successful KPI
     "/api/simulation/runs/19/costs"
   ].scenarios.slice(0, 1);
   await page.reload();
-  const lead = page
-    .locator(".logistics-kpis")
-    .getByRole("row")
-    .filter({ hasText: "Delivery Lead Time" });
-  await expect(lead.locator("td").nth(0)).toContainText("17.3 days");
-  await expect(lead.locator("td").nth(1)).toContainText("Not ready");
-  await expect(lead.locator("td").nth(1)).not.toContainText("0.0");
-  const costs = card(page, "Logistics cost breakdown").locator("tbody tr");
+  const lead = card(page, "Lead time · days");
+  await expect(lead).toContainText("Centralized · Lead time ↓: 17.30 days");
+  await expect(lead).toContainText(
+    "Decentralized · Lead time ↓: Not Available",
+  );
+  const costs = card(page, "Logistics cost breakdown");
   await expect(costs).toContainText("₱123");
-  await expect(costs.locator("td").nth(1)).toContainText("No data available");
-  await expect(costs.locator("td").nth(1)).not.toContainText("₱0");
+  await expect(costs.locator(".comparison-chart-values")).toContainText(
+    "Decentralized: Not Available",
+  );
   await expect(page.locator("main")).not.toContainText("NaN");
 });
 
@@ -174,25 +171,26 @@ test("distribution paths fit mobile and configuration wording is presentation-on
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/models");
-    await expect(page.locator(".network.decentralized strong")).toHaveText([
-      "Supplier",
-      "Manila",
-      "Regional Hub",
-      "Customer",
-    ]);
+    await expect(
+      page.locator(
+        ".distribution-diagram.decentralized .distribution-node strong",
+      ),
+    ).toHaveText(["Supplier", "Manila", "Regional Hubs", "Customer"]);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBeTruthy();
-    await expect(page.locator("main")).toContainText(
-      "applicable fulfillment workload",
+    await page.locator(".distribution-provenance summary").click();
+    await expect(page.locator(".distribution-provenance")).toContainText(
+      "Not verified as stored-run input",
     );
+    await expect(
+      page.locator(".distribution-provenance").getByRole("listitem"),
+    ).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("Luzon demand");
     await page.goto("/assumptions");
-    await expect(page.locator("main")).toContainText(
-      "regional forecasted-sales allocation methodology",
-    );
+    await expect(page.locator("main")).toContainText("Distribution Networks");
     await expect(page.locator("main")).not.toContainText(
       "MONTHS_OF_EXPECTED_DEMAND",
     );

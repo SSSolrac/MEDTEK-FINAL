@@ -485,3 +485,174 @@ test("a READY directional backend result never becomes a final CSV recommendatio
     /weighted contributions/,
   );
 });
+
+test("conflicting provisional TLC cannot be exported as a final KPI while stored evidence survives", async () => {
+  const responses = decisionResponses();
+  for (const scenario of responses["/api/simulation/runs/19/kpis"].scenarios) {
+    Object.assign(
+      scenario.kpis.find((k) => k.code === "TOTAL_LOGISTICS_COST"),
+      { value: 9999, status: "READY" },
+    );
+  }
+  for (const scenario of responses["/api/simulation/runs/19/costs"].scenarios) {
+    Object.assign(scenario.costs[0], {
+      amount: 500,
+      status: "READY",
+      provisional: true,
+    });
+    scenario.costs.push({
+      code: "KNOWN_PROVISIONAL_SUBTOTAL",
+      name: "Diagnostic subtotal",
+      amount: 500,
+      currency: "PHP",
+      status: "PROVISIONAL",
+      provisional: true,
+    });
+  }
+  const comparison = await load(responses);
+  const original = JSON.stringify(comparison);
+  const { csv } = buildReport(comparison);
+  const total = records(csv, "KPI COMPARISON").find(
+    (k) => k["KPI code"] === "TOTAL_LOGISTICS_COST",
+  );
+  assert.equal(total["Centralized value"], "Not supplied");
+  assert.equal(total["Decentralized value"], "Not supplied");
+  assert.equal(total.Readiness, "PROVISIONAL");
+  assert.equal(total["Better performer (per KPI only)"], "Not supplied");
+  const stored = records(csv, "TLC / RESOURCE READINESS").filter(
+    (row) => row["Metric code"] === "TOTAL_LOGISTICS_COST",
+  );
+  for (const row of stored) {
+    assert.equal(row.Readiness, "PROVISIONAL");
+    assert.equal(row["Stored value"], "9999");
+    assert.match(row["Readiness explanation"], /not final/);
+  }
+  const subtotal = records(csv, "COST EVIDENCE").find(
+    (row) => row["Cost code"] === "KNOWN_PROVISIONAL_SUBTOTAL",
+  );
+  assert.equal(subtotal["Centralized value"], "500");
+  assert.equal(subtotal.Readiness, "PROVISIONAL");
+  assert.equal(JSON.stringify(comparison), original);
+});
+
+test("utilization export requires READY finite percentages and backend calculation evidence", async () => {
+  for (const [value, basis, status, unit] of [
+    [70, null, "READY", "%"],
+    [0, "  ", "READY", "%"],
+    [
+      70,
+      "Busy capacity-time / available capacity-time x 100.",
+      "NOT_READY",
+      "%",
+    ],
+    [null, "Busy capacity-time / available capacity-time x 100.", "READY", "%"],
+    [
+      Infinity,
+      "Busy capacity-time / available capacity-time x 100.",
+      "READY",
+      "%",
+    ],
+    [101, "Busy capacity-time / available capacity-time x 100.", "READY", "%"],
+    [-1, "Busy capacity-time / available capacity-time x 100.", "READY", "%"],
+    [
+      70,
+      "Busy capacity-time / available capacity-time x 100.",
+      "READY",
+      "count",
+    ],
+  ]) {
+    const responses = decisionResponses();
+    for (const scenario of responses["/api/simulation/runs/19/kpis"]
+      .scenarios) {
+      Object.assign(
+        scenario.kpis.find((k) => k.code === "RESOURCE_UTILIZATION"),
+        { value, status, unit, calculation_basis: basis, notes: null },
+      );
+    }
+    const { csv } = buildReport(await load(responses));
+    const row = records(csv, "KPI COMPARISON").find(
+      (k) => k["KPI code"] === "RESOURCE_UTILIZATION",
+    );
+    assert.equal(row["Centralized value"], "Not supplied");
+    assert.equal(row["Decentralized value"], "Not supplied");
+    assert.equal(row.Readiness, "NOT_READY");
+  }
+});
+
+test("final backend totals and supported utilization automatically export exact values including zero", async () => {
+  const responses = decisionResponses();
+  for (const [index, scenario] of responses[
+    "/api/simulation/runs/19/kpis"
+  ].scenarios.entries()) {
+    Object.assign(
+      scenario.kpis.find((k) => k.code === "RESOURCE_UTILIZATION"),
+      {
+        value: index ? 67.123456 : 0,
+        status: "READY",
+        calculation_basis:
+          "Busy resource capacity-time / available resource capacity-time x 100.",
+        notes: null,
+      },
+    );
+    Object.assign(
+      scenario.kpis.find((k) => k.code === "TOTAL_LOGISTICS_COST"),
+      { value: index ? 1200.125 : 0, status: "READY" },
+    );
+  }
+  for (const [index, scenario] of responses[
+    "/api/simulation/runs/19/costs"
+  ].scenarios.entries()) {
+    Object.assign(scenario.costs[0], {
+      amount: index ? 1200.125 : 0,
+      status: "READY",
+      provisional: false,
+    });
+  }
+  const { csv } = buildReport(await load(responses));
+  const kpis = records(csv, "KPI COMPARISON");
+  const total = kpis.find((k) => k["KPI code"] === "TOTAL_LOGISTICS_COST");
+  const utilization = kpis.find(
+    (k) => k["KPI code"] === "RESOURCE_UTILIZATION",
+  );
+  assert.equal(total.Readiness, "READY");
+  assert.equal(total["Centralized value"], "0");
+  assert.equal(total["Decentralized value"], "1200.125");
+  assert.equal(utilization.Readiness, "READY");
+  assert.equal(utilization["Centralized value"], "0");
+  assert.equal(utilization["Decentralized value"], "67.123456");
+});
+
+test("READY statuses cannot make a missing total final in the export", async () => {
+  const responses = decisionResponses();
+  for (const scenario of responses["/api/simulation/runs/19/kpis"].scenarios) {
+    Object.assign(
+      scenario.kpis.find((k) => k.code === "TOTAL_LOGISTICS_COST"),
+      { value: null, status: "READY" },
+    );
+  }
+  for (const scenario of responses["/api/simulation/runs/19/costs"].scenarios) {
+    Object.assign(scenario.costs[0], {
+      amount: null,
+      status: "READY",
+      provisional: false,
+    });
+  }
+  const { csv } = buildReport(await load(responses));
+  const total = records(csv, "KPI COMPARISON").find(
+    (row) => row["KPI code"] === "TOTAL_LOGISTICS_COST",
+  );
+  const costTotal = records(csv, "COST EVIDENCE").find(
+    (row) => row["Cost code"] === "TOTAL_LOGISTICS_COST",
+  );
+  assert.equal(costTotal.Readiness, "NOT_READY");
+  assert.equal(costTotal["Centralized stored status"], "READY");
+
+  assert.equal(total.Readiness, "NOT_READY");
+  assert.equal(total["Centralized value"], "Not supplied");
+  assert.equal(total["Decentralized value"], "Not supplied");
+  for (const row of records(csv, "TLC / RESOURCE READINESS").filter(
+    (row) => row["Metric code"] === "TOTAL_LOGISTICS_COST",
+  )) {
+    assert.equal(row.Readiness, "NOT_READY");
+  }
+});

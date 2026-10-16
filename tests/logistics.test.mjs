@@ -244,3 +244,23 @@ test("simulation terminology changes presentation without changing recorded valu
   assert.doesNotMatch(display, /demand/i);
   assert.match(text, /Regional demand/);
 });
+
+test("compact comparison uses final totals, preserves zero and hides invalid deltas", () => {
+  const render = (c) =>
+    renderToStaticMarkup(
+      createElement(TotalCostComparison, { comparison: c, compact: true }),
+    );
+  const zero = render(comparison(0, 12));
+  assert.match(zero, /₱0/);
+  assert.match(zero, /Absolute difference/);
+  assert.doesNotMatch(zero, /Percentage difference|NaN|Infinity/);
+  const c = comparison();
+  c.costEvidence[1].costs[0].provisional = true;
+  const missing = render(c);
+  assert.match(missing, /₱1,000/);
+  assert.match(missing, /Not Ready/);
+  assert.doesNotMatch(
+    missing,
+    /Absolute difference|Percentage difference|₱1,200/,
+  );
+});

@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Download } from "lucide-react";
-
 import {
   Card,
   NoResults,
@@ -8,40 +7,25 @@ import {
   PageHeader,
   PartialEvidenceNotice,
 } from "../components/ui";
-
 import { CostChart, TradeoffChart } from "../components/charts";
-import { ServiceKpiCharts } from "../components/ServiceKpiCharts";
 import {
-  CostReadinessDetails,
-  StoredSelectionWarning,
-  StoredSimulationDetails,
-} from "../components/StoredSimulationDetails";
-
-import {
-  LogisticsKpiComparison,
-  ScenarioIdentity,
-  TotalCostComparison,
-  CostComponentTable,
-} from "../components/LogisticsResults";
+  ServiceKpiCharts,
+  LeadTimeChart,
+} from "../components/ServiceKpiCharts";
+import { TotalCostComparison } from "../components/LogisticsResults";
 import { useAnalysisContext } from "../services/state";
 import { exportReport } from "../utils/report";
-import {
-  scenarioMetric,
-  scenarios,
-  totalLogisticsCost,
-} from "../utils/logistics";
+import { scenarios } from "../utils/logistics";
 
 export default function ScenarioComparison() {
   const {
     comparison: c,
-    forecast,
     comparisonLoading,
     comparisonError,
     retryComparison,
   } = useAnalysisContext();
-
   return (
-    <>
+    <div className="scenario-comparison-page">
       <PageHeader
         eyebrow="DECISION SUPPORT"
         title="Scenario Comparison"
@@ -54,7 +38,14 @@ export default function ScenarioComparison() {
           )
         }
       />
-
+      <div className="comparison-scenario-legend" aria-label="Scenario legend">
+        {scenarios.map((scenario) => (
+          <span key={scenario}>
+            <i className={scenario.toLowerCase()} aria-hidden="true" />
+            {scenario}
+          </span>
+        ))}
+      </div>
       {comparisonLoading || comparisonError ? (
         <State
           loading={comparisonLoading}
@@ -65,76 +56,31 @@ export default function ScenarioComparison() {
         <NoResults />
       ) : (
         <>
-          <PartialEvidenceNotice comparison={c} retry={retryComparison} />
-          <Card title="Comparison context">
-            <ScenarioIdentity />
-            <StoredSelectionWarning
-              forecast={forecast.data}
-              run={c.storedRun}
-            />
-            <details>
-              <summary>Stored simulation metadata</summary>
-              <StoredSimulationDetails run={c.storedRun} />
+          {Object.keys(c.loadErrors ?? {}).length > 0 && (
+            <details className="comparison-load-evidence">
+              <summary>Some stored evidence is unavailable</summary>
+              <PartialEvidenceNotice comparison={c} retry={retryComparison} />
             </details>
-          </Card>
-          <TotalCostComparison comparison={c} />
+          )}
+          <TotalCostComparison comparison={c} compact />
           <ServiceKpiCharts comparison={c} />
-
-          <Card title="KPI comparison" resultType="Simulated">
-            <div className="context-line">
-              {scenarios.map((scenario) => (
-                <span className="evidence-status" key={scenario}>
-                  {scenario} · TLC:{" "}
-                  {totalLogisticsCost(c, scenario).status ?? "NOT_READY"}
-                  {" · "}Resource Utilization:{" "}
-                  {scenarioMetric(
-                    c.kpis.find((kpi) => kpi.key === "resourceUtilization"),
-                    scenario,
-                  ).status ?? "NOT_READY"}
-                </span>
-              ))}
-            </div>
-            <LogisticsKpiComparison comparison={c} />
-          </Card>
-
-          <div className="grid">
+          <div className="grid comparison-cost-charts">
+            <LeadTimeChart comparison={c} />
             <Card
               title="Logistics cost breakdown"
-              subtitle="Approved components by configuration · PHP"
+              subtitle="Available cost components only · PHP"
             >
               <CostChart comparison={c} />
-              <CostComponentTable comparison={c} />
-              <p className="table-note">
-                Only ready, non-provisional components are shown. Missing
-                components are omitted; these bars do not establish a complete
-                Total Logistics Cost.
-              </p>
-            </Card>
-
-            <Card title="Cost–Service Trade-off">
-              <TradeoffChart comparison={c} />
             </Card>
           </div>
-
-          <Card title="Regional comparison">
-            <State empty="Regional simulation aggregates are not available." />
-            <p className="muted">
-              Regional forecast allocations do not establish regional delivery
-              service or fulfillment results.
-            </p>
+          <Card title="Cost–Service Trade-off">
+            <TradeoffChart comparison={c} />
           </Card>
-          <CostReadinessDetails comparison={c} />
-
-          <div className="demand-banner">
-            <div>
-              <strong>Interpret the trade-off</strong>
-
-              <p>
-                {c.recommendation?.tradeoff ??
-                  "Review cost alongside service performance."}
-              </p>
-            </div>
-
+          <div className="comparison-actions">
+            <Link className="text-link" to="/assumptions">
+              Data & Assumptions
+              <ArrowRight size={14} />
+            </Link>
             <Link className="primary" to="/decision">
               Review recommendation
               <ArrowRight size={16} />
@@ -142,6 +88,6 @@ export default function ScenarioComparison() {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

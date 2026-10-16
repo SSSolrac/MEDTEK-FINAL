@@ -1,16 +1,11 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Building2, Package, Users } from "lucide-react";
-import { Card, PageHeader, ScenarioBadge, State } from "../components/ui";
+import { ArrowRight, Package, Users, Warehouse } from "lucide-react";
+import { Card, PageHeader, State } from "../components/ui";
 import { assumptionsService } from "../services/api";
 import { useAnalysisContext, useResource } from "../services/state";
-import { simulationEvidenceText } from "../utils/logistics";
-import type {
-  Assumption,
-  AssumptionsData,
-  EvidenceScope,
-  Scenario,
-} from "../types";
+import { isAvailable } from "../utils/format";
+import type { AssumptionsData, EvidenceScope, Scenario } from "../types";
 
 type NetworkEvidence = AssumptionsData["networks"][number];
 const scenarios: Scenario[] = ["Centralized", "Decentralized"];
@@ -20,286 +15,357 @@ const scopeLabels: Record<EvidenceScope, string> = {
   CURRENT_CONFIGURATION: "Current configuration reference",
   SUPPORTING_REFERENCE: "Supporting reference",
 };
+const flowFor = (scenario: Scenario) =>
+  scenario === "Centralized"
+    ? "Supplier → Manila → Customer"
+    : "Supplier → Manila → Regional Hub → Customer";
+const shareLabel = (share: number | null) =>
+  isAvailable(share)
+    ? new Intl.NumberFormat("en-PH", {
+        style: "percent",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      }).format(share)
+    : "Share unavailable";
 
-function Scope({
-  data,
-  sourceId,
-  evidenceScope,
-  runBinding,
-}: {
-  data: AssumptionsData;
-  sourceId: string;
-  evidenceScope?: EvidenceScope | null;
-  runBinding?: boolean | null;
-}) {
-  const source = data.sources.find((source) => source.id === sourceId);
-  const scope = evidenceScope ?? source?.evidenceScope;
-  const binding = runBinding ?? source?.runBinding;
+function Network({ scenario }: { scenario: Scenario }) {
+  const nodes =
+    scenario === "Centralized"
+      ? ["Supplier", "Manila", "Customer"]
+      : ["Supplier", "Manila", "Regional Hubs", "Customer"];
   return (
-    <div>
-      <div>Source: {source?.name ?? "Not supplied"}</div>
-      <strong>
-        {scope
-          ? `${scope} · ${scopeLabels[scope]}`
-          : "Evidence scope not supplied"}
-      </strong>
-      <div>
-        Run binding:{" "}
-        {binding === true
-          ? "Yes — bound to stored run"
-          : binding === false
-            ? "No — not proven historical run input"
-            : "Not supplied"}
-      </div>
-      <div>Source availability: {source?.availability ?? "Not supplied"}</div>
-    </div>
-  );
-}
-
-function displayValue(value: Assumption["value"]): string {
-  if (value == null) return "Not supplied";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "object")
-    return `${value.min ?? "Not supplied"}–${value.max ?? "Not supplied"}`;
-  return simulationEvidenceText(String(value));
-}
-
-function ConfigurationNotes({
-  data,
-  assumptions,
-}: {
-  data: AssumptionsData;
-  assumptions: Assumption[];
-}) {
-  if (!assumptions.length) return <p>Not supplied</p>;
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Parameter / notes</th>
-            <th>Value / unit</th>
-            <th>Readiness</th>
-            <th>Applied</th>
-            <th>Evidence scope</th>
-          </tr>
-        </thead>
-        <tbody>
-          {assumptions.map((assumption) => (
-            <tr key={assumption.id}>
-              <th>
-                {simulationEvidenceText(assumption.parameter)}
-                <p>
-                  {simulationEvidenceText(assumption.notes ?? "Not supplied")}
-                </p>
-              </th>
-              <td>
-                {displayValue(assumption.value)}
-                <div>
-                  {simulationEvidenceText(
-                    assumption.unit ?? "Unit not supplied",
-                  )}
-                </div>
-              </td>
-              <td>
-                {assumption.readiness}
-                <div>
-                  Stored/reference status:{" "}
-                  {assumption.rawStatus ?? "Not supplied"}
-                </div>
-              </td>
-              <td>
-                {assumption.applied === true
-                  ? "Yes — in referenced configuration"
-                  : assumption.applied === false
-                    ? "No — unapplied"
-                    : "Not supplied"}
-              </td>
-              <td>
-                <Scope data={data} sourceId={assumption.sourceId} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Network({ network }: { network: NetworkEvidence }) {
-  const flow =
-    network.scenario === "Centralized"
-      ? "Supplier → Manila → Customer"
-      : "Supplier → Manila → Regional Hub → Customer";
-  const nodes = flow
-    .split("→")
-    .map((node) => node.trim())
-    .filter(Boolean);
-  const hubs = nodes.slice(1, -1);
-  return (
-    <>
-      <div
-        className={`network ${network.scenario.toLowerCase()}`}
-        aria-hidden="true"
-      >
+    <div
+      className={`distribution-diagram ${scenario.toLowerCase()}`}
+      role="img"
+      aria-label={`DSS configuration: ${flowFor(scenario)}${scenario === "Decentralized" ? ". Manila may also serve applicable customers directly." : ""}`}
+    >
+      <div className="distribution-node-chain" aria-hidden="true">
         {nodes.map((node, index) => (
-          <Fragment key={`${index}:${node}`}>
-            {index > 0 && <ArrowRight />}
-            <div
-              className={
-                index > 0 && index < nodes.length - 1
-                  ? "network-hub"
-                  : "network-node"
-              }
-            >
-              {index === 0 ? (
-                <Package size={23} />
-              ) : index === nodes.length - 1 ? (
-                <Users size={23} />
-              ) : (
-                <Building2 size={15} />
-              )}
+          <Fragment key={node}>
+            {index > 0 && (
+              <ArrowRight className="distribution-connector" size={18} />
+            )}
+            <div className="distribution-node">
+              <span>
+                {index === 0 ? (
+                  <Package size={24} />
+                ) : index === nodes.length - 1 ? (
+                  <Users size={24} />
+                ) : (
+                  <Warehouse size={24} />
+                )}
+              </span>
               <strong>{node}</strong>
             </div>
           </Fragment>
         ))}
       </div>
-      {hubs.length > 1 && (
-        <p className="network-caption">
-          DSS configuration sequence: {hubs.join(" → ")}
-        </p>
-      )}
-      {!network.flow ? (
-        <p className="warning">{unavailable}</p>
-      ) : network.flow !== flow ? (
-        <p className="warning">
-          Supplied route evidence does not match this DSS configuration. Route
-          validation is not ready.
-        </p>
-      ) : (
-        <p className="muted">
-          This diagram describes the DSS configuration; supplied configuration
-          evidence and run binding must be reviewed separately.
-        </p>
-      )}
-    </>
+    </div>
   );
 }
 
 function Configuration({
   scenario,
-  data,
+  network,
 }: {
   scenario: Scenario;
-  data?: AssumptionsData | null;
+  network?: NetworkEvidence;
 }) {
-  const network = data?.networks.find(
-    (network) => network.scenario === scenario,
-  );
+  const routeUnavailable = !network?.flow;
+  const mismatch = network?.flow && network.flow !== flowFor(scenario);
   return (
-    <Card>
-      <div className={`scenario-card-title ${scenario.toLowerCase()}`}>
-        <h2>
-          <ScenarioBadge scenario={scenario} />
-        </h2>
+    <Card className={`distribution-model ${scenario.toLowerCase()}`}>
+      <div className="distribution-model-heading">
+        <span className="distribution-scenario-dot" />
+        <h2>{scenario} Distribution</h2>
       </div>
-      <p>
-        <strong>
-          {scenario === "Centralized"
-            ? "Supplier → Manila → Customer"
-            : "Supplier → Manila → Regional Hub → Customer"}
-        </strong>
-      </p>
-      <p className="muted">DSS configuration path</p>
-      {!network || !data ? (
-        <p className="warning">{unavailable}</p>
-      ) : (
-        <>
-          <Scope
-            data={data}
-            sourceId={network.sourceId}
-            evidenceScope={network.evidenceScope}
-            runBinding={network.runBinding}
-          />
-          {network.runBinding !== true && (
-            <p className="warning">
-              This configuration reference is not proven input to the stored
-              simulation run.
-            </p>
-          )}
-          {network.evidenceScope === "SUPPORTING_REFERENCE" && (
-            <p>
-              Supporting reference flow; this evidence does not establish an
-              implemented replenishment route.
-            </p>
-          )}
-          <Network network={network} />
-          <h3>Configured hubs</h3>
-          <p>
-            {network.hubs.length ? network.hubs.join(", ") : "Not supplied"}
-          </p>
-          <h3>Customer-serving mappings</h3>
-          {!network.mappings.length ? (
-            <p>Not supplied</p>
-          ) : (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Region</th>
-                    <th>Hub</th>
-                    <th>Allocation share</th>
-                    <th>Fallback hub</th>
-                    <th>Status / notes</th>
-                    <th>Evidence scope</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {network.mappings.map((mapping, index) => (
-                    <tr key={index}>
-                      <td>{mapping.region ?? "Not supplied"}</td>
-                      <td>{mapping.hub ?? "Not supplied"}</td>
-                      <td>{mapping.share ?? "Not supplied"}</td>
-                      <td>{mapping.fallbackHub ?? "Not supplied"}</td>
-                      <td>
-                        {mapping.rawStatus ?? "Not supplied"}
-                        <p>
-                          {simulationEvidenceText(
-                            mapping.notes ?? "Not supplied",
-                          )}
-                        </p>
-                      </td>
-                      <td>
-                        <Scope data={data} sourceId={mapping.sourceId} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <h3>Fallback behavior</h3>
-          {network.fallbackRules.length ? (
-            network.fallbackRules.map((rule, index) => (
-              <p key={index}>{simulationEvidenceText(rule)}</p>
-            ))
-          ) : (
-            <p>Not supplied</p>
-          )}
-          <details open>
-            <summary>Replenishment and configuration notes</summary>
-            <ConfigurationNotes
-              data={data}
-              assumptions={data.assumptions.filter(
-                (assumption) =>
-                  assumption.group === "NETWORK_CONFIGURATION" &&
-                  assumption.scenario === scenario,
-              )}
-            />
-          </details>
-        </>
+      <Network scenario={scenario} />
+      {(routeUnavailable || mismatch) && (
+        <p className="distribution-availability">
+          {routeUnavailable
+            ? unavailable
+            : "Route evidence needs review in Data & Assumptions."}
+        </p>
       )}
     </Card>
+  );
+}
+
+const segmentColor = (scenario: Scenario, index: number) => {
+  const colors =
+    scenario === "Centralized"
+      ? ["#26375D", "#667085", "#7B8AA6"]
+      : ["#E3BF2A", "#26375D", "#667085", "#9A7B16", "#7B8AA6", "#464A54"];
+  return colors[index % colors.length];
+};
+function Coverage({
+  scenario,
+  network,
+  region,
+}: {
+  scenario: Scenario;
+  network?: NetworkEvidence;
+  region: string | null | undefined;
+}) {
+  const mappings =
+    network?.mappings.filter((mapping) => mapping.region === region) ?? [];
+  const drawable = mappings.filter(
+    (mapping) =>
+      isAvailable(mapping.share) && mapping.share >= 0 && mapping.share <= 1,
+  );
+  const total = drawable.reduce(
+    (sum, mapping) => sum + (mapping.share as number),
+    0,
+  );
+  const canDraw = drawable.length > 0 && total <= 1 + 1e-9;
+  const incomplete = drawable.length !== mappings.length || total < 1 - 1e-9;
+  return (
+    <section
+      className={`distribution-coverage-group ${scenario.toLowerCase()}`}
+      aria-label={`${scenario} customer-serving allocation`}
+    >
+      <h3>
+        <span className="distribution-scenario-dot" />
+        {scenario}
+      </h3>
+      {mappings.length ? (
+        <>
+          {canDraw && (
+            <div className="distribution-allocation-bar" aria-hidden="true">
+              {mappings.map((mapping, index) =>
+                isAvailable(mapping.share) &&
+                mapping.share >= 0 &&
+                mapping.share <= 1 ? (
+                  <span
+                    key={index}
+                    style={{
+                      width: `${mapping.share * 100}%`,
+                      backgroundColor: segmentColor(scenario, index),
+                    }}
+                  />
+                ) : null,
+              )}
+            </div>
+          )}
+          {(!canDraw || incomplete) && (
+            <p className="distribution-allocation-notice">
+              {canDraw
+                ? "Allocation shares are incomplete."
+                : "Allocation bar unavailable; supplied shares shown below."}
+            </p>
+          )}
+          <ul className="distribution-hub-list">
+            {mappings.map((mapping, index) => (
+              <li key={index}>
+                <span
+                  className="distribution-allocation-key"
+                  aria-hidden="true"
+                  style={{
+                    backgroundColor: segmentColor(scenario, index),
+                  }}
+                />
+                <span>{mapping.hub ?? "Hub unavailable"}</span>
+                <strong>{shareLabel(mapping.share)}</strong>
+                {mapping.fallbackHub && mapping.fallbackHub !== mapping.hub && (
+                  <small>Fallback: {mapping.fallbackHub}</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="muted">
+          No allocation supplied for {region ?? "this region"}.
+        </p>
+      )}
+    </section>
+  );
+}
+
+// Display-only comparison; does not change backend allocations or their shares.
+export function regionalAllocationComparison(
+  networks: NetworkEvidence[],
+  region: string | null | undefined,
+) {
+  if (region == null) return "Hub assignment comparison unavailable.";
+  const allocations = scenarios.map((scenario) => {
+    const rows = networks
+      .find((network) => network.scenario === scenario)
+      ?.mappings.filter((row) => row.region === region);
+    if (
+      !rows?.length ||
+      rows.some(
+        (row) =>
+          !row.hub?.trim() ||
+          !isAvailable(row.share) ||
+          row.share < 0 ||
+          row.share > 1,
+      )
+    )
+      return null;
+    const hubs = new Map<string, number>();
+    for (const row of rows)
+      hubs.set(row.hub!, (hubs.get(row.hub!) ?? 0) + row.share!);
+    const total = [...hubs.values()].reduce((sum, share) => sum + share, 0);
+    return Math.abs(total - 1) <= 1e-9 ? hubs : null;
+  });
+  const [central, decentralized] = allocations;
+  if (!central || !decentralized)
+    return "Hub assignment comparison unavailable.";
+  return central.size === decentralized.size &&
+    [...central].every(
+      ([hub, share]) =>
+        decentralized.has(hub) &&
+        Math.abs(decentralized.get(hub)! - share) <= 1e-9,
+    )
+    ? central.size === 1
+      ? `Both models assign this region to ${[...central.keys()][0]}.`
+      : "Both models use the same hub allocation."
+    : "Hub assignments differ between models.";
+}
+
+export function preferredAssignmentRegion(networks: NetworkEvidence[]) {
+  const regions = [
+    ...new Set(
+      networks.flatMap((network) =>
+        network.mappings.map((mapping) => mapping.region),
+      ),
+    ),
+  ].filter((region): region is string => Boolean(region?.trim()));
+  const different = regions.filter(
+    (region) =>
+      regionalAllocationComparison(networks, region) ===
+      "Hub assignments differ between models.",
+  );
+  return (
+    different.find((region) => region.trim().toLowerCase() === "mindanao") ??
+    different[0] ??
+    regions[0]
+  );
+}
+
+function Allocation({ networks }: { networks: NetworkEvidence[] }) {
+  const [selection, setSelection] = useState("");
+  const regions = [
+    ...new Set(
+      networks.flatMap((network) =>
+        network.mappings.map((mapping) => mapping.region),
+      ),
+    ),
+  ];
+  const keys = regions.map((region) => JSON.stringify(region));
+  const defaultRegion = preferredAssignmentRegion(networks);
+  const selectedKey = keys.includes(selection)
+    ? selection
+    : defaultRegion !== undefined
+      ? JSON.stringify(defaultRegion)
+      : (keys[0] ?? "");
+  const selectedRegion = regions[keys.indexOf(selectedKey)];
+  return (
+    <Card className="distribution-coverage">
+      <div className="distribution-allocation-heading">
+        <h2>Regional Hub Assignment</h2>
+        <label className="distribution-region-selector">
+          Region
+          <select
+            aria-label="Region"
+            value={selectedKey}
+            disabled={!regions.length}
+            onChange={(event) => setSelection(event.target.value)}
+          >
+            {!regions.length && <option value="">No regions available</option>}
+            {regions.map((region, index) => (
+              <option key={keys[index]} value={keys[index]}>
+                {region ?? "Region unavailable"}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="distribution-comparison-label" role="status">
+        {regionalAllocationComparison(networks, selectedRegion)}
+      </p>
+      <div className="grid distribution-coverage-grid">
+        {scenarios.map((scenario) => (
+          <Coverage
+            key={scenario}
+            scenario={scenario}
+            network={networks.find((network) => network.scenario === scenario)}
+            region={selectedRegion}
+          />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+const availabilityLabel = (status?: string | null) => {
+  const labels: Record<string, string> = {
+    AVAILABLE: "Available",
+    READY: "Available",
+    NOT_READY: "Not ready",
+    UNAVAILABLE: "Unavailable",
+    MISSING: "Missing",
+    PROVISIONAL: "Provisional",
+  };
+  return status ? (labels[status] ?? "See Data & Assumptions") : "Not supplied";
+};
+function Provenance({ data }: { data: AssumptionsData }) {
+  return (
+    <details className="card distribution-provenance">
+      <summary>Configuration Details</summary>
+      <div className="distribution-detail-grid">
+        {scenarios.map((scenario) => {
+          const network = data.networks.find(
+            (item) => item.scenario === scenario,
+          );
+          const source = data.sources.find(
+            (item) => item.id === network?.sourceId,
+          );
+          const verified =
+            network?.runBinding === true &&
+            network.evidenceScope === "STORED_RUN";
+          return (
+            <section key={scenario}>
+              <h3>{scenario}</h3>
+              <dl>
+                <div>
+                  <dt>Configured hubs</dt>
+                  <dd>
+                    {network?.hubs.length
+                      ? network.hubs.join(", ")
+                      : "Not supplied"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Configuration evidence</dt>
+                  <dd>
+                    {network
+                      ? (scopeLabels[network.evidenceScope] ??
+                        "Scope not supplied")
+                      : "Not supplied"}{" "}
+                    · {availabilityLabel(source?.availability)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Stored simulation inputs</dt>
+                  <dd className="distribution-verification">
+                    <span aria-hidden="true">{verified ? "✓" : "–"}</span>
+                    {verified
+                      ? "Verified stored-run input"
+                      : network?.runBinding === true
+                        ? "Bound reference; scope needs review"
+                        : network?.runBinding === false
+                          ? "Not verified as stored-run input"
+                          : "Verification unavailable"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          );
+        })}
+      </div>
+    </details>
   );
 }
 
@@ -312,33 +378,16 @@ export default function DistributionModels() {
       runId != null ? assumptionsService.get(runId) : Promise.resolve(null),
     [runId],
   );
-  const data =
-    resource.data?.context.simulationRunId === runId ? resource.data : null;
-  const globalNotes =
-    data?.assumptions.filter(
-      (assumption) =>
-        assumption.group === "NETWORK_CONFIGURATION" &&
-        assumption.scenario == null,
-    ) ?? [];
-  const supporting = globalNotes.filter(
-    (assumption) =>
-      data?.sources.find((source) => source.id === assumption.sourceId)
-        ?.evidenceScope === "SUPPORTING_REFERENCE",
-  );
-  const configuration = globalNotes.filter(
-    (assumption) => !supporting.includes(assumption),
-  );
   const error = comparisonError || resource.error;
+  const data =
+    !error && resource.data?.context.simulationRunId === runId
+      ? resource.data
+      : null;
   return (
-    <>
+    <div className="distribution-models-page">
       <PageHeader
-        eyebrow="SIMULATION"
+        eyebrow="NETWORK CONFIGURATIONS"
         title="Distribution Models"
-        action={
-          <Link className="primary" to="/simulation">
-            View Stored Simulation <ArrowRight size={16} />
-          </Link>
-        }
       />
       {comparisonLoading || (runId != null && resource.loading) ? (
         <State loading />
@@ -350,56 +399,33 @@ export default function DistributionModels() {
               retry={comparisonError ? retryComparison : resource.retry}
             />
           )}
-          {data && (
-            <p className="warning">
-              Evidence context: stored simulation run{" "}
-              {data.context.simulationRunId} · Linked forecast run{" "}
-              {data.context.forecastRunId ?? "Not supplied"}. Configuration
-              references are attributed to this run only when run binding is
-              supplied as Yes.
-            </p>
-          )}
-          <div className="grid">
+          <div className="grid distribution-model-grid">
             {scenarios.map((scenario) => (
               <Configuration
                 key={scenario}
                 scenario={scenario}
-                data={error ? null : data}
+                network={data?.networks.find(
+                  (item) => item.scenario === scenario,
+                )}
               />
             ))}
           </div>
-          {data && !error && (
-            <>
-              <Card title="Lead-time and configuration references">
-                <details>
-                  <summary>Supplied parameters and notes</summary>
-                  <ConfigurationNotes data={data} assumptions={configuration} />
-                </details>
-              </Card>
-              <Card title="Supporting references">
-                <p>
-                  Supporting references do not establish an implemented
-                  replenishment route. Applied flags and run binding are shown
-                  separately.
-                </p>
-                <ConfigurationNotes data={data} assumptions={supporting} />
-              </Card>
-            </>
-          )}
+          <Allocation networks={data?.networks ?? []} />
+          {data && <Provenance data={data} />}
         </>
       )}
-      <div className="demand-banner">
-        <p>
-          Both configurations are evaluated using the same forecast-derived
-          fulfillment workload.
-        </p>
-        <strong>
-          Review configuration evidence alongside stored simulation results.
-        </strong>
-        <Link className="secondary" to="/assumptions">
-          View Data &amp; Assumptions <ArrowRight size={16} />
-        </Link>
+      <div className="distribution-actions">
+        <div>
+          <Link className="text-link" to="/assumptions">
+            Data &amp; Assumptions
+            <ArrowRight size={15} />
+          </Link>
+          <Link className="primary" to="/simulation">
+            View Stored Simulation
+            <ArrowRight size={16} />
+          </Link>
+        </div>
       </div>
-    </>
+    </div>
   );
 }

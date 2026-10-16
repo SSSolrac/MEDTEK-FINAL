@@ -1,12 +1,42 @@
-import { simulationEvidenceText } from "../src/utils/logistics";
 import { test, expect } from "@playwright/test";
 import { distributionResponse } from "./fixtures/distribution-models.mjs";
 import { decisionResponses } from "./fixtures/decision-support.mjs";
 
-test("distribution configurations use scoped assumptions evidence and refresh without hardcoded fallbacks", async ({
+test("visual networks and grouped coverage use actual scoped evidence across responsive layouts", async ({
   page,
-}) => {
-  let evidence = distributionResponse();
+}, testInfo) => {
+  let evidence = distributionResponse({ share: 0.5143567783603802 });
+  evidence.networks[1].mappings.push({
+    ...evidence.networks[1].mappings[0],
+    hub: "API_SECOND_HUB",
+    share: 0.4856432216396198,
+  });
+  evidence.networks[0].mappings.push({
+    ...evidence.networks[0].mappings[0],
+    region: "CENTRAL_ONLY",
+  });
+  evidence.networks[1].mappings.push({
+    ...evidence.networks[1].mappings[0],
+    region: "REGIONAL_ONLY",
+    share: null,
+  });
+  evidence.networks[0].mappings.push({
+    ...evidence.networks[0].mappings[0],
+    region: "Mindanao",
+  });
+  evidence.networks[1].mappings.push(
+    ...evidence.networks[1].mappings
+      .filter((m) => m.region === "API_CUSTOMER_REGION")
+      .map((m) => ({ ...m, region: "Mindanao" })),
+  );
+  evidence.networks[0].mappings.push({
+    ...evidence.networks[0].mappings[0],
+    region: "SAME_ALLOCATION",
+  });
+  evidence.networks[1].mappings.push({
+    ...evidence.networks[0].mappings[0],
+    region: "SAME_ALLOCATION",
+  });
   let unavailable = false;
   const stored = decisionResponses();
   const calls: { url: string; method: string }[] = [];
@@ -35,112 +65,194 @@ test("distribution configurations use scoped assumptions evidence and refresh wi
         : route.fulfill({ json: evidence });
     return route.fulfill({ json: stored[url.pathname] ?? null });
   });
-  await page.goto("/models");
-  const card = (title: string) =>
-    page
-      .locator("section.card")
-      .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-  const central = card("Centralized"),
-    decentralized = card("Decentralized");
-  await expect(
-    central.getByText("Supplier → Manila → Customer", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    decentralized.getByText("Supplier → Manila → Regional Hub → Customer", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    decentralized.getByText("Supplier → Regional Hub → Customer", {
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await expect(decentralized).toContainText(
-    "DSS configuration sequence: Manila → Regional Hub",
-  );
-  await expect(
-    decentralized.getByText(
-      simulationEvidenceText(evidence.networks[1].fallbackRules[0]),
-      {
-        exact: true,
-      },
-    ),
-  ).toBeVisible();
-  await expect(decentralized).toContainText("MANILA_STOCK_TRANSFER");
-  const mapping = decentralized
-    .getByRole("row")
-    .filter({ hasText: "API_CUSTOMER_REGION" });
-  await expect(mapping).toContainText("API_REGIONAL_ALPHA");
-  await expect(mapping).toContainText("0.61");
-  await expect(mapping).toContainText("Exact supplied customer-serving note.");
-  await expect(mapping).toContainText("CURRENT_CONFIGURATION");
-  await expect(mapping).toContainText("No — not proven historical run input");
-  await expect(central).toContainText("Current configuration reference");
-  await expect(central).toContainText(
-    "not proven input to the stored simulation run",
-  );
-  const supporting = card("Supporting references");
-  const direct = supporting
-    .getByRole("row")
-    .filter({ hasText: "Supplier → Satellite lead time" });
-  await expect(direct).toContainText("SUPPORTING_REFERENCE");
-  await expect(direct).toContainText("No — unapplied");
-  await expect(direct).toContainText("NOT_READY");
-  await expect(direct).toContainText(
-    "direct supplier replenishment is not implemented",
-  );
-  await card("Lead-time and configuration references")
-    .getByText("Supplied parameters and notes", { exact: true })
-    .click();
-  await expect(
-    card("Lead-time and configuration references")
-      .getByRole("row")
-      .filter({ hasText: "Supplier → Manila lead time" }),
-  ).toContainText("37–37");
   const main = page.locator("main");
-  await expect(main).not.toContainText(
-    /final winner|recommended scenario|winning scenario/i,
-  );
-
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/models");
+    await expect(page.locator(".distribution-model")).toHaveCount(2);
+    await expect(
+      page.getByRole("heading", {
+        name: "Regional Hub Assignment",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Region", { exact: true })).toHaveValue(
+      JSON.stringify("Mindanao"),
+    );
+    await expect(
+      page.locator(".distribution-diagram.centralized"),
+    ).toHaveAccessibleName("DSS configuration: Supplier → Manila → Customer");
+    await expect(
+      page.locator(
+        ".distribution-diagram.decentralized .distribution-node strong",
+      ),
+    ).toHaveText(["Supplier", "Manila", "Regional Hubs", "Customer"]);
+    await expect(page.locator(".distribution-direct-route")).toHaveCount(0);
+    const coverage = page.getByRole("region", {
+      name: "Decentralized customer-serving allocation",
+      exact: true,
+    });
+    await expect(coverage.locator(".distribution-hub-list > li")).toHaveCount(
+      2,
+    );
+    await expect(coverage).toContainText("API_REGIONAL_ALPHA");
+    await expect(coverage).toContainText("API_SECOND_HUB");
+    await expect(coverage).toContainText("51.44%");
+    await expect(coverage).toContainText("48.56%");
+    await expect(main.locator("table")).toHaveCount(0);
+    await expect(main).not.toContainText("Evidence context:");
+    await expect(page.locator(".distribution-model")).not.toContainText([
+      "Current configuration reference",
+      "Current configuration reference",
+    ]);
+    await expect(page.locator(".distribution-provenance")).not.toHaveAttribute(
+      "open",
+      "",
+    );
+    const notes = main.getByText("Exact supplied customer-serving note.", {
+      exact: false,
+    });
+    await expect(notes).toHaveCount(0);
+    const cards = page.locator(".distribution-model");
+    const first = await cards.nth(0).boundingBox(),
+      second = await cards.nth(1).boundingBox();
+    if (width === 1440) {
+      expect(first!.y).toBe(second!.y);
+      expect(first!.height).toBe(second!.height);
+      const diagrams = await page.locator(".distribution-diagram").all();
+      const diagramA = await diagrams[0].boundingBox(),
+        diagramB = await diagrams[1].boundingBox();
+      expect(diagramA!.y).toBe(diagramB!.y);
+      expect(diagramA!.height).toBe(diagramB!.height);
+      for (const selector of [
+        ".distribution-model-heading",
+        ".distribution-node-chain",
+      ]) {
+        const a = await cards.nth(0).locator(selector).boundingBox(),
+          b = await cards.nth(1).locator(selector).boundingBox();
+        expect(a!.y).toBe(b!.y);
+      }
+    } else expect(second!.y).toBeGreaterThan(first!.y);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    const centralCoverage = page.getByRole("region", {
+      name: "Centralized customer-serving allocation",
+      exact: true,
+    });
+    await page
+      .getByLabel("Region", { exact: true })
+      .selectOption({ label: "Mindanao" });
+    await expect(centralCoverage).toContainText("100%");
+    await expect(page.locator(".distribution-comparison-label")).toHaveText(
+      "Hub assignments differ between models.",
+    );
+    await page
+      .getByLabel("Region", { exact: true })
+      .selectOption({ label: "SAME_ALLOCATION" });
+    await expect(page.locator(".distribution-comparison-label")).toHaveText(
+      "Both models assign this region to Manila.",
+    );
+    await page
+      .getByLabel("Region", { exact: true })
+      .selectOption({ label: "Mindanao" });
+    await expect(coverage.locator(".distribution-hub-list > li")).toHaveCount(
+      2,
+    );
+    await expect(coverage).toContainText("51.44%");
+    await expect(coverage).toContainText("48.56%");
+    await expect(
+      coverage.locator(".distribution-allocation-bar > span"),
+    ).toHaveCount(2);
+    await expect(
+      coverage.locator(".distribution-allocation-bar > span").first(),
+    ).toHaveAttribute("style", /width: 51.435/);
+    await expect(coverage).toContainText("Fallback: Manila");
+    await page
+      .getByLabel("Region", { exact: true })
+      .selectOption({ label: "CENTRAL_ONLY" });
+    await expect(centralCoverage).toContainText("Manila");
+    await expect(coverage).toContainText(
+      "No allocation supplied for CENTRAL_ONLY.",
+    );
+    await page
+      .getByLabel("Region", { exact: true })
+      .selectOption({ label: "REGIONAL_ONLY" });
+    await expect(centralCoverage).toContainText(
+      "No allocation supplied for REGIONAL_ONLY.",
+    );
+    await expect(coverage).toContainText("Share unavailable");
+    await expect(page.locator(".distribution-comparison-label")).toHaveText(
+      "Hub assignment comparison unavailable.",
+    );
+    await expect(coverage.locator(".distribution-allocation-bar")).toHaveCount(
+      0,
+    );
+    await page
+      .getByLabel("Region", { exact: true })
+      .selectOption({ label: "Mindanao" });
+    const heading = await page
+      .locator(".distribution-allocation-heading h2")
+      .boundingBox();
+    const selector = await page
+      .getByLabel("Region", { exact: true })
+      .boundingBox();
+    if (width === 1440)
+      expect(selector!.x).toBeGreaterThan(heading!.x + heading!.width);
+    else expect(selector!.y).toBeGreaterThan(heading!.y);
+    await page.screenshot({
+      path: testInfo.outputPath(`distribution-${width}.png`),
+      fullPage: true,
+    });
+    await page.locator(".distribution-provenance summary").click();
+    await expect(page.locator(".distribution-provenance")).toContainText(
+      "Not verified as stored-run input",
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  }
+  await main
+    .getByRole("link", { name: "Data & Assumptions", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/assumptions$/);
+  await expect(main).toContainText("Exact supplied inventory policy note.");
+  await expect(main).toContainText("Supporting reference");
   evidence = distributionResponse({ hub: "REFRESHED_API_HUB", share: 0.8 });
-  await page.reload();
-  await expect(mapping).toContainText("REFRESHED_API_HUB");
-  await expect(mapping).toContainText("0.8");
-  await expect(decentralized).not.toContainText("API_REGIONAL_ALPHA");
+  await page.goto("/models");
+  await expect(page.locator(".distribution-coverage")).toContainText(
+    "REFRESHED_API_HUB",
+  );
+  await expect(page.locator(".distribution-coverage")).toContainText("80%");
+  await expect(page.locator(".distribution-coverage")).not.toContainText(
+    "API_REGIONAL_ALPHA",
+  );
   evidence.networks = [];
   await page.reload();
   await expect(
-    page.getByText("Network configuration evidence is unavailable.", {
+    main.getByText("Network configuration evidence is unavailable.", {
       exact: true,
     }),
   ).toHaveCount(2);
-  await expect(main.locator(".network")).toHaveCount(0);
-  await expect(
-    main.getByText("Supplier → Manila → Customer", { exact: true }),
-  ).toHaveCount(1);
+  await expect(page.locator(".distribution-hub-list > li")).toHaveCount(0);
   unavailable = true;
   await page.reload();
   await expect(page.getByRole("alert")).toContainText(
     "Network evidence unavailable for this stored run.",
   );
-  await expect(
-    page.getByText("Network configuration evidence is unavailable.", {
-      exact: true,
-    }),
-  ).toHaveCount(2);
-  const supportCalls = calls.filter(
+  await expect(page.locator(".distribution-hub-list > li")).toHaveCount(0);
+  await page
+    .getByRole("link", { name: "View Stored Simulation", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/simulation$/);
+  for (const call of calls.filter(
     (call) => new URL(call.url).pathname === "/api/assumptions",
-  );
-  expect(supportCalls.length).toBeGreaterThan(0);
-  for (const call of supportCalls) {
+  ))
     expect(new URL(call.url).searchParams.get("simulation_run_id")).toBe("19");
-    expect(new URL(call.url).origin).toBe(
-      new URL(
-        calls.find((item) => item.url.includes("/api/simulation/runs/latest"))!
-          .url,
-      ).origin,
-    );
-  }
   expect(calls.every((call) => call.method === "GET")).toBeTruthy();
   expect(
     calls.some((call) => /\/api\/(analytics|distribution)/.test(call.url)),

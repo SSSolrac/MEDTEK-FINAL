@@ -59,93 +59,67 @@ test("phase 1 evidence, charts and disclosures fit desktop, tablet and mobile", 
       if (path === "/decision") {
         await expect(
           page.getByRole("heading", {
-            name: "Recommendation not ready",
+            name: "Final recommendation unavailable",
             exact: true,
           }),
         ).toBeVisible();
         await expect(
-          card("Recommendation readiness").locator(".readiness-blockers"),
-        ).toBeVisible();
-        await expect(
-          page.getByRole("heading", {
-            name: "Best-Performing Evaluated Configuration",
-            exact: true,
-          }),
+          page.locator("main table, main details, main dialog"),
         ).toHaveCount(0);
-        const disclosure = card("Recommendation readiness").getByText(
-          "Stored recommendation details and provenance",
-          { exact: true },
-        );
-        await disclosure.click();
-        await expect(
-          card("Recommendation readiness").getByText(
-            "Stored recommended scenario",
-            { exact: true },
-          ),
-        ).toBeVisible();
+        await expect(page.locator("main section.card")).toHaveCount(5);
       }
       if (path === "/assumptions") {
-        await expect(page.locator(".source-reference").first()).toBeVisible();
-        const link = page.locator(".source-reference a").first();
-        const target = await link.getAttribute("href");
-        expect(await page.locator(`[id="${target!.slice(1)}"]`).count()).toBe(
-          1,
-        );
+        await expect(
+          page.getByRole("link", { name: "View Technical Details" }),
+        ).toHaveCount(0);
+        await expect(
+          page.locator("main details, main .source-reference"),
+        ).toHaveCount(0);
       }
       if (path === "/comparison") {
         await expect(
           card("Service KPIs · %").getByRole("img", {
-            name: "Stored Centralized and Decentralized service percentages; numerical details in the KPI comparison table",
+            name: "Stored Centralized and Decentralized service percentages",
             exact: true,
           }),
         ).toBeVisible();
         await expect(card("Service KPIs · %")).toContainText(
-          "Centralized · OTIF: NOT_READY",
+          "Centralized · OTIF ↑: Not Available",
         );
         await expect(
           card("Lead time · days").getByRole("img", {
-            name: "Stored Centralized and Decentralized lead time in days; numerical details in the KPI comparison table",
+            name: "Stored Centralized and Decentralized lead time in days",
             exact: true,
           }),
         ).toBeVisible();
-        await expect(card("KPI comparison")).toContainText(
-          "Centralized · TLC: NOT_READY · Resource Utilization: NOT_READY",
-        );
         await expect(
-          card("Total Logistics Cost").locator(".stat strong").first(),
-        ).toHaveText("Not ready");
-        await expect(
-          card("KPI comparison")
-            .getByRole("row")
-            .filter({ hasText: "Resource Utilization" }),
-        ).toContainText("Not ready");
+          card("Total Logistics Cost").locator(".stat strong"),
+        ).toHaveText(["Not Ready", "Not Ready"]);
+        await expect(page.locator("main table")).toHaveCount(0);
       }
       if (path === "/historical") {
-        const categories = card("Historical product-category mix");
-        await expect(categories.getByRole("img")).toBeVisible();
+        const categories = card("Product-Category Mix");
         await expect(
-          categories.locator(".recharts-yAxis .recharts-cartesian-axis-tick"),
-        ).toHaveCount(history.products.length);
-        await categories
-          .getByText("Category quantities and records", { exact: true })
-          .click();
-        await expect(
-          categories.getByRole("row").filter({ hasText: "INTERCO" }),
-        ).toContainText("12");
-        await expect(
-          categories.getByRole("row").filter({ hasText: "Unclassified" }),
-        ).toContainText("9");
-      }
-      if (path === "/simulation") {
-        await expect(
-          page.getByText("Forecast view · filters apply here", { exact: true }),
-        ).toBeVisible();
-        await expect(
-          page.getByText("Stored results · filters do not change this run", {
+          categories.getByRole("img", {
+            name: "Historical product-category volume in base-UOM units",
             exact: true,
           }),
         ).toBeVisible();
-        await expect(card("Stored comparison")).toContainText("2026-01-04");
+        await expect(
+          categories.locator(".historical-accessible-values li"),
+        ).toHaveCount(history.products.length);
+        await expect(categories).toContainText("INTERCO: 12 units");
+        await expect(categories).toContainText("Unclassified: 9 units");
+        await expect(page.locator("main table, main details")).toHaveCount(0);
+      }
+      if (path === "/simulation") {
+        await expect(page.getByText(/Current forecast selection:/)).toHaveCount(
+          0,
+        );
+        await expect(card("Simulation Overview")).toContainText("2026-01-04");
+        await expect(
+          page.getByRole("button", { name: "Refresh stored run" }),
+        ).toBeVisible();
       }
       expect(
         await page.evaluate(

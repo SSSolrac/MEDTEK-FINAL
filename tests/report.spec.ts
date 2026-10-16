@@ -56,12 +56,8 @@ test("Scenario Comparison downloads stored evidence despite different selected f
     return route.fulfill({ json: responses[path] ?? null });
   });
   await page.goto("/comparison");
-  await expect(
-    page.getByText(/this selection has not been re-simulated/),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "KPI comparison", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".comparison-scenario-legend")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("2031");
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export Report" }).click();
   const download = await downloadPromise;

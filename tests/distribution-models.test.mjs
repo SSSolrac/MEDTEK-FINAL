@@ -11,7 +11,7 @@ import { distributionResponse } from "./fixtures/distribution-models.mjs";
 const bundle = await build({
   stdin: {
     contents:
-      'export { default as DistributionModels } from "./src/pages/DistributionModels.tsx"; export { assumptionsService } from "./src/services/api.ts";',
+      'export { default as DistributionModels, regionalAllocationComparison, preferredAssignmentRegion } from "./src/pages/DistributionModels.tsx"; export { assumptionsService } from "./src/services/api.ts";',
     resolveDir: process.cwd(),
     loader: "ts",
   },
@@ -48,7 +48,12 @@ new Function("require", "exports", "module", bundle.outputFiles[0].text)(
   module.exports,
   module,
 );
-const { DistributionModels, assumptionsService } = module.exports;
+const {
+  DistributionModels,
+  assumptionsService,
+  regionalAllocationComparison,
+  preferredAssignmentRegion,
+} = module.exports;
 async function load(response = distributionResponse(), runId = 19) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -94,102 +99,75 @@ function render(data, context = {}, resource = {}) {
 const card = (html, scenario) =>
   html
     .split(
-      `<span class="scenario"><i class="${scenario.toLowerCase()}"></i>${scenario}</span></h2>`,
+      `<section class="card distribution-model ${scenario.toLowerCase()}">`,
     )[1]
     .split("</section>")[0];
 
-test("both validated flows and supplied replenishment/fallback evidence render without a direct implemented route", async () => {
+test("visual configurations preserve Manila upstream and direct customer service without tables", async () => {
   const data = await load();
   const snapshot = JSON.stringify(data);
   const html = render(data);
   assert.match(card(html, "Centralized"), /Supplier → Manila → Customer/);
-  const decentralized = card(html, "Decentralized");
-  assert.match(decentralized, /Supplier → Manila → Regional Hub → Customer/);
   assert.match(
-    decentralized,
-    /DSS configuration sequence: Manila → Regional Hub/,
+    card(html, "Decentralized"),
+    /Supplier → Manila → Regional Hub → Customer/,
   );
-  assert.match(
-    decentralized,
-    /Manila also serves applicable fulfillment workload; non-stocked satellite products fall back to Manila/,
-  );
-  assert.match(decentralized, /MANILA_STOCK_TRANSFER/);
-  assert.match(
+  assert.doesNotMatch(card(html, "Decentralized"), /distribution-direct-route/);
+  assert.match(card(html, "Decentralized"), /Regional Hubs/);
+  assert.doesNotMatch(html, /<table|table-scroll|Evidence context:/);
+  assert.doesNotMatch(
     card(html, "Centralized"),
-    /Exact supplied central serving note/,
+    /Run binding|CSV|REFERENCE_MAPPING/,
   );
-  assert.doesNotMatch(html, /Supplier → Regional Hub → Customer/);
   assert.equal(JSON.stringify(data), snapshot);
+});
+
+test("grouped region allocations preserve multiple actual hubs and format fractional shares", async () => {
+  const data = await load(
+    distributionResponse({ hub: "FIRST_API_HUB", share: 0.5143567783603802 }),
+  );
+  data.networks[1].mappings.push({
+    ...data.networks[1].mappings[0],
+    hub: "SECOND_API_HUB",
+    share: 0.4856432216396198,
+  });
+  let html = render(data);
+  assert.match(html, /FIRST_API_HUB/);
+  assert.match(html, /SECOND_API_HUB/);
+  assert.match(html, /51.44%/);
+  assert.match(html, /48.56%/);
+  assert.doesNotMatch(html, /0.5143567783603802/);
+  data.networks[1].mappings[0].share = 0;
+  assert.match(render(data), />0%</);
+  assert.match(render(data), /Fallback: Manila/);
+});
+
+test("provenance is collapsed and assumptions remain accessible without promoting references", async () => {
+  const data = await load();
+  const html = render(data);
+  assert.doesNotMatch(
+    card(html, "Centralized"),
+    /Current configuration reference/,
+  );
+  assert.match(html, /Current configuration reference/);
+  assert.match(html, /<details class="card distribution-provenance">/);
+  assert.match(html, /Not verified as stored-run input/);
   assert.doesNotMatch(
     html,
-    /final winner|recommended scenario|RECOMMENDED CONFIGURATION|winning scenario/i,
+    /Exact supplied customer-serving note|REFERENCE_MAPPING/,
   );
-});
-
-test("hubs, mappings, shares and lead-time values follow API evidence while DSS paths stay consistent", async () => {
-  const first = render(
-    await load(distributionResponse({ hub: "FIRST_API_HUB", share: 0.61 })),
-  );
-  const data = distributionResponse({ hub: "CHANGED_API_HUB", share: 0 });
-  data.networks[0].flow = "API Origin → API Central Node → API Customer";
-  data.networks[1].flow =
-    "API Origin → API Central Node → API Regional Node → API Customer";
-  data.assumptions.find((a) => a.id === "inbound").value = { min: 41, max: 53 };
-  const second = render(await load(data));
-  assert.match(first, /FIRST_API_HUB/);
-  assert.match(second, /CHANGED_API_HUB/);
-  assert.doesNotMatch(second, /FIRST_API_HUB/);
-  assert.match(second, /<td>0<\/td>/);
-  assert.match(second, /API_CUSTOMER_REGION/);
-  assert.match(second, /Exact supplied customer-serving note/);
-  assert.match(second, /41–53/);
-  assert.match(second, /Supplier → Manila → Regional Hub → Customer/);
-  assert.match(second, /DSS configuration path/);
-  assert.equal(
-    data.networks[1].flow,
-    "API Origin → API Central Node → API Regional Node → API Customer",
-  );
-});
-
-test("network scopes and mapping source bindings stay explicit; supporting routes remain unapplied references", async () => {
-  const data = await load();
-  let html = render(data);
-  assert.match(
-    card(html, "Centralized"),
-    /CURRENT_CONFIGURATION · Current configuration reference/,
-  );
-  assert.match(html, /No — not proven historical run input/);
-  assert.match(html, /not proven input to the stored simulation run/);
-  const supporting = html.split("<h2>Supporting references</h2>")[1];
-  assert.match(supporting, /Supplier → Satellite lead time/);
-  assert.match(supporting, /SUPPORTING_REFERENCE · Supporting reference/);
-  assert.match(supporting, /No — unapplied/);
-  assert.match(supporting, /NOT_READY/);
-  assert.match(supporting, /direct supplier replenishment is not implemented/);
-  data.sources.push({
-    id: "bound-map",
-    name: "Recorded mapping evidence",
-    availability: "AVAILABLE",
-    evidenceScope: "STORED_RUN",
-    runBinding: true,
-  });
+  assert.match(html, /Configuration Details/);
+  assert.match(html, /href="\/assumptions"/);
+  assert.doesNotMatch(html, /MANILA_STOCK_TRANSFER|API_MONTHLY_REVIEW/);
   data.networks[0].evidenceScope = "STORED_RUN";
   data.networks[0].runBinding = true;
-  data.networks[0].mappings[0].sourceId = "bound-map";
-  html = render(data);
-  const central = card(html, "Centralized");
-  assert.match(central, /STORED_RUN · Stored-run evidence/);
-  assert.match(central, /Yes — bound to stored run/);
-  assert.match(central, /Recorded mapping evidence/);
-  assert.doesNotMatch(central, /not proven input to the stored simulation run/);
+  assert.match(render(data), /Stored-run evidence/);
+  assert.match(render(data), /Verified stored-run input/);
   data.networks[1].evidenceScope = "SUPPORTING_REFERENCE";
-  assert.match(
-    card(render(data), "Decentralized"),
-    /Supporting reference flow; this evidence does not establish an implemented replenishment route/,
-  );
+  assert.match(render(data), /Supporting reference/);
 });
 
-test("missing network evidence stays unavailable alongside conceptual DSS paths", async () => {
+test("missing evidence and route mismatches do not invent mappings or readiness", async () => {
   for (const data of [null, { ...distributionResponse(), networks: [] }]) {
     const html = render(data);
     assert.equal(
@@ -197,40 +175,28 @@ test("missing network evidence stays unavailable alongside conceptual DSS paths"
         .length,
       2,
     );
-    for (const scenario of ["Centralized", "Decentralized"])
-      assert.doesNotMatch(
-        card(html, scenario),
-        /API_REGIONAL_ALPHA|Manila also serves/,
-      );
+    assert.doesNotMatch(html, /API_REGIONAL_ALPHA|100.00%/);
+    assert.match(html, /Hub assignment comparison unavailable./);
   }
   const data = await load();
-  data.networks[1].flow = null;
-  data.networks[1].rawFlow = "SUPPLIER->SATELLITE->CUSTOMER";
-  const decentralized = card(render(data), "Decentralized");
-  assert.match(decentralized, /Network configuration evidence is unavailable/);
+  data.networks[1].flow = "Supplier → Regional Hub → Customer";
+  assert.match(
+    card(render(data), "Decentralized"),
+    /Route evidence needs review/,
+  );
   assert.doesNotMatch(
-    decentralized,
-    /SUPPLIER-&gt;SATELLITE|Supplier → Regional Hub/,
+    card(render(data), "Decentralized"),
+    /Supplier → Regional Hub → Customer/,
   );
-  const error = render(data, {}, { error: "Evidence service unavailable" });
-  assert.match(error, /Evidence service unavailable/);
-  assert.equal(
-    (error.match(/Network configuration evidence is unavailable\./g) ?? [])
-      .length,
-    2,
-  );
-  const missingRun = render(null, { comparison: null });
-  assert.match(missingRun, /Network configuration evidence is unavailable/);
-  assert.equal(await globalThis.__distributionFetcher(), null);
-  assert.deepEqual(globalThis.__distributionDependencies, [undefined]);
+  const html = render(data, {}, { error: "Evidence service unavailable" });
+  assert.match(html, /Evidence service unavailable/);
+  assert.doesNotMatch(html, /API_REGIONAL_ALPHA/);
 });
 
-test("absent optional evidence stays Not supplied, including unknown mapping provenance", async () => {
+test("unknown mapping values and provenance remain unavailable rather than zero", async () => {
   const data = await load();
-  const network = data.networks[1];
-  network.hubs = [];
-  network.fallbackRules = [];
-  network.mappings = [
+  data.networks[0].mappings = [];
+  data.networks[1].mappings = [
     {
       region: null,
       hub: null,
@@ -241,15 +207,15 @@ test("absent optional evidence stays Not supplied, including unknown mapping pro
       notes: null,
     },
   ];
-  const html = card(render(data), "Decentralized");
-  assert.match(html, /Configured hubs<\/h3><p>Not supplied/);
-  assert.match(html, /Fallback behavior<\/h3><p>Not supplied/);
-  assert.match(html, /Evidence scope not supplied/);
-  assert.match(html, /Run binding: Not supplied/);
-  assert.doesNotMatch(html, /<td>0<\/td>/);
+  const html = render(data);
+  assert.match(html, /Region unavailable/);
+  assert.match(html, /Hub unavailable/);
+  assert.match(html, /Share unavailable/);
+  assert.match(html, /Allocation bar unavailable/);
+  assert.doesNotMatch(html, />0\.00%</);
 });
 
-test("page requests the explicit stored run and does not borrow selected forecast scope or a different response context", async () => {
+test("explicit stored-run requests never borrow the selected forecast or a different response context", async () => {
   const data = await load();
   const html = render(data, {
     forecast: {
@@ -264,36 +230,99 @@ test("page requests the explicit stored run and does not borrow selected forecas
   });
   assert.doesNotMatch(html, /2031|LEAK_REGION|LEAK_PRODUCT/);
   assert.deepEqual(globalThis.__distributionDependencies, [19]);
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    assert.equal(
-      url,
-      "https://dss.example.test/api/assumptions?simulation_run_id=19",
-    );
-    assert.equal(init.method, "GET");
-    return new Response(JSON.stringify(distributionResponse()), {
-      headers: { "Content-Type": "application/json" },
-    });
-  };
-  try {
-    assert.equal(
-      (await globalThis.__distributionFetcher()).context.simulationRunId,
-      19,
-    );
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
   data.context.simulationRunId = 20;
-  assert.match(render(data), /Network configuration evidence is unavailable/);
   assert.doesNotMatch(render(data), /API_REGIONAL_ALPHA/);
+  render(null, { comparison: null });
+  assert.equal(await globalThis.__distributionFetcher(), null);
+  assert.deepEqual(globalThis.__distributionDependencies, [undefined]);
 });
 
-test("Distribution Models keeps only authorized conceptual paths and uses the existing evidence endpoint", async () => {
+test("page retains the existing evidence contract without hardcoded regional results", async () => {
   const source = await readFile("src/pages/DistributionModels.tsx", "utf8");
-  assert.doesNotMatch(source, /CEBU|CDO|DAVAO|0\.61|41–53/);
+  assert.doesNotMatch(source, /CEBU|CDO|DAVAO|0\.61|41–53|<table/);
   assert.doesNotMatch(source, /\/api\/|fetch\(|comparison\.recommendation/);
   assert.match(source, /assumptionsService\.get\(runId\)/);
-  const data = await load();
-  data.assumptions.find((a) => a.id === "proxy").readiness = "PROVISIONAL";
-  assert.match(render(data), /PROVISIONAL/);
+});
+
+test("comparison uses complete actual hub allocations, independent of row order", () => {
+  const data = distributionResponse();
+  const central = data.networks[0],
+    decentralized = data.networks[1];
+  const region = central.mappings[0].region;
+  const row = central.mappings[0];
+  decentralized.mappings = [{ ...row }];
+  assert.equal(
+    regionalAllocationComparison(data.networks, region),
+    "Both models assign this region to Manila.",
+  );
+  decentralized.mappings[0].hub = "OTHER_HUB";
+  assert.equal(
+    regionalAllocationComparison(data.networks, region),
+    "Hub assignments differ between models.",
+  );
+  central.mappings = [
+    { ...row, hub: "A", share: 0.6 },
+    { ...row, hub: "B", share: 0.4 },
+  ];
+  decentralized.mappings = [
+    { ...row, hub: "B", share: 0.4 },
+    { ...row, hub: "A", share: 0.6 },
+  ];
+  assert.equal(
+    regionalAllocationComparison(data.networks, region),
+    "Both models use the same hub allocation.",
+  );
+  decentralized.mappings = [
+    { ...row, hub: "A", share: 0.5 },
+    { ...row, hub: "B", share: 0.5 },
+  ];
+  assert.equal(
+    regionalAllocationComparison(data.networks, region),
+    "Hub assignments differ between models.",
+  );
+  for (const invalid of [null, NaN, Infinity, -0.2, 1.2, 0.1]) {
+    decentralized.mappings = [{ ...row, share: invalid }];
+    assert.equal(
+      regionalAllocationComparison(data.networks, region),
+      "Hub assignment comparison unavailable.",
+    );
+  }
+  decentralized.mappings = [];
+  assert.equal(
+    regionalAllocationComparison(data.networks, region),
+    "Hub assignment comparison unavailable.",
+  );
+  assert.equal(
+    regionalAllocationComparison(data.networks, null),
+    "Hub assignment comparison unavailable.",
+  );
+  decentralized.mappings = [{ ...row, hub: null, share: 1 }];
+  assert.equal(
+    regionalAllocationComparison(data.networks, region),
+    "Hub assignment comparison unavailable.",
+  );
+});
+
+test("default region prefers a supported Mindanao difference, otherwise another difference or first valid region", () => {
+  const data = distributionResponse();
+  const [central, decentralized] = data.networks;
+  const original = central.mappings[0];
+  central.mappings = [
+    { ...original, region: "FIRST" },
+    { ...original, region: "Mindanao" },
+  ];
+  decentralized.mappings = [
+    { ...original, region: "FIRST", hub: "OTHER" },
+    { ...original, region: "Mindanao" },
+  ];
+  assert.equal(preferredAssignmentRegion(data.networks), "FIRST");
+  decentralized.mappings[1].hub = "REGIONAL_HUB";
+  assert.equal(preferredAssignmentRegion(data.networks), "Mindanao");
+  decentralized.mappings[1].share = null;
+  assert.equal(preferredAssignmentRegion(data.networks), "FIRST");
+  decentralized.mappings[0].hub = "Manila";
+  assert.equal(preferredAssignmentRegion(data.networks), "FIRST");
+  central.mappings = [];
+  decentralized.mappings = [];
+  assert.equal(preferredAssignmentRegion(data.networks), undefined);
 });

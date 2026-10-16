@@ -1,12 +1,20 @@
-import { useEffect, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  ArrowRight,
+  TrendingUp,
+  CalendarDays,
+  ChartNoAxesCombined,
+  PackageCheck,
+  Boxes,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Link } from "react-router-dom";
-import { Card, salesQuantity, PageHeader, State, Stat } from "../components/ui";
-import { ForecastMethodology } from "../components/ForecastMethodology";
+import { Card, salesQuantity, PageHeader, State } from "../components/ui";
 import { ForecastChart } from "../components/charts";
 import { useAnalysisContext } from "../services/state";
 import { analyticalNumber, isAvailable } from "../utils/format";
 import { fulfillmentWorkload } from "../utils/logistics";
+import type { Forecast } from "../types";
 
 const accuracy = (value: unknown, percentage = false) =>
   isAvailable(value)
@@ -15,21 +23,375 @@ const accuracy = (value: unknown, percentage = false) =>
       : analyticalNumber(value, 1)
     : "Not available";
 
+function ForecastStat({
+  label,
+  value,
+  note,
+  icon,
+  primary = false,
+}: {
+  label: string;
+  value: ReactNode;
+  note: string;
+  icon: ReactNode;
+  primary?: boolean;
+}) {
+  return (
+    <div
+      className={`card stat forecast-kpi${primary ? " forecast-kpi-primary" : ""}`}
+    >
+      <div className="forecast-kpi-heading">
+        <div className="stat-label">{label}</div>
+        {icon}
+      </div>
+      <strong>{value}</strong>
+      <span>{note}</span>
+    </div>
+  );
+}
+
+function ModelLabel({ model }: { model: string }) {
+  return (
+    <span
+      className={`forecast-model-label ${model === "SARIMA" ? "model-sarima" : model === "Exponential Smoothing" ? "model-smoothing" : ""}`}
+    >
+      {model}
+    </span>
+  );
+}
+
+// Group only dates actually present in the response, without local timezone shifts.
+const monthKey = (period: string) =>
+  /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(period) ? period.slice(0, 7) : "undated";
+const monthLabel = (key: string) =>
+  key === "undated"
+    ? "Date unavailable"
+    : new Intl.DateTimeFormat("en-PH", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${key}-01T00:00:00Z`));
+
+function ForecastResults({ forecast }: { forecast: Forecast }) {
+  const [month, setMonth] = useState("");
+  const allProducts = forecast.filters.product === "All Products";
+  const regional = forecast.filters.region !== "All Regions";
+  const selectedModel = allProducts
+    ? "Per-product selection"
+    : forecast.selectedModel || "Not available";
+  const selectedPerformance = forecast.performance.find(
+    (model) => model.model === selectedModel,
+  );
+  const series = [...forecast.series].sort((a, b) =>
+    a.period.localeCompare(b.period),
+  );
+  const rows = series.filter((row) => row.forecast !== undefined);
+  const months = [...new Set(rows.map((row) => monthKey(row.period)))];
+  const selectedMonth = months.includes(month) ? month : (months[0] ?? "");
+  const visibleRows = rows.filter(
+    (row) => monthKey(row.period) === selectedMonth,
+  );
+  const monthMaximum = Math.max(
+    0,
+    ...visibleRows
+      .filter((row) => isAvailable(row.forecast))
+      .map((row) => Math.abs(row.forecast as number)),
+  );
+  const forecastRunId = /^forecast-run-(\d+):/.exec(forecast.id)?.[1];
+  const historicalPeriods = series
+    .filter((row) => isAvailable(row.historical))
+    .map((row) => row.period);
+  const metrics = [
+    { label: "MAE", value: accuracy(selectedPerformance?.mae), unit: "Units" },
+    {
+      label: "RMSE",
+      value: accuracy(selectedPerformance?.rmse),
+      unit: "Units",
+    },
+    {
+      label: "MAPE",
+      value: accuracy(selectedPerformance?.mape, true),
+      unit: "Percent",
+    },
+    {
+      label: "Forecast Bias",
+      value: accuracy(selectedPerformance?.bias),
+      unit: forecast.methodology.biasUnit || "Unit not available",
+    },
+  ];
+  return (
+    <>
+      <p className="forecast-scope-label">
+        {forecast.filters.period} · {forecast.filters.product} ·{" "}
+        {forecast.filters.region}
+      </p>
+      <div className="stats three forecast-summary">
+        <ForecastStat
+          primary
+          icon={<TrendingUp size={18} aria-hidden="true" />}
+          label="Forecasted Sales"
+          value={salesQuantity(forecast.demand)}
+          note={`${forecast.filters.period} · units${regional ? " · Regional allocation" : ""}`}
+        />
+        <ForecastStat
+          icon={<CalendarDays size={18} aria-hidden="true" />}
+          label="Forecast Horizon"
+          value={salesQuantity(
+            forecast.horizon,
+            forecast.horizon === 1 ? " week" : " weeks",
+          )}
+          note={forecast.filters.period}
+        />
+        <ForecastStat
+          icon={<ChartNoAxesCombined size={18} aria-hidden="true" />}
+          label="Selected Forecast Model"
+          value={<ModelLabel model={selectedModel} />}
+          note="Product-level selection"
+        />
+      </div>
+      <Card
+        title={`Forecasted Sales Trend (${forecast.filters.period})`}
+        subtitle="Weekly sales quantity · units"
+        className="forecast-trend-panel"
+      >
+        <ForecastChart forecast={{ ...forecast, series }} dashboard />
+      </Card>
+      <div
+        className={`grid forecast-analysis-grid${allProducts ? " forecast-analysis-portfolio" : ""}`}
+      >
+        <Card title="Model Performance" className="forecast-performance-panel">
+          {allProducts ? (
+            <div className="forecast-performance-empty">
+              <ChartNoAxesCombined size={22} aria-hidden="true" />
+              <p>Select a product to view its model performance.</p>
+            </div>
+          ) : (
+            <>
+              <ModelLabel model={selectedModel} />
+              <dl className="forecast-metrics">
+                {metrics.map((metric) => (
+                  <div key={metric.label}>
+                    <dt>{metric.label}</dt>
+                    <dd>{metric.value}</dd>
+                    <small>{metric.unit}</small>
+                  </div>
+                ))}
+              </dl>
+              {!forecast.performance.length && (
+                <p className="table-note">
+                  Accuracy metrics are unavailable; history sufficiency is
+                  unconfirmed.
+                </p>
+              )}
+              {forecast.performance.length > 0 && (
+                <details className="forecast-model-comparison">
+                  <summary>Compare evaluated models</summary>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Model</th>
+                          <th>MAE (units)</th>
+                          <th>RMSE (units)</th>
+                          <th>MAPE</th>
+                          <th>
+                            Forecast Bias (
+                            {forecast.methodology.biasUnit ||
+                              "Unit not available"}
+                            )
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {forecast.performance.map((model) => (
+                          <tr key={model.model}>
+                            <th>
+                              {model.model}
+                              {model.model === selectedModel && (
+                                <small className="selected">Selected</small>
+                              )}
+                            </th>
+                            <td>{accuracy(model.mae)}</td>
+                            <td>{accuracy(model.rmse)}</td>
+                            <td>{accuracy(model.mape, true)}</td>
+                            <td>{accuracy(model.bias)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              )}
+            </>
+          )}
+        </Card>
+        <Card title="Weekly Forecast Breakdown" resultType="Forecasted">
+          {months.length ? (
+            <>
+              <label className="forecast-month-control">
+                Forecast month
+                <select
+                  aria-label="Forecast month"
+                  value={selectedMonth}
+                  onChange={(event) => setMonth(event.target.value)}
+                >
+                  {months.map((key) => (
+                    <option key={key} value={key}>
+                      {monthLabel(key)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="forecast-week-caption">
+                Week beginning · {regional ? "allocated sales" : "forecast"}{" "}
+                (units)
+              </p>
+              <ul
+                className="forecast-week-list"
+                aria-label="Weekly forecast breakdown"
+              >
+                {visibleRows.map((row) => {
+                  const available = isAvailable(row.forecast);
+                  const width =
+                    available && monthMaximum > 0
+                      ? (Math.abs(row.forecast as number) / monthMaximum) * 100
+                      : 0;
+                  return (
+                    <li
+                      key={row.period}
+                      className={`forecast-week-row${available ? "" : " is-missing"}`}
+                    >
+                      <div className="forecast-week-labels">
+                        <time dateTime={row.period}>{row.period}</time>
+                        <strong>{salesQuantity(row.forecast)}</strong>
+                      </div>
+                      <div className="forecast-week-track" aria-hidden="true">
+                        {available && <span style={{ width: `${width}%` }} />}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="forecast-week-scale">
+                Bar lengths show quantity magnitude within this month.
+              </p>
+            </>
+          ) : (
+            <p className="muted">No forecast rows available.</p>
+          )}
+        </Card>
+      </div>
+      <Card title="Forecast to Simulation" resultType="Forecasted">
+        <dl className="forecast-workload-summary forecast-workload-flow">
+          <div>
+            <dt>
+              <TrendingUp size={17} aria-hidden="true" />
+              Forecasted Sales
+            </dt>
+            <dd>
+              {salesQuantity(forecast.demand, " units")}
+              <ArrowRight
+                className="forecast-flow-arrow"
+                size={19}
+                aria-hidden="true"
+              />
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <PackageCheck size={17} aria-hidden="true" />
+              Simulation Eligibility
+            </dt>
+            <dd>
+              {salesQuantity(forecast.simulationEligibleProducts)} of{" "}
+              {salesQuantity(forecast.products)} products
+              <ArrowRight
+                className="forecast-flow-arrow"
+                size={19}
+                aria-hidden="true"
+              />
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <Boxes size={17} aria-hidden="true" />
+              Estimated Fulfillment Workload
+            </dt>
+            <dd
+              className={
+                forecast.simulationEligibleProducts === 0
+                  ? "forecast-ineligible"
+                  : undefined
+              }
+            >
+              {forecast.simulationEligibleProducts === 0 ? (
+                <>
+                  <span>Not eligible for simulation</span>
+                  <small>
+                    No simulation-eligible products in the selected scope.
+                  </small>
+                </>
+              ) : (
+                fulfillmentWorkload(forecast)
+              )}
+            </dd>
+          </div>
+        </dl>
+        <p className="forecast-flow-note">
+          Selected forecast view · Eligibility identifies included products;
+          workload also reflects backend quantity and location allocations.
+        </p>
+        <p className="forecast-flow-note">
+          Stored comparisons retain the same original workload for both
+          configurations. Changing forecast filters does not rerun the stored
+          simulation.
+        </p>
+        <details className="forecast-technical">
+          <summary>Technical Details</summary>
+          <dl className="details forecast-context">
+            <div>
+              <dt>Forecast run ID</dt>
+              <dd>{forecastRunId || "Not available"}</dd>
+            </div>
+            <div>
+              <dt>Forecast period</dt>
+              <dd>{forecast.filters.period || "Not available"}</dd>
+            </div>
+            <div>
+              <dt>Allocation / location</dt>
+              <dd>{forecast.filters.region || "Not available"}</dd>
+            </div>
+            <div>
+              <dt>Historical training coverage</dt>
+              <dd>Not available</dd>
+            </div>
+            {historicalPeriods.length > 0 && (
+              <div>
+                <dt>Historical observations shown</dt>
+                <dd>
+                  {historicalPeriods[0]} →{" "}
+                  {historicalPeriods[historicalPeriods.length - 1]}
+                </dd>
+              </div>
+            )}
+          </dl>
+          <p className="forecast-reference">
+            Forecast reference: {forecast.id || "Not available"}
+          </p>
+        </details>
+        <div className="card-bottom">
+          <Link className="secondary" to="/simulation">
+            View Stored Simulation <ArrowRight size={16} />
+          </Link>
+        </div>
+      </Card>
+    </>
+  );
+}
+
 export default function SalesForecast() {
   const { filters, setFilters, catalog, forecast: f } = useAnalysisContext();
   const [draft, setDraft] = useState(filters);
-  const selectedPerformance = f.data?.performance.find(
-    (model) => model.model === f.data?.selectedModel,
-  );
-  const historicalPeriods =
-    f.data?.series
-      .filter((row) => isAvailable(row.historical))
-      .map((row) => row.period) ?? [];
-  const forecastPeriods =
-    f.data?.series
-      .filter((row) => isAvailable(row.forecast))
-      .map((row) => row.period) ?? [];
-  const forecastRunId = /^forecast-run-(\d+):/.exec(f.data?.id ?? "")?.[1];
   useEffect(() => setDraft(filters), [filters]);
   const controls = [
     {
@@ -45,16 +407,12 @@ export default function SalesForecast() {
     },
   ] as const;
   return (
-    <>
-      <PageHeader
-        eyebrow="FORECASTING"
-        title="Sales Forecast"
-        description="Review sales quantity forecasts, model accuracy, and estimated fulfillment workload."
-      />
+    <div className="sales-forecast-page">
+      <PageHeader eyebrow="FORECASTING" title="Sales Forecast" />
       <form
-        className="card filters"
-        onSubmit={(e) => {
-          e.preventDefault();
+        className="card filters forecast-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
           setFilters({ ...draft });
         }}
       >
@@ -65,8 +423,8 @@ export default function SalesForecast() {
               aria-label={control.label}
               value={draft[control.key]}
               disabled={!control.options.length || catalog.loading}
-              onChange={(e) =>
-                setDraft({ ...draft, [control.key]: e.target.value })
+              onChange={(event) =>
+                setDraft({ ...draft, [control.key]: event.target.value })
               }
             >
               {!control.options.length && (
@@ -84,7 +442,7 @@ export default function SalesForecast() {
             f.loading || !draft.period || !draft.product || !draft.region
           }
         >
-          Apply Filters
+          <SlidersHorizontal size={15} aria-hidden="true" /> Apply Filters
         </button>
       </form>
       {f.loading || f.error || !f.data ? (
@@ -95,290 +453,8 @@ export default function SalesForecast() {
           empty="No forecast available"
         />
       ) : (
-        <>
-          <Card title="Forecast scope">
-            <dl className="details forecast-context">
-              <div>
-                <dt>Selected product</dt>
-                <dd>{f.data.filters.product || "Not available"}</dd>
-              </div>
-              <div>
-                <dt>Selected region / location</dt>
-                <dd>{f.data.filters.region || "Not available"}</dd>
-              </div>
-              <div>
-                <dt>Forecast period</dt>
-                <dd>{f.data.filters.period || "Not available"}</dd>
-              </div>
-              <div>
-                <dt>Historical training coverage</dt>
-                <dd>Not available</dd>
-              </div>
-              {historicalPeriods.length > 0 && (
-                <div>
-                  <dt>Historical observations shown</dt>
-                  <dd>
-                    {historicalPeriods[0]} →{" "}
-                    {historicalPeriods[historicalPeriods.length - 1]}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <p className="muted">
-              Sales quantities are forecast at product level. Regional views use
-              historical-share allocation.
-            </p>
-          </Card>
-          <div className="stats three">
-            <Stat
-              label={
-                f.data.filters.region === "All Regions"
-                  ? "Forecasted Sales"
-                  : "Allocated Regional Sales"
-              }
-              value={salesQuantity(f.data.demand)}
-              note="Units · selected scope"
-            />
-            <Stat
-              label="Selected forecast model"
-              value={f.data.selectedModel || "Not available"}
-              note="Product-level selection"
-            />
-            <Stat
-              label="Forecast horizon"
-              value={salesQuantity(f.data.horizon, " weeks")}
-              note={f.data.filters.period}
-            />
-          </div>
-          <Card
-            title={
-              f.data.filters.region === "All Regions"
-                ? "Sales Forecast Outlook"
-                : "Regional Sales Allocation"
-            }
-            subtitle={
-              f.data.filters.region === "All Regions"
-                ? "Weekly forecast units"
-                : "Weekly units allocated using historical regional shares"
-            }
-          >
-            <ForecastChart forecast={f.data} />
-            <p className="table-note">
-              Historical Actual:{" "}
-              {historicalPeriods.length
-                ? "recorded observations shown"
-                : "Not available"}
-              . Validation/Test Prediction: Not available. Future Forecast:{" "}
-              {forecastPeriods.length
-                ? "forecasted sales shown"
-                : "Not available"}
-              .
-            </p>
-          </Card>
-          <div className="grid">
-            <Card
-              title="Model performance"
-              subtitle="Product-level rolling-origin validation"
-            >
-              <div className="stats forecast-accuracy">
-                <Stat
-                  label="MAE"
-                  value={accuracy(selectedPerformance?.mae)}
-                  note="Units · selected model"
-                />
-                <Stat
-                  label="RMSE"
-                  value={accuracy(selectedPerformance?.rmse)}
-                  note="Units · selected model"
-                />
-                <Stat
-                  label="MAPE"
-                  value={accuracy(selectedPerformance?.mape, true)}
-                  note="Selected model"
-                />
-                <Stat
-                  label="Forecast Bias"
-                  value={accuracy(selectedPerformance?.bias)}
-                  note={`${f.data.methodology.biasUnit || "Unit not available"} · selected model`}
-                />
-              </div>
-              {f.data.selectedModel === "Per-product selection" && (
-                <p className="muted">
-                  Select one product to view its selected model and accuracy.
-                </p>
-              )}
-              {f.data.performance.length ? (
-                <details>
-                  <summary>Compare evaluated models</summary>
-                  <div className="table-scroll">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Model</th>
-                          <th>MAE (units)</th>
-                          <th>RMSE (units)</th>
-                          <th>MAPE</th>
-                          <th>Forecast Bias ({f.data.methodology.biasUnit})</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {f.data.performance.map((model) => (
-                          <tr key={model.model}>
-                            <th>
-                              {model.model}
-                              {model.model === f.data!.selectedModel && (
-                                <small className="selected">Selected</small>
-                              )}
-                            </th>
-                            <td>{accuracy(model.mae)}</td>
-                            <td>{accuracy(model.rmse)}</td>
-                            <td>{accuracy(model.mape, true)}</td>
-                            <td>{accuracy(model.bias)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    <p className="table-note">
-                      {f.data.methodology.biasDefinition ||
-                        "Bias definition not available"}
-                    </p>
-                  </div>
-                </details>
-              ) : (
-                <p className="muted">
-                  {f.data.products > 1
-                    ? "Select a product to view validation metrics."
-                    : "Accuracy metrics are not available; history sufficiency cannot be confirmed from this response."}
-                </p>
-              )}
-            </Card>
-            <Card
-              title={
-                f.data.filters.region === "All Regions"
-                  ? "Forecast breakdown"
-                  : "Regional allocation breakdown"
-              }
-              subtitle="Weekly sales quantity"
-              resultType="Forecasted"
-            >
-              <details>
-                <summary>Weekly forecast quantities</summary>
-                <div
-                  className="table-scroll forecast-breakdown"
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Weekly forecast breakdown"
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Week</th>
-                        <th className="numeric">
-                          {f.data.filters.region === "All Regions"
-                            ? "Forecast (units)"
-                            : "Allocated sales (units)"}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {!f.data.series.some((s) => s.forecast !== undefined) && (
-                        <tr>
-                          <td colSpan={2}>No data available</td>
-                        </tr>
-                      )}
-                      {f.data.series
-                        .filter((s) => s.forecast !== undefined)
-                        .map((s) => (
-                          <tr key={s.period}>
-                            <th>{s.period}</th>
-                            <td className="numeric">
-                              {salesQuantity(s.forecast)}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            </Card>
-          </div>
-          <Card
-            title="Forecast → Estimated Fulfillment Workload"
-            resultType="Forecasted"
-          >
-            <p>
-              Sales forecasts are transformed into simulation-eligible
-              quantities and location allocations. This workload is used to
-              evaluate both distribution configurations.
-            </p>
-            <dl className="details forecast-context">
-              <div>
-                <dt>Forecast run ID</dt>
-                <dd>{forecastRunId || "Not available"}</dd>
-              </div>
-              <div>
-                <dt>Forecast period</dt>
-                <dd>{f.data.filters.period || "Not available"}</dd>
-              </div>
-              <div>
-                <dt>Estimated fulfillment workload · selected scope</dt>
-                <dd>
-                  {fulfillmentWorkload(f.data)}
-                </dd>
-              </div>
-              <div>
-                <dt>Simulation-eligible products</dt>
-                <dd>
-                  {salesQuantity(f.data.simulationEligibleProducts)} of{" "}
-                  {salesQuantity(f.data.products)}
-                </dd>
-              </div>
-              <div>
-                <dt>Allocation / location</dt>
-                <dd>{f.data.filters.region || "Not available"}</dd>
-              </div>
-            </dl>
-            {f.data.id && (
-              <p className="muted forecast-reference">
-                Forecast reference: {f.data.id}
-              </p>
-            )}
-            <p className="muted">
-              This is the selected forecast view. Stored comparisons retain
-              their original workload; applying filters does not execute a
-              simulation or pass a new workload to an existing run.
-            </p>
-            <div className="card-bottom">
-              <Link className="secondary" to="/simulation">
-                View Stored Simulation <ArrowRight size={16} />
-              </Link>
-            </div>
-          </Card>
-          <ForecastMethodology forecast={f.data} />
-          {f.data.productModels.length > 1 && (
-            <Card title="Product model selections">
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      <th>Selected model</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {f.data.productModels.map((p) => (
-                      <tr key={p.product}>
-                        <th>{p.product}</th>
-                        <td>{p.model}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
-        </>
+        <ForecastResults key={f.data.id} forecast={f.data} />
       )}
-    </>
+    </div>
   );
 }
