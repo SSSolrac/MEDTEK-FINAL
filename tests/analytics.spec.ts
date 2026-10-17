@@ -32,12 +32,12 @@ async function api(page: Page, evidence: () => any) {
   });
   return calls;
 }
-test("historical dashboard preserves all monthly, regional, category and source values across viewport sizes", async ({
-  page,
-}, testInfo) => {
-  let evidence = analyticsResponse();
-  const calls = await api(page, () => evidence);
-  for (const width of [1440, 768, 390]) {
+for (const width of [1440, 768, 390]) {
+  test(`historical dashboard preserves all monthly, regional, category and source values at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    let evidence = analyticsResponse();
+    const calls = await api(page, () => evidence);
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/historical");
     await expect(page.locator("main h2")).toHaveText([
@@ -170,35 +170,37 @@ test("historical dashboard preserves all monthly, regional, category and source 
       path: testInfo.outputPath(`historical-${width}.png`),
       fullPage: true,
     });
-  }
-  const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download source evidence" }).click();
-  const file = await downloaded;
-  expect(file.suggestedFilename()).toBe(
-    "medtek_historical_source_evidence.json",
-  );
-  const data = JSON.parse(await readFile((await file.path())!, "utf8"));
-  expect(data).toMatchObject(evidence);
-  expect(data.sources).toEqual(evidence.sources);
-  expect(data.quality.notes).toEqual(evidence.quality.notes);
-  const analyticsCall = calls.find(
-    (call) => new URL(call.url).pathname === "/api/analytics",
-  )!;
-  const simulationCall = calls.find(
-    (call) => new URL(call.url).pathname === "/api/simulation/runs/latest",
-  )!;
-  expect(new URL(analyticsCall.url).origin).toBe(
-    new URL(simulationCall.url).origin,
-  );
-  expect(calls.every((call) => call.method === "GET")).toBeTruthy();
-  evidence = analyticsResponse({ multiplier: 2 });
-  await page.reload();
-  await expect(
-    card(page, "Historical Sales Trend")
-      .locator(".historical-accessible-values li")
-      .first(),
-  ).toContainText("2.5 units");
-});
+    const downloaded = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Download source evidence" })
+      .click();
+    const file = await downloaded;
+    expect(file.suggestedFilename()).toBe(
+      "medtek_historical_source_evidence.json",
+    );
+    const data = JSON.parse(await readFile((await file.path())!, "utf8"));
+    expect(data).toMatchObject(evidence);
+    expect(data.sources).toEqual(evidence.sources);
+    expect(data.quality.notes).toEqual(evidence.quality.notes);
+    const analyticsCall = calls.find(
+      (call) => new URL(call.url).pathname === "/api/analytics",
+    )!;
+    const simulationCall = calls.find(
+      (call) => new URL(call.url).pathname === "/api/simulation/runs/latest",
+    )!;
+    expect(new URL(analyticsCall.url).origin).toBe(
+      new URL(simulationCall.url).origin,
+    );
+    expect(calls.every((call) => call.method === "GET")).toBeTruthy();
+    evidence = analyticsResponse({ multiplier: 2 });
+    await page.reload();
+    await expect(
+      card(page, "Historical Sales Trend")
+        .locator(".historical-accessible-values li")
+        .first(),
+    ).toContainText("2.5 units");
+  });
+}
 test("historical missing sections, zero quantities, small categories and partial months remain honest", async ({
   page,
 }) => {

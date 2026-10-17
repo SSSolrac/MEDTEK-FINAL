@@ -226,8 +226,12 @@ test("comparison stays concise and preserves missing values and approved compone
     page.getByRole("link", { name: "View Technical Details" }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Readiness & Assumptions", exact: true }),
+    page.getByRole("heading", { name: "Data & Assumptions", exact: true }),
   ).toBeVisible();
+  await expect(page.locator("main")).toContainText(
+    "Forecasting & Simulation Configuration",
+  );
+  await expect(page.locator("main")).toContainText("Distribution Networks");
 });
 
 test("complete TLC values enable deltas and tradeoff; provisional totals and missing service cannot", async ({
@@ -467,7 +471,7 @@ test("simulation scopes input evidence to its run, aligns eligibility, and displ
     stored.status = raw;
     await page.reload();
     await expect(
-      card(page, "Simulation Overview").getByRole("status"),
+      card(page, "Simulation Overview").locator('.run-state[role="status"]'),
     ).toHaveText(label);
     await expect(page.locator("progress")).toHaveCount(0);
   }
