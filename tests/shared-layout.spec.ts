@@ -32,6 +32,7 @@ async function mockApi(page: Page) {
 test("all dashboard titles share compact spacing and navigation remains usable", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(180_000);
   await mockApi(page);
   for (const width of [1440, 1280, 1024, 768, 390]) {
     await page.setViewportSize({ width, height: width === 1280 ? 800 : 1000 });

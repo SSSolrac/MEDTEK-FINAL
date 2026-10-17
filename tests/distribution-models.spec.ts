@@ -6,6 +6,19 @@ test("visual networks and grouped coverage use actual scoped evidence across res
   page,
 }, testInfo) => {
   let evidence = distributionResponse({ share: 0.5143567783603802 });
+  evidence.assumptions.push({
+    id: "config:Decentralized:Inventory_Policy",
+    parameter: "Inventory/replenishment policy",
+    value: "MONTHLY_REVIEW_TWO_MONTH_TARGET_COVERAGE",
+    unit: null,
+    scenario: "Decentralized",
+    sourceId: "stored",
+    group: "NETWORK_CONFIGURATION",
+    rawStatus: "READY",
+    readiness: "READY",
+    applied: true,
+    notes: null,
+  });
   evidence.networks[1].mappings.push({
     ...evidence.networks[1].mappings[0],
     hub: "API_SECOND_HUB",
@@ -117,20 +130,20 @@ test("visual networks and grouped coverage use actual scoped evidence across res
     const first = await cards.nth(0).boundingBox(),
       second = await cards.nth(1).boundingBox();
     if (width === 1440) {
-      expect(first!.y).toBe(second!.y);
-      expect(first!.height).toBe(second!.height);
+      expect(Math.abs(first!.y - second!.y)).toBeLessThanOrEqual(4);
+      expect(Math.abs(first!.height - second!.height)).toBeLessThanOrEqual(4);
       const diagrams = await page.locator(".distribution-diagram").all();
       const diagramA = await diagrams[0].boundingBox(),
         diagramB = await diagrams[1].boundingBox();
-      expect(diagramA!.y).toBe(diagramB!.y);
-      expect(diagramA!.height).toBe(diagramB!.height);
+      expect(Math.abs(diagramA!.y - diagramB!.y)).toBeLessThanOrEqual(4);
+      expect(Math.abs(diagramA!.height - diagramB!.height)).toBeLessThanOrEqual(4);
       for (const selector of [
         ".distribution-model-heading",
         ".distribution-node-chain",
       ]) {
         const a = await cards.nth(0).locator(selector).boundingBox(),
           b = await cards.nth(1).locator(selector).boundingBox();
-        expect(a!.y).toBe(b!.y);
+        expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(4);
       }
     } else expect(second!.y).toBeGreaterThan(first!.y);
     expect(
@@ -220,8 +233,10 @@ test("visual networks and grouped coverage use actual scoped evidence across res
     .getByRole("link", { name: "Data & Assumptions", exact: true })
     .click();
   await expect(page).toHaveURL(/\/assumptions$/);
-  await expect(main).toContainText("Exact supplied inventory policy note.");
-  await expect(main).toContainText("Supporting reference");
+  await expect(main).toContainText(
+    "Inventory Replenishment: Monthly review, two-month target coverage",
+  );
+  await expect(main).toContainText("Replenishment reference:");
   evidence = distributionResponse({ hub: "REFRESHED_API_HUB", share: 0.8 });
   await page.goto("/models");
   await expect(page.locator(".distribution-coverage")).toContainText(

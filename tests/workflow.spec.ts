@@ -160,13 +160,13 @@ test("unavailable backend never grants access or fakes registration", async ({
   ).toHaveCount(0);
 });
 
-test("all eight pages show clean empty states at desktop, tablet and mobile sizes", async ({
-  page,
-}) => {
-  await api(page, true);
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  for (const width of [1440, 768, 390]) {
+for (const width of [1440, 768, 390]) {
+  test(`all eight pages show clean empty states at ${width}px`, async ({
+    page,
+  }) => {
+    await api(page, true);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
     await page.setViewportSize({ width, height: 900 });
     for (const route of [
       "/",
@@ -200,14 +200,14 @@ test("all eight pages show clean empty states at desktop, tablet and mobile size
         page.getByText(/illustrative|demo workspace|periodic review/i),
       ).toHaveCount(0);
     }
-  }
-  await page.goto("/forecast");
-  await expect(
-    page.getByRole("button", { name: "Apply Filters" }),
-  ).toBeDisabled();
-  await expect(page.getByLabel("Product", { exact: true })).toBeDisabled();
-  expect(errors).toEqual([]);
-});
+    await page.goto("/forecast");
+    await expect(
+      page.getByRole("button", { name: "Apply Filters" }),
+    ).toBeDisabled();
+    await expect(page.getByLabel("Product", { exact: true })).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+}
 
 test("data errors retain FastAPI detail and can be retried", async ({
   page,
