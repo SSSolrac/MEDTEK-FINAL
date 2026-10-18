@@ -660,10 +660,9 @@ def main():
         "--allow-provisional-customer-transport-cost",
         action="store_true",
         help=(
-            "Allow the prepared customer-delivery cost model to enter TLC. "
-            "Historical origin+mode evidence remains first priority; missing LAND "
-            "costs use the prepared 2GO fallback and documented project assumptions. "
-            "Default is OFF until the team/adviser approves this modeling layer."
+            "Retained for compatibility. Customer-delivery costs remain "
+            "provisional diagnostics; this flag does not approve shipment "
+            "conversion or historical reference suitability for strict TLC."
         ),
     )
 
@@ -1229,8 +1228,9 @@ def main():
         "first-5-kg base band as a flagged lower-bound cost."
     )
     print(
-        "- Use --allow-provisional-customer-transport-cost only after the "
-        "team/adviser accepts this customer-transport modeling layer for TLC."
+        "- Customer-delivery costs remain provisional pending documented "
+        "shipment conversion and reference-suitability review. The legacy "
+        "--allow-provisional-customer-transport-cost flag cannot approve TLC."
     )
     print(
         "- Resource utilization remains NOT_READY until a defensible "

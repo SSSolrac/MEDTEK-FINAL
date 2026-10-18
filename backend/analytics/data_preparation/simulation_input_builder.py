@@ -11,6 +11,7 @@ import pandas as pd
 
 from app.data_loader import load_multi_year_sales
 from services.governed_assumptions import read_existing_register, merge_governed_assumptions
+from analytics.data_preparation.billing_provenance import PROVENANCE_COLUMNS
 
 
 # ============================================================
@@ -1562,12 +1563,12 @@ def build_satellite_product_policy(
     MedTek supplied the business rule, but did not supply a numeric
     definition of fast-moving. Until an exact list/cutoff is provided,
     the backend uses a transparent model-design proxy based only on
-    2025 historical records:
+    ACTUAL 2025 records:
 
       Consumable AND positive eligible sales in >= N distinct months.
 
-    Default N = 9. Earlier historical years are not used to decide
-    current satellite stocking eligibility.
+    Default N = 9. Synthetic 2021-2024 records are intentionally not
+    used to decide current satellite stocking eligibility.
 
     If SATELLITE_ELIGIBILITY_APPROVED.csv exists, its explicit product
     flags override the proxy.
@@ -2680,6 +2681,17 @@ def build_route_parameter_master() -> pd.DataFrame:
         "Parameter_Source": "3PL_BILLING",
     })
 
+    # Availability of a positive cost remains separate from evidence suitability.
+    # Legacy references lack provenance: unknown counts must not become zeros.
+    for column in PROVENANCE_COLUMNS:
+        p_out[column] = three_pl[column] if column in three_pl else (
+            "MISSING_DOCUMENT_PROVENANCE"
+            if column == "Customer_Delivery_Evidence_Review_Status" else np.nan
+        )
+    p_out["Customer_Delivery_Evidence_Review_Status"] = p_out[
+        "Customer_Delivery_Evidence_Review_Status"
+    ].fillna("MISSING_DOCUMENT_PROVENANCE")
+
     out = pd.concat(
         [st_out, p_out],
         ignore_index=True,
@@ -2740,6 +2752,7 @@ def build_route_parameter_master() -> pd.DataFrame:
             "Route_Ready_Flag",
             "Cost_Ready_Flag",
             "Lead_Time_Ready_Flag",
+            *PROVENANCE_COLUMNS,
         ]
     ].sort_values(
         [

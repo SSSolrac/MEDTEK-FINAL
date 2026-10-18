@@ -6,6 +6,38 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analytics.data_preparation.billing_provenance import PROVENANCE_COLUMNS
+
+
+SHIPMENT_PROXY_BASIS = "Order_ID x Product_ID x Region x Hub_ID x Transport_Mode"
+CUSTOMER_COST_REVIEW_BLOCKER = (
+    "Customer-delivery costing uses one historical or 2GO charge per logical "
+    "shipment proxy (" + SHIPMENT_PROXY_BASIS + "). Weekly forecast-demand "
+    "records are not validated billable shipments. Shipment conversion and "
+    "historical reference suitability require documented MedTek/adviser review; "
+    "the provisional-cost flag does not establish approval."
+)
+
+
+def _delivery_reference_provenance(match: pd.DataFrame) -> dict[str, Any]:
+    """Retain individual route/provider evidence without pooling subset medians."""
+    columns = [c for c in (
+        "Route_ID", "Origin", "Destination", "Logistics_Provider",
+        "Historical_Shipment_Count", *PROVENANCE_COLUMNS,
+    ) if c in match]
+    complete = all(c in match for c in PROVENANCE_COLUMNS)
+    if complete:
+        complete = bool(match[list(PROVENANCE_COLUMNS[:4])].notna().all().all())
+    return {
+        "Historical_Document_Provenance_JSON": match[columns].to_json(orient="records"),
+        "Customer_Delivery_Evidence_Review_Status": (
+            "REVIEW_REQUIRED_DOCUMENT_PROVENANCE" if complete
+            else "MISSING_OR_INCOMPLETE_DOCUMENT_PROVENANCE"
+        ),
+        "Shipment_Proxy_Basis": SHIPMENT_PROXY_BASIS,
+        "Shipment_Conversion_Status": "UNVALIDATED_LOGICAL_SHIPMENT_PROXY",
+    }
+
 
 CENTRALIZED = "CENTRALIZED"
 DECENTRALIZED = "DECENTRALIZED"
@@ -1105,7 +1137,8 @@ def _customer_delivery_cost_proxy(
     LAND movements without a historical origin+mode reference use the
     prepared 2GO rate card after logical-shipment consolidation.
 
-    The result remains provisional unless allow_provisional_proxy=True.
+    The result remains provisional. allow_provisional_proxy is retained for
+    caller compatibility; it is not evidence of methodological approval.
     """
 
     if (
@@ -1128,15 +1161,11 @@ def _customer_delivery_cost_proxy(
 
     if deliveries.empty:
         return (
-            0.0 if allow_provisional_proxy else None,
+            None,
             0.0,
-            (
-                "READY_NO_DELIVERIES"
-                if allow_provisional_proxy
-                else "PROVISIONAL_NO_DELIVERIES"
-            ),
+            "PROVISIONAL_NO_DELIVERIES",
             [],
-            [],
+            [CUSTOMER_COST_REVIEW_BLOCKER],
         )
 
     needed = {
@@ -1660,6 +1689,12 @@ def _customer_delivery_cost_proxy(
                         "before the 2GO charge was applied. "
                         + previous_notes
                     ).strip()
+                    item["Shipment_Proxy_Basis"] = SHIPMENT_PROXY_BASIS
+                    item["Shipment_Conversion_Status"] = "UNVALIDATED_LOGICAL_SHIPMENT_PROXY"
+                    item["Customer_Delivery_Evidence_Review_Status"] = "NOT_APPLICABLE_2GO_RATE_CARD"
+                    # Keep fallback arithmetic and weight diagnostics intact.
+                    if str(item.get("Status", "")).startswith("READY"):
+                        item["Status"] = "PROVISIONAL_2GO_SHIPMENT_PROXY"
 
                 if two_go_total is not None:
                     provisional_total += float(
@@ -1758,11 +1793,8 @@ def _customer_delivery_cost_proxy(
                 "Cost_PHP": float(
                     extended
                 ),
-                "Status": (
-                    "READY_APPROVED_PROXY"
-                    if allow_provisional_proxy
-                    else "PROVISIONAL_MODEL_PROXY"
-                ),
+                "Status": "PROVISIONAL_MODEL_PROXY",
+                **_delivery_reference_provenance(match),
                 "Cost_Basis": (
                     cost_basis_scope
                     + "__"
@@ -1783,16 +1815,7 @@ def _customer_delivery_cost_proxy(
             ),
             "NOT_READY_INCOMPLETE_CUSTOMER_COST_COVERAGE",
             detail,
-            blockers,
-        )
-
-    if allow_provisional_proxy:
-        return (
-            float(provisional_total),
-            float(provisional_total),
-            "READY_APPROVED_CUSTOMER_COST_MODEL",
-            detail,
-            [],
+            [*blockers, CUSTOMER_COST_REVIEW_BLOCKER],
         )
 
     return (
@@ -1800,7 +1823,7 @@ def _customer_delivery_cost_proxy(
         float(provisional_total),
         "PROVISIONAL_CUSTOMER_COST_MODEL_NEEDS_APPROVAL",
         detail,
-        [],
+        [CUSTOMER_COST_REVIEW_BLOCKER],
     )
 
 def _holding_cost(
@@ -3138,13 +3161,9 @@ def build_cost_summary(
                 "TLC_Blockers":
                     tlc_blockers,
                 "Customer_Transport_Proxy_Approved_Flag":
-                    bool(
-                        allow_provisional_customer_transport
-                    ),
+                    False,
                 "Customer_Transport_Model_Approved_Flag":
-                    bool(
-                        allow_provisional_customer_transport
-                    ),
+                    False,
                 "Notes": (
                     "COGS itself is excluded from TLC. Historical customer-delivery "
                     "cost remains first priority; missing LAND origin+mode costs use the "

@@ -3333,6 +3333,10 @@ class MedTekSimulation:
     # ------------------------------------------------------------------
 
     def schedule_all_demand(self) -> None:
+        # Each Order_ID identifies a weekly Product x Region demand record.
+        # It does not assert a physical dispatch, invoice, or billable shipment.
+        # Costing consolidates fulfillment fragments using this demand ID; a
+        # validated demand-to-shipment mapping is still required for strict TLC.
         for order_number, (_, row) in enumerate(
             self.demand.iterrows(),
             start=1,
