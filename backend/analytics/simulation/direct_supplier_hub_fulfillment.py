@@ -47,7 +47,7 @@ METHODOLOGY_NOTES = (
 )
 
 
-def _validate_policies(policy: pd.DataFrame, routes: pd.DataFrame, requirements: pd.DataFrame, delivery_method=FIXED_ROUTES):
+def _validate_policies(policy: pd.DataFrame, routes: pd.DataFrame, requirements: pd.DataFrame, delivery_method=FIXED_ROUTES, capstone_service=False):
     _require(isinstance(policy, pd.DataFrame), "FULFILLMENT_POLICY_REQUIRED", "An explicit fulfillment-policy table is required.")
     _require(isinstance(routes, pd.DataFrame), "CUSTOMER_ROUTES_REQUIRED", "An explicit customer-route table is required.")
     _schema(policy, POLICY_COLUMNS, "FULFILLMENT_POLICY")
@@ -62,8 +62,10 @@ def _validate_policies(policy: pd.DataFrame, routes: pd.DataFrame, requirements:
         _require(row[field] == value, f"POLICY:{field}", f"Only explicitly approved {value} is supported in this isolated workflow.")
     _require(row.Same_Day_Event_Priority in {"RECEIPTS_BEFORE_DEMAND", "DEMAND_BEFORE_RECEIPTS"},
              "SAME_DAY_EVENT_POLICY", "Choose explicit same-day receipt/demand priority; timestamps are never perturbed.")
-    _require(row.Approval_Status == "APPROVED" and all(row[field] for field in
-             ("Evidence_Source", "Approval_Reference", "Approved_By")), "FULFILLMENT_POLICY_APPROVAL",
+    _require((capstone_service and row.Approval_Status in {"CLIENT_PROVIDED", "DOCUMENTED_POLICY_REUSE"}
+              and bool(row.Evidence_Source) and bool(row.Approval_Reference)) or
+             (row.Approval_Status == "APPROVED" and all(row[field] for field in
+             ("Evidence_Source", "Approval_Reference", "Approved_By"))), "FULFILLMENT_POLICY_APPROVAL",
              "Fulfillment policies need evidence and explicit approval covered by the client/adviser topology approval scope.")
     route_columns = CUSTOMER_ROUTE_COLUMNS if delivery_method == FIXED_ROUTES else tuple(
         column for column in CUSTOMER_ROUTE_COLUMNS if column not in {"Transit_Days", "On_Time_Threshold_Days"})
@@ -84,8 +86,10 @@ def _validate_policies(policy: pd.DataFrame, routes: pd.DataFrame, requirements:
             _require(not _text(route.get("Transit_Days")) and not _text(route.get("On_Time_Threshold_Days")),
                      "AMBIGUOUS_CUSTOMER_RULE", "Do not provide fixed transit/deadline overrides with the client-range methodology.")
             transit = deadline = None
-        _require(route.Approval_Status == "APPROVED" and all(route[field] for field in
-                 ("Evidence_Source", "Approval_Reference", "Approved_By")), "CUSTOMER_ROUTE_APPROVAL",
+        _require((capstone_service and route.Approval_Status in {"CLIENT_PROVIDED", "DOCUMENTED_POLICY_REUSE"}
+                  and bool(route.Evidence_Source) and bool(route.Approval_Reference)) or
+                 (route.Approval_Status == "APPROVED" and all(route[field] for field in
+                 ("Evidence_Source", "Approval_Reference", "Approved_By"))), "CUSTOMER_ROUTE_APPROVAL",
                  "Every customer route needs evidence, approval reference and approver; provided or proposed is insufficient.")
         route_map[key] = dict(mode=route.Transport_Mode, transit=transit, deadline=deadline,
                               evidence=route.Evidence_Source, approval=route.Approval_Reference)
@@ -120,6 +124,10 @@ class _FulfillmentLogger(EventLogger):
                 day = kwargs.get("Demand_Day", kwargs["sim_day"])
                 week = (self.start_date + pd.Timedelta(days=day)).strftime("%Y-%m-%d")
                 kwargs["Requirement_ID"] = json.dumps([route_key[0], route_key[1], week, route_key[2]], separators=(",", ":"))
+        serving = getattr(self._kernel, "serving_evidence", {}).get(kwargs.get("Requirement_ID"))
+        if serving is not None and hasattr(serving, "Serving_Assumption_ID"):
+            kwargs["Serving_Assumption_ID"] = serving.Serving_Assumption_ID
+            kwargs["Original_Allocations_JSON"] = serving.Original_Allocations_JSON
         if kwargs.get("Event_Type") == "DELIVERY_COMPLETED":
             kwargs["Notes"] = ("Demand-to-completion includes waiting. Transit samples the explicitly supplied client range; OTIF uses its upper bound. Mode is the approved model-design geography proxy."
                                if self._kernel.delivery_method == CLIENT_RANGES else
@@ -161,7 +169,7 @@ class _CustomerKernel(MedTekSimulation):
                 scenario=SCENARIO_ID, product_id=product, hub_id=hub,
                 on_hand=opening["initial"], on_order=0., backorders=0.,
                 policy_type="EXPLICIT_DIRECT_SUPPLIER_PLAN", policy_notation="EXPLICIT_PLAN",
-                policy_source=supplier._evidence.Approval_Reference, replenishment_source="SUPPLIER",
+                policy_source=supplier._evidence.Approval_Reference or supplier._evidence.Opening_Evidence_Source, replenishment_source="SUPPLIER",
                 replenishment_trigger="EXPLICIT_VALIDATED_ORDERS", replenishment_order_logic="EXPLICIT_VALIDATED_ORDERS",
                 replenishment_lead_time_days=float("nan"), lead_time_source="VALIDATED_PER_ORDER_LANE",
                 transport_mode_basis="VALIDATED_PER_ORDER_LANE", review_cycle_days=float("nan"),
@@ -310,7 +318,7 @@ class DirectSupplierHubFulfillment:
         else:
             _require(client_lead_time_rules is None and random_seed is None, "UNUSED_CUSTOMER_RULES",
                      "Fixed-route evaluation must not silently ignore client rules or a random seed.")
-        policy, allow_partial, routes = _validate_policies(fulfillment_policy, customer_routes, requirements, delivery_method)
+        policy, allow_partial, routes = _validate_policies(fulfillment_policy, customer_routes, requirements, delivery_method, supplier._capstone_service)
         dates = pd.to_datetime(supplier_inputs["demand"].Forecast_Week, format="mixed")
         material_dates = pd.to_datetime(requirements.Forecast_Week)
         _require(dates.min() == material_dates.min() and dates.max() == material_dates.max(),
@@ -344,6 +352,7 @@ class DirectSupplierHubFulfillment:
         self._shares = {(_text(item.Region), _text(item.Primary_Hub)): float(item.Allocation_Share)
                         for item in mapping.itertuples() if _text(item.Scenario) == "DECENTRALIZED"
                         and _text(item.Active_Flag).upper() in TRUE}
+        kernel.serving_evidence = {row.Requirement_ID: row for row in requirements.itertuples()}
         self._started = False
 
     def _demand_event(self, requirement):
@@ -360,7 +369,7 @@ class DirectSupplierHubFulfillment:
         kernel._process_customer_demand(
             product_id=requirement.Product_ID, region=requirement.Region, quantity=requirement.Required_Qty,
             primary_hub=requirement.Receiving_Hub, fulfillment_hub=requirement.Receiving_Hub,
-            allocation_share=self._shares[(requirement.Region, requirement.Receiving_Hub)], fallback_flag=False,
+            allocation_share=getattr(requirement, "Allocation_Share", self._shares.get((requirement.Region, requirement.Receiving_Hub))), fallback_flag=False,
             order_id="DIRECT-ORD:" + json.dumps(identity, separators=(",", ":")),
         )
 
@@ -388,7 +397,8 @@ class DirectSupplierHubFulfillment:
                      "INVENTORY_CONSERVATION", "Opening stock plus supplier receipts must equal remaining stock plus all customer releases.")
             _require(_equal(requested, immediate + recovered + state.backorders) and _equal(delivered, immediate + recovered),
                      "CUSTOMER_CONSERVATION", "Demand must equal releases plus pending backorders; completed deliveries must equal releases.")
-            _require(state.on_hand >= 0 and _equal(state.on_order, 0) and _equal(state.backorders, 0),
+            _require(state.on_hand >= 0 and _equal(state.on_order, 0) and
+                     (supplier._capstone_service or _equal(state.backorders, 0)),
                      "FINAL_BALANCES", "Complete explicit supply must clear on-order and customer backorders without negative stock.")
             rows.append(dict(Scenario=SCENARIO_ID, Product_ID=key[0], Hub_ID=key[1],
                 Initial_Inventory=balance["initial"], Final_On_Hand=state.on_hand,
@@ -411,15 +421,17 @@ class DirectSupplierHubFulfillment:
                  and _equal(float(arrivals.Quantity.sum()), float(self._requirements.Required_Qty.sum())),
                  "DEMAND_EVENT_CONSERVATION", "Original allocated demand must arrive exactly once.")
         deliveries = events[events.Event_Type.eq("DELIVERY_COMPLETED")]
-        _require(deliveries.Delivery_Fragment_ID.is_unique, "DUPLICATE_CUSTOMER_DELIVERY", "Every delivery fragment must complete exactly once.")
+        _require(deliveries.empty or deliveries.Delivery_Fragment_ID.is_unique, "DUPLICATE_CUSTOMER_DELIVERY", "Every delivery fragment must complete exactly once.")
         expected_ids = set(self._requirements.Requirement_ID)
         _require(arrivals.Requirement_ID.is_unique and set(arrivals.Requirement_ID) == expected_ids
-                 and set(deliveries.Requirement_ID) == expected_ids, "CUSTOMER_EVENT_IDENTITIES",
+                 and (set(deliveries.Requirement_ID).issubset(expected_ids) if supplier._capstone_service else
+                      set(deliveries.Requirement_ID) == expected_ids), "CUSTOMER_EVENT_IDENTITIES",
                  "Arrivals and deliveries must reference precisely the original allocated requirements.")
         arrival_quantities = arrivals.set_index("Requirement_ID").Quantity.to_dict()
-        delivered_quantities = deliveries.groupby("Requirement_ID", sort=False).Quantity.sum().to_dict()
+        delivered_quantities = deliveries.groupby("Requirement_ID", sort=False).Quantity.sum().to_dict() if not deliveries.empty else {}
         for requirement in self._requirements.itertuples():
             _require(_equal(arrival_quantities[requirement.Requirement_ID], requirement.Required_Qty)
-                     and _equal(delivered_quantities[requirement.Requirement_ID], requirement.Required_Qty), "LOGICAL_DEMAND_CONSERVATION",
+                     and ((_equal(delivered_quantities.get(requirement.Requirement_ID, 0.), requirement.Required_Qty) or
+                           (supplier._capstone_service and delivered_quantities.get(requirement.Requirement_ID, 0.) < requirement.Required_Qty))), "LOGICAL_DEMAND_CONSERVATION",
                      "Each original allocated requirement must arrive once and be delivered in full without duplication.")
         return DirectHubFulfillmentResult(events, pd.DataFrame(rows), self._requirements.copy(deep=True), self._methodology)

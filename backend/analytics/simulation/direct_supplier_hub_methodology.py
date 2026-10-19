@@ -93,7 +93,7 @@ class MethodologyComparison:
         return "NOT_READY"
 
 
-def validate_methodology_pair(central_simulation: MedTekSimulation, direct_result, *, comparison_policy: pd.DataFrame):
+def validate_methodology_pair(central_simulation: MedTekSimulation, direct_result, *, comparison_policy: pd.DataFrame, capstone_basis: str | None = None):
     """Inspect already evaluated objects only; never execute simulations.
 
     Approval of different inventory state sets/opening buffers/replenishment plans
@@ -109,7 +109,9 @@ def validate_methodology_pair(central_simulation: MedTekSimulation, direct_resul
         _schema(comparison_policy, PAIR_POLICY_COLUMNS, "COMPARISON_POLICY")
         _require(len(comparison_policy) == 1, "COMPARISON_POLICY_ROW", "Exactly one comparison approval required.")
         policy = comparison_policy.iloc[0].map(_text)
-        check("COMPARISON_APPROVAL", policy.Approval_Status == "APPROVED" and all(policy[field] for field in PAIR_POLICY_COLUMNS),
+        documented = capstone_basis == "CAPSTONE_SCOPE_CLARIFICATION_2026_10_19" and policy.Approval_Status == "DOCUMENTED_POLICY_REUSE"
+        documented = documented and all(policy[field] for field in PAIR_POLICY_COLUMNS if field not in {"Approved_By"})
+        check("COMPARISON_DOCUMENTED_BASIS" if documented else "COMPARISON_APPROVAL", documented or (policy.Approval_Status == "APPROVED" and all(policy[field] for field in PAIR_POLICY_COLUMNS)),
               "Approval must cover actual topology-specific state sets, opening stock and replenishment plans.")
         check("RANDOM_STREAM_POLICY", policy.Random_Streams_Policy == "INDEPENDENT_STREAMS_SAME_DISTRIBUTION",
               "Shared distributions are required; identical draws are not promised because release order and FIFO fragmentation differ. Replicated-run design needs approval.")

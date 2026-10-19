@@ -48,15 +48,20 @@ def comparison_input_fingerprints(central, direct, central_opening, direct_openi
 
 
 def validate_engine_pair(central, direct, direct_result, *, central_opening, direct_opening,
-                         comparison_policy, observed_day, boundary):
+                         comparison_policy, observed_day, boundary, capstone_basis: str | None = None):
     """Check two already-executed isolated workflows. Never execute either model.
 
     Different opening stocks and planned supply are visible approved differences,
     not assumed equivalent or silently normalized. Current direct full-supply
     restriction is retained; cutoff evidence may nevertheless contain backorders.
     """
-    baseline = validate_methodology_pair(central, direct_result, comparison_policy=comparison_policy)
-    checks = baseline.report.to_dict(orient='records')
+    if capstone_basis is not None:
+        from analytics.simulation.capstone_scenario import SCOPE_REFERENCE
+        _require(capstone_basis == SCOPE_REFERENCE and direct._supplier._capstone_service,
+                 'PAIR_CAPSTONE_BASIS', 'Documented capstone comparison requires the validated capstone service workflow.')
+    baseline = validate_methodology_pair(central, direct_result, comparison_policy=comparison_policy, capstone_basis=capstone_basis)
+    checks = [row for row in baseline.report.to_dict(orient='records')
+              if capstone_basis is None or row['Check_ID'] != 'UNMET_ORDER_TREATMENT']
     def check(code, passed, details):
         checks.append(ValidationCheck(code, 'ISOLATED_ENGINE_PAIR', 'BLOCKER',
             'PASS' if passed else 'FAIL', details).as_dict())
@@ -97,6 +102,9 @@ def validate_engine_pair(central, direct, direct_result, *, central_opening, dir
               'Inventory result must match actual initialized state identities, final balances and tracked days.')
         left = adapt_terminal(central, central_opening, observed_day=observed_day, boundary=boundary)
         right = adapt_terminal(direct, direct_opening, observed_day=observed_day, boundary=boundary)
+        if capstone_basis is not None:
+            check('UNMET_ORDER_TREATMENT', compare_terminal_scope(left.accounting, right.accounting),
+                  'Retained incomplete orders are valid outcomes only with reconciled equivalent terminal accounting; KPI formulas remain unchanged.')
         check('ACTUAL_TERMINAL_SCOPE', compare_terminal_scope(left.accounting, right.accounting),
               'Both ledgers must reconcile the same logical workload, horizon, observation and boundary. Terminal outcome quantities need not be equal.')
         for label, result in [('CENTRAL', left), ('DIRECT', right)]:

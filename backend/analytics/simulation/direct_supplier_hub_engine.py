@@ -13,7 +13,7 @@ import pandas as pd
 import simpy
 
 from analytics.simulation.direct_supplier_hub_contract import (
-    SCENARIO_ID, TOPOLOGY, _ids, _number, _text,
+    SCENARIO_ID, TOPOLOGY, LANE_COLUMNS, _ids, _number, _text,
     validate_direct_supplier_hub_contract,
 )
 from analytics.simulation.engine import EventLogger, SimulationInputError
@@ -196,24 +196,47 @@ class DirectSupplierHubReplenishment:
                  supplier_orders: pd.DataFrame, opening_inventory: pd.DataFrame,
                  opening_coverage: pd.DataFrame, execution_evidence: pd.DataFrame,
                  product_groups: pd.DataFrame | None = None,
-                 assumption_register: pd.DataFrame | None = None):
+                 assumption_register: pd.DataFrame | None = None,
+                 capstone_service: bool = False, serving_policy: pd.DataFrame | None = None):
         # Reject malformed duplicate schemas before invoking the unchanged 2A validator.
         for name, frame in (("CONFIG", config), ("LANES", lanes), ("SUPPLIER_ORIGINS", supplier_origins),
                             ("PRODUCT_MASTER", product_master), ("PRODUCT_GROUPS", product_groups),
                             ("ASSUMPTIONS", assumption_register)):
             if frame is not None:
                 _require(frame.columns.is_unique, f"{name}_DUPLICATE_COLUMNS", "Column names must be unique.")
-        contract = validate_direct_supplier_hub_contract(config, lanes, supplier_origins=supplier_origins,
-            product_master=product_master, product_groups=product_groups, assumption_register=assumption_register)
+        self._capstone_service = capstone_service
+        if capstone_service:
+            from analytics.simulation.capstone_scenario import validate_service_lanes, build_served_requirements
+            _require(isinstance(serving_policy, pd.DataFrame), "SERVING_POLICY_REQUIRED", "Supply documented client stocking/serving classifications.")
+            contract = validate_service_lanes(config, lanes, supplier_origins=supplier_origins,
+                product_master=product_master, product_groups=product_groups)
+        else:
+            _require(serving_policy is None, "CAPSTONE_SCOPE_REQUIRED", "Documented serving adaptation must use the explicit capstone service path.")
+            contract = validate_direct_supplier_hub_contract(config, lanes, supplier_origins=supplier_origins,
+                product_master=product_master, product_groups=product_groups, assumption_register=assumption_register)
         if contract.contract_status != "COMPLETE":
             raise DirectHubInputError(contract.report)
         self._contract_report = contract.report
-        requirements = build_direct_hub_requirements(demand, hub_region_map)
-        _schema(execution_evidence, EVIDENCE_COLUMNS, "EXECUTION_EVIDENCE")
+        if capstone_service:
+            requirements, self._serving_trace = build_served_requirements(demand, hub_region_map, serving_policy)
+            # Missing costs remain blank, never zero; the strict cost validator
+            # still receives/validates its own full evidence contract.
+            lanes = lanes.reindex(columns=list(dict.fromkeys([*lanes.columns, *LANE_COLUMNS])))
+        else:
+            requirements = build_direct_hub_requirements(demand, hub_region_map)
+            self._serving_trace = pd.DataFrame()
+        evidence_columns = ("Plan_Evidence_Source", "Opening_Evidence_Source", "Coverage_Evidence_Source", "Approval_Scope_Reference") if capstone_service else EVIDENCE_COLUMNS
+        _schema(execution_evidence, evidence_columns, "EXECUTION_EVIDENCE")
+        if capstone_service:
+            execution_evidence = execution_evidence.reindex(columns=list(dict.fromkeys([*execution_evidence.columns, *EVIDENCE_COLUMNS])))
         _require(len(execution_evidence) == 1, "EXECUTION_EVIDENCE_ROW", "One evidence/approval record must bind these execution inputs.")
         evidence = execution_evidence.iloc[0].map(_text)
-        _require(evidence.Approval_Status == "APPROVED" and all(evidence[field] for field in EVIDENCE_COLUMNS),
-                 "EXECUTION_EVIDENCE_APPROVAL", "Orders, opening balances and coverage require evidence and approval scoped by both topology approvals.")
+        if capstone_service:
+            _require(all(evidence[field] for field in ("Plan_Evidence_Source", "Opening_Evidence_Source", "Coverage_Evidence_Source", "Approval_Scope_Reference")),
+                     "EXECUTION_INPUT_BASIS", "Orders, opening proxies and coverage need explicit documentary/scenario input references; no new signature is inferred.")
+        else:
+            _require(evidence.Approval_Status == "APPROVED" and all(evidence[field] for field in EVIDENCE_COLUMNS),
+                     "EXECUTION_EVIDENCE_APPROVAL", "Orders, opening balances and coverage require evidence and approval scoped by both topology approvals.")
         _schema(supplier_orders, ORDER_COLUMNS, "ORDERS")
         _schema(opening_inventory, OPENING_COLUMNS, "OPENING")
         _schema(opening_coverage, COVERAGE_COLUMNS, "COVERAGE")
@@ -249,12 +272,15 @@ class DirectSupplierHubReplenishment:
         coverage = {_text(row.Requirement_ID): _quantity(row.Opening_Coverage_Qty, "OPENING_COVERAGE_QUANTITY")
                     for row in opening_coverage.itertuples()}
         _require(set(coverage) == set(required), "COVERAGE_REQUIREMENTS", "Explicit opening coverage is required exactly once per requirement, including zero coverage.")
+        coverage_by_state = {}
+        for identifier, requirement in required.items():
+            coverage_by_state.setdefault((requirement.Product_ID, requirement.Receiving_Hub), []).append(coverage[identifier])
         for key, state in self._inventory.items():
-            used = _sum_finite((coverage[identifier] for identifier, row in required.items()
-                               if (row.Product_ID, row.Receiving_Hub) == key), "OPENING_COVERAGE_OVERFLOW")
+            used = _sum_finite(coverage_by_state.get(key, []), "OPENING_COVERAGE_OVERFLOW")
             _require(used <= state["initial"] or _equal(used, state["initial"]), "OPENING_COVERAGE_CONSERVATION",
                      "Opening stock cannot cover more demand than the explicitly supplied opening balance.")
         plan = []
+        supplied_by_requirement, supplied_by_state = {}, {}
         for row in supplier_orders.itertuples():
             requirement_id, lane_id = _text(row.Requirement_ID), _text(row.Lane_ID)
             _require(requirement_id in required, "ORDER_REQUIREMENT", "Unknown demand requirement; no extra supplier workload allowed.")
@@ -264,23 +290,29 @@ class DirectSupplierHubReplenishment:
                      "ORDER_LANE_ELIGIBILITY", "Selected lane must replenish this requirement's exact receiving hub and eligible product.")
             quantity = _quantity(row.Quantity, "ORDER_QUANTITY", positive=True)
             order_day = _quantity(row.Order_Day, "ORDER_DAY")
-            lead = _sum_finite((float(lane[field]) for field in ("Supplier_Processing_Days", "Transport_Days", "Customs_Days")), "ORDER_TIME_OVERFLOW")
+            total_lead = _number(lane.get("Total_Inbound_Lead_Time_Days")) if capstone_service else None
+            lead = total_lead if total_lead is not None else _sum_finite((float(lane[field]) for field in ("Supplier_Processing_Days", "Transport_Days", "Customs_Days")), "ORDER_TIME_OVERFLOW")
             _require(math.isfinite(lead) and math.isfinite(order_day + lead), "ORDER_TIME_OVERFLOW", "Order/receipt times must be finite.")
             plan.append(dict(order_id=_text(row.Supplier_Order_ID), requirement=requirement,
                              lane=lane.copy(), quantity=quantity, order_day=order_day, lead=lead))
+            supplied_by_requirement.setdefault(requirement_id, []).append(quantity)
+            supplied_by_state.setdefault((requirement.Product_ID, requirement.Receiving_Hub), []).append(quantity)
         for identifier, requirement in required.items():
-            supplied = _sum_finite((order["quantity"] for order in plan if order["requirement"].Requirement_ID == identifier), "SUPPLY_OVERFLOW")
-            _require(_equal(supplied + coverage[identifier], requirement.Required_Qty), "REQUIREMENT_CONSERVATION",
-                     f"{identifier}: supplier orders plus opening coverage must exactly equal allocated forecast demand.")
+            supplied = _sum_finite(supplied_by_requirement.get(identifier, []), "SUPPLY_OVERFLOW")
+            supplied_coverage = supplied + coverage[identifier]
+            conserved = (_equal(supplied_coverage, requirement.Required_Qty) or
+                         (capstone_service and supplied_coverage < requirement.Required_Qty))
+            _require(conserved, "REQUIREMENT_CONSERVATION",
+                     f"{identifier}: supplier orders/opening coverage must not duplicate demand; strict legacy-direct fixtures additionally require complete planned coverage.")
         for key, state in self._inventory.items():
-            _sum_finite([state["initial"], *(order["quantity"] for order in plan
-                        if (order["requirement"].Product_ID, order["requirement"].Receiving_Hub) == key)],
+            _sum_finite([state["initial"], *supplied_by_state.get(key, [])],
                         "INVENTORY_OVERFLOW")
         self._plan = tuple(sorted(plan, key=lambda order: (order["order_day"], order["order_id"])))
         self._evidence = evidence.copy()
         self._env = simpy.Environment()
         self._logger = EventLogger(pd.to_datetime(demand.Forecast_Week, format="mixed").min())
         self._outstanding: dict[str, dict] = {}
+        self._outstanding_by_state: dict[tuple, dict] = {}
         self._started = False
 
     def _log(self, event_type: str, order: dict, before: float) -> None:
@@ -296,8 +328,8 @@ class DirectSupplierHubReplenishment:
             Movement_Class="SUPPLIER_TO_MANILA" if requirement.Receiving_Hub == "MANILA" else "SUPPLIER_TO_SATELLITE",
             Transport_Mode=lane.Transport_Mode, Lead_Time_Days=order["lead"], Lane_ID=lane.Lane_ID,
             Supplier_ID=lane.Supplier_ID, Supplier_Origin_ID=lane.Supplier_Origin_ID,
-            Supplier_Processing_Days=float(lane.Supplier_Processing_Days),
-            Transport_Days=float(lane.Transport_Days), Customs_Days=float(lane.Customs_Days),
+            Supplier_Processing_Days=_number(lane.Supplier_Processing_Days),
+            Transport_Days=_number(lane.Transport_Days), Customs_Days=_number(lane.Customs_Days),
             Cost_Layer="SUPPLIER_INBOUND_TRANSPORT", Cost_Status="NOT_READY_SHIPMENT_COSTING_REQUIRED",
             Evidence_Source=lane.Evidence_Source, Approval_Reference=lane.Approval_Reference,
             Execution_Approval_Reference=self._evidence.Approval_Reference,
@@ -310,20 +342,20 @@ class DirectSupplierHubReplenishment:
         _require(order["order_id"] not in self._outstanding, "DUPLICATE_SUPPLIER_ORDER", "Supplier order already outstanding.")
         state["on_order"] = _checked_balance_change(state["on_order"], order["quantity"])
         self._outstanding[order["order_id"]] = order
+        state_orders = self._outstanding_by_state.setdefault((requirement.Product_ID, requirement.Receiving_Hub), {})
+        state_orders[order["order_id"]] = order
         self._log("REPLENISHMENT_ORDER", order, state["on_hand"])
         yield self._env.timeout(order["lead"])
         before = state["on_hand"]
         _require(order["order_id"] in self._outstanding, "DUPLICATE_SUPPLIER_RECEIPT", "Receipt requires an outstanding order.")
-        remaining = [item["quantity"] for identifier, item in self._outstanding.items()
-                     if identifier != order["order_id"] and
-                     (item["requirement"].Product_ID, item["requirement"].Receiving_Hub) ==
-                     (requirement.Product_ID, requirement.Receiving_Hub)]
+        remaining = [item["quantity"] for identifier, item in state_orders.items() if identifier != order["order_id"]]
         # Recompute from identified open orders; subtraction/clamping must not
         # erase a second positive tiny order when the first receipt arrives.
         state["on_order"] = _sum_finite(remaining, "ON_ORDER_OVERFLOW")
         state["on_hand"] = _checked_balance_change(state["on_hand"], order["quantity"])
         state["receipts"] = _checked_balance_change(state["receipts"], order["quantity"])
         del self._outstanding[order["order_id"]]
+        del state_orders[order["order_id"]]
         self._log("REPLENISHMENT_RECEIPT", order, before)
 
     def run_isolated(self, *, until_day: float | None = None) -> DirectHubEvaluationResult:

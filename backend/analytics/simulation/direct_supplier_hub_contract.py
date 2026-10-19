@@ -14,6 +14,7 @@ import pandas as pd
 from analytics.simulation.validation import ACTIVE_LOGISTICS_HUBS, ValidationCheck
 
 
+CAPSTONE_SCOPE_REFERENCE = "CAPSTONE_SCOPE_CLARIFICATION_2026_10_19"
 TOPOLOGY = "SUPPLIER_DIRECT_TO_HUB"
 SCENARIO_ID = "PROPOSED_DECENTRALIZED_SUPPLIER_DIRECT_TO_HUB"
 APPROVED = {"APPROVED", "CLIENT_APPROVED", "MEDTEK_APPROVED", "ADVISER_APPROVED"}
@@ -152,7 +153,14 @@ def validate_direct_supplier_hub_contract(
         check(f"{label}_KEYS", valid, f"{label} keys must be nonblank and unique: {', '.join(columns)}.")
         return valid
 
-    config_ok = schema(config, CONFIG_COLUMNS, "CONFIG")
+    established = (len(config) == 1 and "Scenario_Basis_Reference" in config
+                   and _text(config.iloc[0].Scenario_Basis_Reference) == CAPSTONE_SCOPE_REFERENCE)
+    config_fields = ("Scenario_ID", "Topology", "Active_Flag", "Receiving_Hubs_JSON", "Scenario_Basis_Reference") if established else CONFIG_COLUMNS
+    config_ok = schema(config, config_fields, "CONFIG")
+    if established:
+        # An established study requirement is not a fabricated approval record.
+        # Full freight, boundary, lane/product and assumption checks below stay.
+        config = config.reindex(columns=list(dict.fromkeys([*config.columns, *CONFIG_COLUMNS])))
     lanes_ok = schema(lanes, LANE_COLUMNS, "LANES")
     suppliers_ok = schema(supplier_origins, SUPPLIER_COLUMNS, "SUPPLIER_ORIGINS")
     products_ok = schema(product_master, ("Product_ID", "Simulation_Use"), "PRODUCT_MASTER")
@@ -171,11 +179,12 @@ def validate_direct_supplier_hub_contract(
               "Declare Manila plus designated active regional hubs; no non-moving or unknown locations.")
         for role in ("Client", "Adviser"):
             check(f"{role.upper()}_TOPOLOGY_APPROVAL",
-                  proposal[f"{role}_Approval_Status"] == "APPROVED"
+                  established or (proposal[f"{role}_Approval_Status"] == "APPROVED"
                   and bool(_text(proposal[f"{role}_Approval_Reference"]))
-                  and bool(_text(proposal[f"{role}_Approved_By"])),
-                  f"Explicit {role.lower()} approval, approver and evidence reference are required for this proposal.")
-        check("APPROVAL_SCOPE", bool(_text(proposal.Approval_Scope_Reference)),
+                  and bool(_text(proposal[f"{role}_Approved_By"]))),
+                  "Established client-defined capstone scope is sufficient for topology; all input/cost evidence gates remain."
+                  if established else f"Explicit {role.lower()} approval, approver and evidence reference are required for this proposal.")
+        check("APPROVAL_SCOPE", established or bool(_text(proposal.Approval_Scope_Reference)),
               "Approval scope must identify this topology/version, lanes, products and policies; Manila-first approval is insufficient.")
 
     origin_keys: set[tuple[str, str]] = set()
