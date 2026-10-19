@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import json
 import math
 
+import numpy as np
 import pandas as pd
 from simpy.events import Event
 
@@ -20,6 +21,9 @@ from analytics.simulation.direct_supplier_hub_engine import (
 )
 from analytics.simulation.engine import EventLogger, InventoryState, MedTekSimulation, QTY_EPS
 from analytics.simulation.kpi import build_kpi_summary
+from analytics.simulation.direct_supplier_hub_methodology import (
+    CLIENT_RANGES, FIXED_ROUTES, rules_fingerprint, validated_customer_rules, workload_fingerprint,
+)
 
 
 POLICY_COLUMNS = (
@@ -43,7 +47,7 @@ METHODOLOGY_NOTES = (
 )
 
 
-def _validate_policies(policy: pd.DataFrame, routes: pd.DataFrame, requirements: pd.DataFrame):
+def _validate_policies(policy: pd.DataFrame, routes: pd.DataFrame, requirements: pd.DataFrame, delivery_method=FIXED_ROUTES):
     _require(isinstance(policy, pd.DataFrame), "FULFILLMENT_POLICY_REQUIRED", "An explicit fulfillment-policy table is required.")
     _require(isinstance(routes, pd.DataFrame), "CUSTOMER_ROUTES_REQUIRED", "An explicit customer-route table is required.")
     _schema(policy, POLICY_COLUMNS, "FULFILLMENT_POLICY")
@@ -61,15 +65,25 @@ def _validate_policies(policy: pd.DataFrame, routes: pd.DataFrame, requirements:
     _require(row.Approval_Status == "APPROVED" and all(row[field] for field in
              ("Evidence_Source", "Approval_Reference", "Approved_By")), "FULFILLMENT_POLICY_APPROVAL",
              "Fulfillment policies need evidence and explicit approval covered by the client/adviser topology approval scope.")
-    _schema(routes, CUSTOMER_ROUTE_COLUMNS, "CUSTOMER_ROUTES")
+    route_columns = CUSTOMER_ROUTE_COLUMNS if delivery_method == FIXED_ROUTES else tuple(
+        column for column in CUSTOMER_ROUTE_COLUMNS if column not in {"Transit_Days", "On_Time_Threshold_Days"})
+    _schema(routes, route_columns, "CUSTOMER_ROUTES")
+    if delivery_method == CLIENT_RANGES:
+        _require(bool(_text(row.get("Customer_Mode_Proxy_Approval_Reference"))), "CUSTOMER_MODE_PROXY_APPROVAL",
+                 "Explicit approval to use the established model-design geography proxy is required; it is not a client per-order mode rule.")
     _keys(routes, ["Product_ID", "Region", "Hub_ID"], "CUSTOMER_ROUTES")
     route_map = {}
     for _, route in routes.iterrows():
         route = route.map(_text)
         key = (route.Product_ID, route.Region, route.Hub_ID)
         _require(route.Transport_Mode in {"AIR", "SEA", "LAND"}, "CUSTOMER_ROUTE_MODE", "Explicit customer transport mode required.")
-        transit = _quantity(route.Transit_Days, "CUSTOMER_TRANSIT", positive=True)
-        deadline = _quantity(route.On_Time_Threshold_Days, "CUSTOMER_DEADLINE", positive=True)
+        if delivery_method == FIXED_ROUTES:
+            transit = _quantity(route.Transit_Days, "CUSTOMER_TRANSIT", positive=True)
+            deadline = _quantity(route.On_Time_Threshold_Days, "CUSTOMER_DEADLINE", positive=True)
+        else:
+            _require(not _text(route.get("Transit_Days")) and not _text(route.get("On_Time_Threshold_Days")),
+                     "AMBIGUOUS_CUSTOMER_RULE", "Do not provide fixed transit/deadline overrides with the client-range methodology.")
+            transit = deadline = None
         _require(route.Approval_Status == "APPROVED" and all(route[field] for field in
                  ("Evidence_Source", "Approval_Reference", "Approved_By")), "CUSTOMER_ROUTE_APPROVAL",
                  "Every customer route needs evidence, approval reference and approver; provided or proposed is insufficient.")
@@ -107,7 +121,9 @@ class _FulfillmentLogger(EventLogger):
                 week = (self.start_date + pd.Timedelta(days=day)).strftime("%Y-%m-%d")
                 kwargs["Requirement_ID"] = json.dumps([route_key[0], route_key[1], week, route_key[2]], separators=(",", ":"))
         if kwargs.get("Event_Type") == "DELIVERY_COMPLETED":
-            kwargs["Notes"] = "Demand-to-completion lead time includes backorder waiting. Transit and on-time threshold come from the explicit approved customer route, not the legacy mode proxy."
+            kwargs["Notes"] = ("Demand-to-completion includes waiting. Transit samples the explicitly supplied client range; OTIF uses its upper bound. Mode is the approved model-design geography proxy."
+                               if self._kernel.delivery_method == CLIENT_RANGES else
+                               "Demand-to-completion lead time includes backorder waiting. Transit and on-time threshold come from the explicit approved customer route, not the legacy mode proxy.")
             kwargs["Delivery_Fragment_ID"] = f"DIRECT-DLV-{self._kernel.delivery_fragments:08d}"
             self._kernel.delivery_fragments += 1
         elif kwargs.get("Event_Type") == "FULFILLMENT":
@@ -123,13 +139,17 @@ class _CustomerKernel(MedTekSimulation):
     balances. Only customer routines and inventory clocks are used here.
     """
 
-    def __init__(self, supplier, policy, allow_partial, routes, start_date, horizon):
+    def __init__(self, supplier, policy, allow_partial, routes, start_date, horizon,
+                 delivery_method=FIXED_ROUTES, prepared_rules=None, random_seed=None):
         self.scenario = SCENARIO_ID
         self.env = supplier._env
         self.start_date = start_date
         self.simulation_horizon_days = horizon
         self.policy = policy
         self.routes = routes
+        self.delivery_method = delivery_method
+        self._lead_time_rules = prepared_rules or {}
+        self.rng = np.random.default_rng(random_seed) if delivery_method == CLIENT_RANGES else None
         self.allow_partial_fulfillment = allow_partial
         self.backorder_allowed = True  # validated explicit FIFO policy
         self.customer_backorder_queue = {}
@@ -154,6 +174,10 @@ class _CustomerKernel(MedTekSimulation):
 
     def _schedule_customer_delivery(self, *, state, order_id, region, quantity, demand_day,
                                     primary_hub, allocation_share, fallback_flag, source):
+        if self.delivery_method == CLIENT_RANGES:
+            return MedTekSimulation._schedule_customer_delivery(
+                self, state=state, order_id=order_id, region=region, quantity=quantity, demand_day=demand_day,
+                primary_hub=primary_hub, allocation_share=allocation_share, fallback_flag=fallback_flag, source=source)
         route = self.routes[(state.product_id, region, state.hub_id)]
         _require(math.isfinite(float(self.env.now) + route["transit"]), "DELIVERY_TIME_OVERFLOW", "Completion time must remain finite.")
         # Existing completion formula, waiting-time accounting and logical-order
@@ -202,8 +226,18 @@ class _IntegratedSupplier(DirectSupplierHubReplenishment):
 
 @dataclass(frozen=True)
 class DirectHubFulfillmentResult(DirectHubEvaluationResult):
+    methodology: tuple = ()
+
+    @property
+    def methodology_evidence(self):
+        return dict(self.methodology)
+
     @property
     def methodology_notes(self):
+        if self.methodology_evidence.get("Delivery_Method") == CLIENT_RANGES:
+            return ("KPI formulas, client-range customer transit sampling and upper-bound OTIF deadlines match the established methodology. "
+                    "The geography mode proxy is explicitly approved MODEL_DESIGN, not a client-provided per-order rule. "
+                    "Release sequences differ across networks; equal seeds do not imply paired identical random draws.", *METHODOLOGY_NOTES[1:])
         return METHODOLOGY_NOTES
 
     @property
@@ -220,7 +254,7 @@ class DirectHubFulfillmentResult(DirectHubEvaluationResult):
                                    cost_summary=self.cost_summary, resource_summary=None)
         # The unchanged legacy OTIF helper's explanatory note assumes geography
         # proxy v1. Correct the evidence description, never its numeric formula.
-        result.loc[result.KPI.eq("Delivery Service Level / OTIF"), "Notes"] = METHODOLOGY_NOTES[0]
+        result.loc[result.KPI.eq("Delivery Service Level / OTIF"), "Notes"] = self.methodology_notes[0]
         return result
 
 
@@ -231,13 +265,24 @@ class DirectSupplierHubFulfillment:
     No input reader, production runner or automated policy is introduced.
     """
 
-    def __init__(self, *, fulfillment_policy: pd.DataFrame, customer_routes: pd.DataFrame, **supplier_inputs):
+    def __init__(self, *, fulfillment_policy: pd.DataFrame, customer_routes: pd.DataFrame,
+                 delivery_method=FIXED_ROUTES, client_lead_time_rules=None, random_seed=None, **supplier_inputs):
         supplier = _IntegratedSupplier(**supplier_inputs)  # includes Phase 2A validation
         requirements = supplier._requirements
         _require(not requirements.empty, "POSITIVE_DEMAND_REQUIRED", "At least one positive allocated demand is required for fulfillment evaluation.")
         _require(requirements.Required_Qty.gt(QTY_EPS).all(), "DEMAND_PRECISION_UNSUPPORTED",
                  "Allocated demand must exceed the existing customer engine quantity tolerance; do not silently discard sub-tolerance quantities.")
-        policy, allow_partial, routes = _validate_policies(fulfillment_policy, customer_routes, requirements)
+        _require(delivery_method in {FIXED_ROUTES, CLIENT_RANGES}, "CUSTOMER_DELIVERY_METHOD", "Unsupported isolated delivery methodology.")
+        prepared_rules = None
+        if delivery_method == CLIENT_RANGES:
+            prepared_rules = validated_customer_rules(client_lead_time_rules)
+            seed = _quantity(random_seed, "RANDOM_SEED_REQUIRED")
+            _require(seed.is_integer(), "RANDOM_SEED_REQUIRED", "Provide an explicit nonnegative integer seed for reproducibility.")
+            random_seed = int(seed)
+        else:
+            _require(client_lead_time_rules is None and random_seed is None, "UNUSED_CUSTOMER_RULES",
+                     "Fixed-route evaluation must not silently ignore client rules or a random seed.")
+        policy, allow_partial, routes = _validate_policies(fulfillment_policy, customer_routes, requirements, delivery_method)
         dates = pd.to_datetime(supplier_inputs["demand"].Forecast_Week, format="mixed")
         material_dates = pd.to_datetime(requirements.Forecast_Week)
         _require(dates.min() == material_dates.min() and dates.max() == material_dates.max(),
@@ -246,15 +291,27 @@ class DirectSupplierHubFulfillment:
         horizon = float((dates.max() - start_date).days) + 7.
         for order in supplier._plan:
             deadline = order["order_day"] + order["lead"]
-            _require(math.isfinite(deadline + max(route["transit"] for route in routes.values())),
+            max_transit = max(rule["max"] for rule in prepared_rules.values()) if prepared_rules else max(route["transit"] for route in routes.values())
+            _require(math.isfinite(deadline + max_transit),
                      "DELIVERY_TIME_OVERFLOW", "Receipt and subsequent delivery times must remain finite.")
-        kernel = _CustomerKernel(supplier, policy, allow_partial, routes, start_date, horizon)
+        kernel = _CustomerKernel(supplier, policy, allow_partial, routes, start_date, horizon,
+                                 delivery_method, prepared_rules, random_seed)
+        if delivery_method == CLIENT_RANGES:
+            for (product, region, hub), route in routes.items():
+                expected_mode, _ = kernel._customer_delivery_mode(fulfillment_hub=hub, region=region)
+                _require(route["mode"] == expected_mode, "CUSTOMER_MODE_ALIGNMENT", "Approved route modes must match the established geography proxy in client-range mode.")
         supplier.kernel = kernel
         supplier._logger = kernel.logger
         supplier._inventory = {key: _SharedSupplierBalance(kernel.inventory[key], kernel, opening)
                                for key, opening in supplier._inventory.items()}
         self._supplier, self._kernel = supplier, kernel
         self._requirements = requirements.copy(deep=True)
+        self._methodology = tuple(dict(Delivery_Method=delivery_method, Random_Seed=random_seed,
+            Customer_Rules_SHA256=rules_fingerprint(prepared_rules) if prepared_rules else None,
+            Demand_Workload_SHA256=workload_fingerprint(supplier_inputs["demand"]),
+            Start_Date=start_date.isoformat(), Simulation_Horizon_Days=horizon,
+            Allow_Partial_Fulfillment=allow_partial, Backorder_Policy=policy.Backorder_Policy,
+            Same_Day_Event_Priority=policy.Same_Day_Event_Priority).items())
         mapping = supplier_inputs["hub_region_map"]
         self._shares = {(_text(item.Region), _text(item.Primary_Hub)): float(item.Allocation_Share)
                         for item in mapping.itertuples() if _text(item.Scenario) == "DECENTRALIZED"
@@ -337,4 +394,4 @@ class DirectSupplierHubFulfillment:
             _require(_equal(arrival_quantities[requirement.Requirement_ID], requirement.Required_Qty)
                      and _equal(delivered_quantities[requirement.Requirement_ID], requirement.Required_Qty), "LOGICAL_DEMAND_CONSERVATION",
                      "Each original allocated requirement must arrive once and be delivered in full without duplication.")
-        return DirectHubFulfillmentResult(events, pd.DataFrame(rows), self._requirements.copy(deep=True))
+        return DirectHubFulfillmentResult(events, pd.DataFrame(rows), self._requirements.copy(deep=True), self._methodology)
