@@ -132,6 +132,7 @@ def validate_methodology_pair(central_simulation: MedTekSimulation, direct_resul
               "Align to the legacy planned-receipt-before-demand rule; no date shifts or epsilon delays.")
         workload = canonical_workload(central_simulation.demand)
         expected = workload.set_index(["Product_ID", "Region", "Forecast_Week"]).Regional_Forecast_Qty.sort_index()
+        completion_scopes = []
         for label, events in [("CENTRAL", central_simulation.logger.to_frame()), ("DIRECT", direct_result.events)]:
             _schema(events, ("Event_Type", "Product_ID", "Region", "Event_Date", "Simulation_Day", "Quantity", "Order_ID", "Hub_ID", "Requested_Qty"), f"{label}_EVENTS")
             arrivals = events[events.Event_Type.eq("DEMAND_ARRIVAL")].copy()
@@ -140,6 +141,10 @@ def validate_methodology_pair(central_simulation: MedTekSimulation, direct_resul
             check(f"{label}_DEMAND_CONSERVATION", actual.index.tolist() == expected.index.tolist()
                   and all(_equal(a, b) for a, b in zip(actual, expected)), "No missing, duplicated or period-shifted customer demand.")
             logical = _logical_customer_orders(events)
+            completed_count = int(logical.In_Full_Flag.sum()) if not logical.empty else 0
+            completion_scopes.append(completed_count == len(logical) and len(logical) > 0)
+            check(f"{label}_COMPLETION_SCOPE_EVIDENCE", True,
+                  f"Logical orders={len(logical)}; fully delivered={completed_count}; unfinished={len(logical) - completed_count}. Lead time is conditional on completion; OTIF retains all logical orders.")
             check(f"{label}_ORDER_DENOMINATOR", len(logical) == len(expected),
                   "One logical order per original material Product/Region/Week, recombining split hubs.")
             check(f"{label}_TIMESTAMPS", all(_equal(day, (pd.Timestamp(date) - central_simulation.start_date).days)
@@ -168,7 +173,8 @@ def validate_methodology_pair(central_simulation: MedTekSimulation, direct_resul
         check("INVENTORY_STATE_DENOMINATORS", direct_result.inventory.Availability_Tracked_Days.eq(central_simulation.simulation_horizon_days).all()
               and all(_equal(state.availability_tracked_days, central_simulation.simulation_horizon_days) for state in central_simulation.inventory.values()),
               f"Same tracked days per approved state; central states={len(central_simulation.inventory)}, direct states={len(direct_result.inventory)}. Topology-specific counts require the supplied approval.")
-        check("UNMET_ORDER_TREATMENT", True, "Unchanged KPI helpers count unfinished orders in OTIF and exclude them from mean completed-order lead time; report completion counts beside that conditional mean.")
+        check("UNMET_ORDER_TREATMENT", all(completion_scopes),
+              "The current direct workflow supports complete-supply drain only. If either side has unfinished orders, terminal-scope compatibility is NOT established. Do not force fulfillment or change KPI denominators; validate explicit terminal ledgers and obtain policy approval first.")
     except DirectHubInputError as error:
         checks.extend(error.report.to_dict(orient="records"))
     return MethodologyComparison(pd.DataFrame(checks))
