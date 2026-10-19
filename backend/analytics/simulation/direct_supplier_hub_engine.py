@@ -116,19 +116,28 @@ def build_direct_hub_requirements(demand: pd.DataFrame, hub_region_map: pd.DataF
     for region, group in mapping.groupby("Region"):
         _require(_equal(math.fsum(group.Allocation_Share), 1), "MAPPING_CONSERVATION",
                  f"Existing allocation shares for {region} must sum to one.")
+    allocations_by_region = {region: tuple(group.sort_values("Primary_Hub").itertuples())
+                             for region, group in mapping.groupby("Region")}
     rows = []
     for record in source.sort_values(["Forecast_Week", "Product_ID", "Region"]).itertuples():
         quantity = _quantity(record.Regional_Forecast_Qty, "DEMAND_QUANTITY")
-        allocations = mapping[mapping.Region.eq(record.Region)].sort_values("Primary_Hub")
-        _require(not allocations.empty, "MAPPING_MISSING_REGION", f"No approved allocation for {record.Region}.")
-        for allocation in allocations.itertuples():
+        allocations = allocations_by_region.get(record.Region, ())
+        _require(bool(allocations), "MAPPING_MISSING_REGION", f"No approved allocation for {record.Region}.")
+        allocated_quantities = []
+        for allocation in allocations:
             if quantity == 0:
                 continue
             # Full tuple encoding avoids row-number dependence and identifier collisions.
             identity = [record.Product_ID, record.Region, record.Forecast_Week, allocation.Primary_Hub]
+            allocated = quantity * allocation.Allocation_Share
+            _require(allocated > 0, "ALLOCATION_UNDERFLOW",
+                     f"{identity}: positive demand/share multiplication underflowed; no quantity may be silently lost.")
+            allocated_quantities.append(allocated)
             rows.append(dict(Requirement_ID=json.dumps(identity, separators=(",", ":")),
                 Product_ID=record.Product_ID, Region=record.Region, Forecast_Week=record.Forecast_Week,
-                Receiving_Hub=allocation.Primary_Hub, Required_Qty=quantity * allocation.Allocation_Share))
+                Receiving_Hub=allocation.Primary_Hub, Required_Qty=allocated))
+        _require(math.isclose(math.fsum(allocated_quantities), quantity, rel_tol=1e-12, abs_tol=0.),
+                 "ALLOCATION_CONSERVATION", "Allocation must conserve each source quantity without absolute-tolerance erasure.")
     return pd.DataFrame(rows, columns=REQUIREMENT_COLUMNS)
 
 
