@@ -74,6 +74,12 @@ def _common_supplier_inbound(events):
             ["REPLENISHMENT_ORDER", "REPLENISHMENT_RECEIPT"])]
         if replenishment["Movement_Class"].isna().any():
             return False
+        # A matching Manila subset cannot cancel other supplier destinations.
+        # Reject direct-topology relabeling as a legacy scenario as well.
+        if not replenishment["Movement_Class"].eq("SUPPLIER_TO_MANILA").all():
+            return False
+        if "Topology" in frame and frame["Topology"].eq("SUPPLIER_DIRECT_TO_HUB").any():
+            return False
         workload = replenishment[replenishment["Movement_Class"].eq("SUPPLIER_TO_MANILA")].copy()
         # No qualifying events is not evidence of common inbound exposure.
         if workload.empty or workload[keys].isna().any().any():
