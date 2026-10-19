@@ -172,8 +172,36 @@ class _CustomerKernel(MedTekSimulation):
     def run(self):
         _require(False, "LEGACY_RUN_FORBIDDEN", "Use the isolated fulfillment workflow; no legacy scheduling is allowed.")
 
+    def _process_customer_demand(self, **kwargs):
+        state = self.inventory[(kwargs["product_id"], kwargs["fulfillment_hub"])]
+        self._guard_customer_precision(state.on_hand, kwargs["quantity"])
+        return super()._process_customer_demand(**kwargs)
+
+    @staticmethod
+    def _guard_customer_precision(stock, requested):
+        gap = abs(stock - requested)
+        _require(not (0 < stock <= QTY_EPS or 0 < requested <= QTY_EPS or 0 < gap <= QTY_EPS),
+                 "CUSTOMER_PRECISION_COORDINATION_REQUIRED",
+                 "Shared customer routines clamp/suppress this positive stock, shortage or remainder; coordinated customer and KPI methodology validation is required.")
+
+    def _fulfill_inventory_backorders(self, *, state, source):
+        if state.backorders > 0:
+            self._guard_customer_precision(state.on_hand, state.backorders)
+            available = min(state.on_hand, state.backorders)
+            for record in self.customer_backorder_queue.get((state.product_id, state.hub_id), []):
+                pending = record["Remaining_Qty"]
+                _require(not 0 < pending <= QTY_EPS, "CUSTOMER_PRECISION_COORDINATION_REQUIRED",
+                         "A tiny FIFO fragment cannot be silently removed from recovery.")
+                if available > 0 and pending > 0:
+                    released = min(available, pending)
+                    self._guard_customer_precision(available, pending)
+                    available -= released
+        return super()._fulfill_inventory_backorders(state=state, source=source)
+
     def _schedule_customer_delivery(self, *, state, order_id, region, quantity, demand_day,
                                     primary_hub, allocation_share, fallback_flag, source):
+        _require(quantity > QTY_EPS, "CUSTOMER_PRECISION_COORDINATION_REQUIRED",
+                 "Tiny delivery fragments require coordinated customer/KPI validation; no route-method bypass.")
         if self.delivery_method == CLIENT_RANGES:
             return MedTekSimulation._schedule_customer_delivery(
                 self, state=state, order_id=order_id, region=region, quantity=quantity, demand_day=demand_day,
@@ -360,7 +388,7 @@ class DirectSupplierHubFulfillment:
                      "INVENTORY_CONSERVATION", "Opening stock plus supplier receipts must equal remaining stock plus all customer releases.")
             _require(_equal(requested, immediate + recovered + state.backorders) and _equal(delivered, immediate + recovered),
                      "CUSTOMER_CONSERVATION", "Demand must equal releases plus pending backorders; completed deliveries must equal releases.")
-            _require(state.on_hand >= -QTY_EPS and _equal(state.on_order, 0) and _equal(state.backorders, 0),
+            _require(state.on_hand >= 0 and _equal(state.on_order, 0) and _equal(state.backorders, 0),
                      "FINAL_BALANCES", "Complete explicit supply must clear on-order and customer backorders without negative stock.")
             rows.append(dict(Scenario=SCENARIO_ID, Product_ID=key[0], Hub_ID=key[1],
                 Initial_Inventory=balance["initial"], Final_On_Hand=state.on_hand,

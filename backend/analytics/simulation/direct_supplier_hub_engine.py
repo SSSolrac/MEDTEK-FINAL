@@ -38,8 +38,14 @@ class DirectHubInputError(SimulationInputError):
     def __init__(self, report: pd.DataFrame):
         self.report = report.copy(deep=True)
         failures = blockers(report)
-        super().__init__("Direct supplier-to-hub blocked: " + " | ".join(
-            f"{row.Check_ID}: {row.Details}" for row in failures.itertuples()))
+        self._message = "Direct supplier-to-hub blocked: " + " | ".join(
+            f"{row.Check_ID}: {row.Details}" for row in failures.itertuples())
+        # SimPy reconstructs process exceptions from .args. Keep the structured
+        # report cloneable so runtime blockers retain their original check IDs.
+        super().__init__(self.report)
+
+    def __str__(self):
+        return self._message
 
 
 def _require(condition: bool, code: str, details: str) -> None:
@@ -69,7 +75,7 @@ def _quantity(value: object, code: str, *, positive: bool = False) -> float:
 
 
 def _equal(left: float, right: float) -> bool:
-    return math.isclose(left, right, rel_tol=1e-12, abs_tol=1e-9)
+    return math.isfinite(left) and math.isfinite(right) and math.isclose(left, right, rel_tol=1e-12, abs_tol=0.)
 
 
 def _sum_finite(values, code: str) -> float:
@@ -79,6 +85,20 @@ def _sum_finite(values, code: str) -> float:
         _require(False, code, "Summed quantities or times exceed the finite supported range.")
     _require(math.isfinite(total), code, "Summed quantities or times must remain finite.")
     return total
+
+
+
+def _checked_balance_change(before: float, change: float) -> float:
+    """Preserve a represented positive movement or block unrepresentable stock.
+
+    No absolute dust allowance, negative balance forgiveness, or unit rescaling.
+    This helper belongs only to the inactive supplier component.
+    """
+    after = _sum_finite([before, change], "BALANCE_OVERFLOW")
+    _require(after >= 0, "NEGATIVE_PHYSICAL_BALANCE", "A physical balance cannot become negative.")
+    _require(_equal(after - before, change), "QUANTITY_CHANGE_UNREPRESENTABLE",
+             "The balance magnitude cannot represent this movement accurately; do not silently lose quantity.")
+    return after
 
 
 def build_direct_hub_requirements(demand: pd.DataFrame, hub_region_map: pd.DataFrame) -> pd.DataFrame:
@@ -260,6 +280,7 @@ class DirectSupplierHubReplenishment:
         self._evidence = evidence.copy()
         self._env = simpy.Environment()
         self._logger = EventLogger(pd.to_datetime(demand.Forecast_Week, format="mixed").min())
+        self._outstanding: dict[str, dict] = {}
         self._started = False
 
     def _log(self, event_type: str, order: dict, before: float) -> None:
@@ -286,16 +307,23 @@ class DirectSupplierHubReplenishment:
         yield self._env.timeout(order["order_day"])
         requirement = order["requirement"]
         state = self._inventory[(requirement.Product_ID, requirement.Receiving_Hub)]
-        state["on_order"] += order["quantity"]
+        _require(order["order_id"] not in self._outstanding, "DUPLICATE_SUPPLIER_ORDER", "Supplier order already outstanding.")
+        state["on_order"] = _checked_balance_change(state["on_order"], order["quantity"])
+        self._outstanding[order["order_id"]] = order
         self._log("REPLENISHMENT_ORDER", order, state["on_hand"])
         yield self._env.timeout(order["lead"])
         before = state["on_hand"]
-        state["on_order"] -= order["quantity"]
-        _require(state["on_order"] >= -1e-9, "NEGATIVE_ON_ORDER", "Supplier on-order balance became negative.")
-        if abs(state["on_order"]) < 1e-9:
-            state["on_order"] = 0.0
-        state["on_hand"] += order["quantity"]
-        state["receipts"] += order["quantity"]
+        _require(order["order_id"] in self._outstanding, "DUPLICATE_SUPPLIER_RECEIPT", "Receipt requires an outstanding order.")
+        remaining = [item["quantity"] for identifier, item in self._outstanding.items()
+                     if identifier != order["order_id"] and
+                     (item["requirement"].Product_ID, item["requirement"].Receiving_Hub) ==
+                     (requirement.Product_ID, requirement.Receiving_Hub)]
+        # Recompute from identified open orders; subtraction/clamping must not
+        # erase a second positive tiny order when the first receipt arrives.
+        state["on_order"] = _sum_finite(remaining, "ON_ORDER_OVERFLOW")
+        state["on_hand"] = _checked_balance_change(state["on_hand"], order["quantity"])
+        state["receipts"] = _checked_balance_change(state["receipts"], order["quantity"])
+        del self._outstanding[order["order_id"]]
         self._log("REPLENISHMENT_RECEIPT", order, before)
 
     def run_isolated(self, *, until_day: float | None = None) -> DirectHubEvaluationResult:
