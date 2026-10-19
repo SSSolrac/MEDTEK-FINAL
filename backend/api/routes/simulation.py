@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -386,3 +387,59 @@ def get_latest_simulation_run(
             for scenario in scenarios
         ],
     }
+
+
+@router.get('/capstone/readiness')
+def get_capstone_readiness():
+    """Preparation/status for the client-defined alternative; no simulation."""
+    from services.capstone_simulation import capstone_readiness
+    from analytics.simulation.direct_supplier_hub_engine import DirectHubInputError
+    try:
+        result = capstone_readiness()
+        # This status endpoint needs counts and blockers, not client input rows.
+        return {key: value for key, value in result.items() if key not in {
+            'Precision_Blockers', 'Supplier_Regional_Time_Reference', 'Stocking_Proxy_Reference'}}
+    except DirectHubInputError as error:
+        raise HTTPException(status_code=422, detail=error.report.to_dict(orient='records')) from error
+
+
+class CapstoneEvaluationRequest(BaseModel):
+    tables: dict[str, list[dict]]
+    random_seed: int = Field(ge=0, strict=True)
+
+
+@router.post('/capstone/evaluate')
+def evaluate_capstone_inputs(request: CapstoneEvaluationRequest):
+    """Explicit in-memory evaluation, independent of historical/production runs."""
+    import json
+    from services.capstone_simulation import evaluate_capstone
+    from analytics.simulation.direct_supplier_hub_engine import DirectHubInputError
+    try:
+        result = evaluate_capstone(request.tables, random_seed=request.random_seed)
+    except DirectHubInputError as error:
+        raise HTTPException(status_code=422, detail=error.report.to_dict(orient='records')) from error
+    return dict(Execution_Mode='ISOLATED_IN_MEMORY', Service_Status='SIMULATED',
+        Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
+        Terminal_Policy='EXPLICIT_SUPPLIER_PLAN_WITH_RETAINED_FIFO_BACKORDERS',
+        Production_Runner_Registered=False, Readiness=result.readiness,
+        KPI_Results=json.loads(result.kpi_summary.to_json(orient='records')),
+        Cost_Results=json.loads(result.cost_summary.to_json(orient='records')),
+        Demand_Requirements=len(result.requirements), Event_Count=len(result.events))
+
+
+class CapstoneComparisonRequest(CapstoneEvaluationRequest):
+    central_random_seed: int = Field(ge=0, strict=True)
+
+
+@router.post('/capstone/compare')
+def compare_capstone_inputs(request: CapstoneComparisonRequest):
+    from services.capstone_simulation import compare_capstone
+    from analytics.simulation.direct_supplier_hub_engine import DirectHubInputError
+    from analytics.simulation.engine import SimulationInputError
+    try:
+        return compare_capstone(request.tables, random_seed=request.random_seed,
+                                central_random_seed=request.central_random_seed)
+    except DirectHubInputError as error:
+        raise HTTPException(status_code=422, detail=error.report.to_dict(orient='records')) from error
+    except SimulationInputError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error

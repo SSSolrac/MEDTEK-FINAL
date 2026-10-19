@@ -4,6 +4,8 @@ Decision Support System for MedTek Philippines Inc. integrating sales forecastin
 
 This repository contains both the React frontend and Python/FastAPI backend.
 
+Current distribution-model scope and isolated DSS endpoints: [Capstone distribution scope](backend/CAPSTONE_DISTRIBUTION_SCOPE.md).
+
 ## Project Structure
 
 - src/ - React / TypeScript frontend
