@@ -5,6 +5,13 @@ import re
 import numpy as np
 import pandas as pd
 
+try:
+    from analytics.data_preparation.billing_provenance import (
+        DOCUMENT_COUNT_COLUMNS, classify_document_type,
+    )
+except ModuleNotFoundError:  # Support the existing direct-script entry point.
+    from billing_provenance import DOCUMENT_COUNT_COLUMNS, classify_document_type
+
 
 # ============================================================
 # PATHS
@@ -446,6 +453,7 @@ def load_historical_3pl(workbook: Path) -> pd.DataFrame:
         ]
     )
 
+    df["Document_Classification"] = df["Document_Type"].map(classify_document_type)
     return df
 
 
@@ -460,6 +468,11 @@ def build_route_cost_reference(
     eligible = transactions[
         transactions["Cost_Reference_Use_Flag"]
     ].copy()
+
+    # Recompute from source descriptions rather than trust a stale category.
+    eligible["Document_Classification"] = eligible.get(
+        "Document_Type", pd.Series(pd.NA, index=eligible.index)
+    ).map(classify_document_type)
 
     group_cols = [
         "Route_ID",
@@ -567,6 +580,23 @@ def build_route_cost_reference(
 
             "Cost_Source": "HISTORICAL_3PL_BILLING",
         }
+
+        counts = group["Document_Classification"].value_counts()
+        row.update({column: int(counts.get(category, 0))
+                    for category, column in DOCUMENT_COUNT_COLUMNS.items()})
+        sales_costs = group.loc[
+            group["Document_Classification"].eq("SALES_ONLY"), "Billing_Amount"
+        ].dropna()
+        row["Sales_Only_Median_Billing_Amount"] = (
+            float(sales_costs.median()) if not sales_costs.empty else np.nan
+        )
+        if counts.get("TRANSFER_ONLY", 0) or counts.get("MIXED_SALES_TRANSFER", 0):
+            review = "REVIEW_REQUIRED_TRANSFER_OR_MIXED_DOCUMENTS"
+        elif counts.get("OTHER_OR_UNCLASSIFIED", 0):
+            review = "REVIEW_REQUIRED_UNCLASSIFIED_DOCUMENTS"
+        else:
+            review = "REVIEW_REQUIRED_SALES_DOCUMENTS_ONLY"
+        row["Customer_Delivery_Evidence_Review_Status"] = review
 
         rows.append(row)
 
