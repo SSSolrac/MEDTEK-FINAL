@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card, salesQuantity, PageHeader, State } from "../components/ui";
-import { ForecastChart } from "../components/charts";
+import { ForecastChart, ForecastHistoryNotice } from "../components/charts";
 import { useAnalysisContext } from "../services/state";
 import { analyticalNumber, isAvailable } from "../utils/format";
 import { fulfillmentWorkload } from "../utils/logistics";
@@ -154,78 +154,82 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
         subtitle="Weekly sales quantity · units"
         className="forecast-trend-panel"
       >
+        <ForecastHistoryNotice forecast={forecast} />
         <ForecastChart forecast={{ ...forecast, series }} dashboard />
       </Card>
       <div
         className={`grid forecast-analysis-grid${allProducts ? " forecast-analysis-portfolio" : ""}`}
       >
-        <Card title="Model Performance" className="forecast-performance-panel">
-          {allProducts ? (
-            <div className="forecast-performance-empty">
-              <ChartNoAxesCombined size={22} aria-hidden="true" />
-              <p>Select a product to view its model performance.</p>
-            </div>
-          ) : (
-            <>
-              <ModelLabel model={selectedModel} />
-              <dl className="forecast-metrics">
-                {metrics.map((metric) => (
-                  <div key={metric.label}>
-                    <dt>{metric.label}</dt>
-                    <dd>{metric.value}</dd>
-                    <small>{metric.unit}</small>
-                  </div>
-                ))}
-              </dl>
-              {!forecast.performance.length && (
-                <p className="table-note">
-                  Accuracy metrics are unavailable; history sufficiency is
-                  unconfirmed.
-                </p>
-              )}
-              {forecast.performance.length > 0 && (
-                <details className="forecast-model-comparison">
-                  <summary>Compare evaluated models</summary>
-                  <div className="table-scroll">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Model</th>
-                          <th>MAE (units)</th>
-                          <th>RMSE (units)</th>
-                          <th>MAPE</th>
-                          <th>
-                            Forecast Bias (
-                            {forecast.methodology.biasUnit ||
-                              "Unit not available"}
-                            )
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {forecast.performance.map((model) => (
-                          <tr key={model.model}>
+        <details className="card forecast-performance-panel">
+          <summary>Model Performance</summary>
+          <div className="forecast-performance-content">
+            {allProducts ? (
+              <div className="forecast-performance-empty">
+                <ChartNoAxesCombined size={22} aria-hidden="true" />
+                <p>Select a product to view its model performance.</p>
+              </div>
+            ) : (
+              <>
+                <ModelLabel model={selectedModel} />
+                <dl className="forecast-metrics">
+                  {metrics.map((metric) => (
+                    <div key={metric.label}>
+                      <dt>{metric.label}</dt>
+                      <dd>{metric.value}</dd>
+                      <small>{metric.unit}</small>
+                    </div>
+                  ))}
+                </dl>
+                {!forecast.performance.length && (
+                  <p className="table-note">
+                    Accuracy metrics are unavailable; history sufficiency is
+                    unconfirmed.
+                  </p>
+                )}
+                {forecast.performance.length > 0 && (
+                  <details className="forecast-model-comparison">
+                    <summary>Compare evaluated models</summary>
+                    <div className="table-scroll">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Model</th>
+                            <th>MAE (units)</th>
+                            <th>RMSE (units)</th>
+                            <th>MAPE</th>
                             <th>
-                              {model.model}
-                              {model.model === selectedModel && (
-                                <small className="selected">Selected</small>
-                              )}
+                              Forecast Bias (
+                              {forecast.methodology.biasUnit ||
+                                "Unit not available"}
+                              )
                             </th>
-                            <td>{accuracy(model.mae)}</td>
-                            <td>{accuracy(model.rmse)}</td>
-                            <td>{accuracy(model.mape, true)}</td>
-                            <td>{accuracy(model.bias)}</td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
-              )}
-            </>
-          )}
-        </Card>
-        <Card title="Weekly Forecast Breakdown" resultType="Forecasted">
+                        </thead>
+                        <tbody>
+                          {forecast.performance.map((model) => (
+                            <tr key={model.model}>
+                              <th>
+                                {model.model}
+                                {model.model === selectedModel && (
+                                  <small className="selected">Selected</small>
+                                )}
+                              </th>
+                              <td>{accuracy(model.mae)}</td>
+                              <td>{accuracy(model.rmse)}</td>
+                              <td>{accuracy(model.mape, true)}</td>
+                              <td>{accuracy(model.bias)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+          </div>
+        </details>
+        <Card title="Weekly Forecast Breakdown">
           {months.length ? (
             <>
               <label className="forecast-month-control">
@@ -281,7 +285,7 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
           )}
         </Card>
       </div>
-      <Card title="Forecast to Simulation" resultType="Forecasted">
+      <Card title="Forecast to Simulation">
         <dl className="forecast-workload-summary forecast-workload-flow">
           <div>
             <dt>

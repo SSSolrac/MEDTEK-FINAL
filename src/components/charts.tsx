@@ -38,6 +38,20 @@ const forecastDateTick = (period: string) => {
     : period;
 };
 
+export function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
+  const hasHistorical = forecast.series.some((row) =>
+    isAvailable(row.historical),
+  );
+  const hasForecast = forecast.series.some((row) => isAvailable(row.forecast));
+  if (hasHistorical || !hasForecast) return null;
+  return (
+    <p className="chart-note">
+      Historical weekly values are not included with this forecast; only
+      forecast values are shown.
+    </p>
+  );
+}
+
 export function ForecastChart({
   forecast,
   dashboard = false,
@@ -173,9 +187,7 @@ export function ForecastChart({
               dataKey={series.key}
               stroke={series.stroke}
               strokeWidth={2.5}
-              strokeDasharray={
-                dashboard && series.key === "forecast" ? undefined : series.dash
-              }
+              strokeDasharray={series.dash}
               connectNulls={false}
               dot={false}
             />

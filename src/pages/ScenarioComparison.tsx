@@ -16,6 +16,7 @@ import { TotalCostComparison } from "../components/LogisticsResults";
 import { useAnalysisContext } from "../services/state";
 import { exportReport } from "../utils/report";
 import { scenarios } from "../utils/logistics";
+import { ScenarioReadiness } from "../components/ScenarioReadiness";
 
 export default function ScenarioComparison() {
   const {
@@ -56,6 +57,7 @@ export default function ScenarioComparison() {
         <NoResults />
       ) : (
         <>
+          <ScenarioReadiness comparison={c} />
           {Object.keys(c.loadErrors ?? {}).length > 0 && (
             <details className="comparison-load-evidence">
               <summary>Some stored evidence is unavailable</summary>

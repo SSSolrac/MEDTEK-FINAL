@@ -97,6 +97,10 @@ svg {
   z-index: 20;
   padding: 12px 16px 15px;
 }
+.sidebar > nav {
+  min-height: 0;
+  overflow-y: auto;
+}
 .brand {
   display: block;
   padding: 0 15px 30px;
@@ -151,6 +155,11 @@ nav a:hover {
 }
 .sidebar-bottom {
   margin-top: auto;
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .workspace {
   border-top: 1px solid var(--color-border);
@@ -173,14 +182,36 @@ nav a:hover {
   font-weight: 650;
 }
 .collapse-button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 8px;
+}
+.sidebar-signout {
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid #eadfbe;
+  border-radius: 5px;
+  background: #fbf8ed;
+  color: var(--color-navy);
+  padding: 8px 10px;
+  text-align: left;
   font-size: 11px;
-  padding: 8px;
+  font-weight: 600;
+}
+.sidebar-signout:hover {
+  background: #f5efd9;
+}
+.collapse-button:hover {
+  background: #f0f2f7;
 }
 .main-shell {
   margin-left: 238px;
@@ -439,6 +470,11 @@ main {
   width: 100%;
   height: 260px;
   font-size: 10px;
+}
+.chart-note {
+  margin: -4px 0 8px;
+  font-size: 11px;
+  line-height: 1.45;
 }
 .recharts-cartesian-grid line {
   stroke: #e9ecf0;
@@ -929,6 +965,16 @@ summary {
 .collapsed .collapse-button {
   margin: auto;
 }
+.collapsed .sidebar-bottom {
+  align-items: center;
+}
+.collapsed .sidebar-signout {
+  justify-content: center;
+  padding: 8px;
+}
+.collapsed .sidebar-signout span {
+  display: none;
+}
 @media (min-width: 1600px) {
   main {
     padding: 28px 45px;
@@ -1022,7 +1068,11 @@ summary {
   .nav-group {
     margin-bottom: 18px;
   }
-  .collapse-button {
+  .sidebar-signout {
+    justify-content: center;
+    padding: 8px;
+  }
+  .sidebar-signout span {
     display: none;
   }
   .grid,
@@ -2063,6 +2113,20 @@ summary {
 .forecast-performance-panel .table-note {
   margin: 8px 0;
 }
+.forecast-performance-panel > summary {
+  color: var(--color-navy);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.forecast-performance-content {
+  padding-top: 16px;
+}
+.forecast-performance-panel:not([open]) {
+  padding-bottom: 16px;
+}
 .forecast-model-label.model-sarima {
   border-left: 2px solid var(--color-navy);
 }
@@ -2089,13 +2153,13 @@ summary {
   gap: 18px;
 }
 .distribution-model {
-  border-top: 3px solid var(--color-navy);
-  padding: 22px 20px 16px;
+  border-top: 1px solid var(--color-border);
+  padding: 18px 18px 14px;
   display: flex;
   flex-direction: column;
 }
 .distribution-model.decentralized {
-  border-top-color: var(--color-gold);
+  border-top-color: var(--color-border);
 }
 .distribution-model-heading {
   display: flex;
@@ -2498,7 +2562,7 @@ summary {
   line-height: 1.4;
 }
 .simulation-kpi-group {
-  margin-top: 14px;
+  margin-top: 10px;
 }
 .simulation-kpi-group > h3 {
   font-size: 11px;
@@ -2511,7 +2575,7 @@ summary {
   border-radius: 4px;
 }
 .simulation-kpi-card {
-  padding: 10px 16px;
+  padding: 8px 12px;
   min-width: 0;
   border-bottom: 1px solid var(--color-border);
 }
@@ -2767,6 +2831,13 @@ summary {
   .comparison-cost-values .stat strong {
     font-size: 19px;
   }
+  .comparison-service-card .comparison-compact-kpi {
+    display: block;
+    width: 100%;
+  }
+  .comparison-service-card .comparison-compact-kpi + .comparison-compact-kpi {
+    margin-left: 0;
+  }
 }
 
 .scenario-comparison-page .page-header {
@@ -2833,8 +2904,8 @@ summary {
 
 .scenario-comparison-page .comparison-compact-kpi {
   border-top: 1px solid #e5e7eb;
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 8px;
+  padding-top: 8px;
 }
 .comparison-compact-kpi h3 {
   display: flex;
@@ -2855,12 +2926,12 @@ summary {
 .comparison-compact-kpi dl {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
   margin: 0;
 }
 .comparison-compact-kpi dl > div {
   min-width: 0;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-left: 3px solid #26375d;
   background: #f0f3f8;
   border-radius: 4px;
@@ -2885,6 +2956,46 @@ summary {
   font-size: 13px;
   font-weight: 500;
   line-height: 27px;
+}
+.scenario-readiness {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border: 1px solid #e6caca;
+  border-left: 3px solid #a13232;
+  border-radius: 6px;
+  background: #fff7f7;
+  color: #8c2e2e;
+}
+.scenario-readiness.is-ready {
+  border-color: #c7dfd0;
+  border-left-color: #286147;
+  background: #f3faf6;
+  color: #286147;
+}
+.scenario-readiness > div {
+  min-width: 0;
+}
+.scenario-readiness strong {
+  font-size: 12px;
+}
+.scenario-readiness p {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.comparison-service-card .service-kpi-chart {
+  margin-bottom: 8px;
+}
+.comparison-service-card .comparison-compact-kpi {
+  display: inline-block;
+  vertical-align: top;
+  width: calc(50% - 6px);
+}
+.comparison-service-card .comparison-compact-kpi + .comparison-compact-kpi {
+  margin-left: 12px;
 }
 
 /* Decision Support dashboard. */
@@ -3396,7 +3507,7 @@ summary {
   }
 }
 
-/* Shared shell: compact controls, consistent title spacing, live local time. */
+/* Shared shell: compact controls and consistent title spacing. */
 .main-shell > main {
   padding-top: 14px;
   padding-bottom: 24px;
@@ -3405,49 +3516,7 @@ summary {
   margin-top: 0;
   margin-bottom: 16px;
 }
-.sidebar-clock {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  border-top: 1px solid var(--color-border);
-  padding: 12px 6px 8px;
-  color: var(--color-text-secondary);
-  min-width: 0;
-}
-.sidebar-clock-copy {
-  min-width: 0;
-}
-.sidebar-clock strong {
-  display: block;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--color-navy);
-  margin-bottom: 4px;
-}
-.sidebar-clock time {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 10px;
-}
-.collapsed .sidebar-clock-copy {
-  display: none;
-}
-.collapsed .sidebar-clock {
-  justify-content: center;
-  padding: 12px 0;
-}
-@media (max-width: 900px) {
-  .sidebar-clock-copy {
-    display: none;
-  }
-  .sidebar-clock {
-    justify-content: center;
-    padding: 12px 0;
-  }
-}
-
-/* Shared headings host account controls without a separate header row. */
+/* Shared headings retain page actions without a separate account header row. */
 .main-shell > main .page-header {
   align-items: center;
   flex-wrap: wrap;
@@ -3466,14 +3535,6 @@ summary {
   max-width: 100%;
   min-width: 0;
 }
-.page-heading-actions .account-menu {
-  gap: 10px;
-  font-size: 11px;
-  flex-wrap: wrap;
-}
-.page-heading-actions .account-menu > span {
-  display: block;
-}
 .sidebar nav .nav-group {
   margin-bottom: 16px;
 }
@@ -3486,13 +3547,8 @@ summary {
   padding-top: 8px;
   padding-bottom: 8px;
 }
-.sidebar .sidebar-clock {
-  padding-top: 10px;
-  padding-bottom: 4px;
-}
 .sidebar .collapse-button {
-  padding-top: 5px;
-  padding-bottom: 5px;
+  padding: 5px;
 }
 @media (max-width: 600px) {
   .main-shell > main .page-header {

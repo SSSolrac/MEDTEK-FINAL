@@ -11,7 +11,7 @@ import {
 import { useAnalysisContext } from "../services/state";
 import { finalRecommendationReadiness } from "../utils/recommendation";
 import { storedPeriod } from "../utils/storedRun";
-import { ForecastChart } from "../components/charts";
+import { ForecastChart, ForecastHistoryNotice } from "../components/charts";
 
 export default function Overview() {
   const {
@@ -166,10 +166,12 @@ export default function Overview() {
         <Card
           title={`Forecasted Sales Trend${forecast ? ` (${forecast.filters.period})` : ""}`}
           subtitle="Weekly quantities · units"
-          resultType="Forecasted"
         >
           {forecast ? (
-            <ForecastChart forecast={forecast} />
+            <>
+              <ForecastHistoryNotice forecast={forecast} />
+              <ForecastChart forecast={forecast} />
+            </>
           ) : (
             <p className="muted">Forecast series not available</p>
           )}

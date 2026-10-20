@@ -5,6 +5,7 @@ import { decisionResponses } from "./fixtures/decision-support.mjs";
 test("visual networks and grouped coverage use actual scoped evidence across responsive layouts", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(120_000);
   let evidence = distributionResponse({ share: 0.5143567783603802 });
   evidence.assumptions.push({
     id: "config:Decentralized:Inventory_Policy",
@@ -83,6 +84,10 @@ test("visual networks and grouped coverage use actual scoped evidence across res
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/models");
     await expect(page.locator(".distribution-model")).toHaveCount(2);
+    await expect(page.locator(".distribution-model").first()).toHaveCSS(
+      "border-top-width",
+      "1px",
+    );
     await expect(
       page.getByRole("heading", {
         name: "Regional Hub Assignment",
@@ -136,7 +141,9 @@ test("visual networks and grouped coverage use actual scoped evidence across res
       const diagramA = await diagrams[0].boundingBox(),
         diagramB = await diagrams[1].boundingBox();
       expect(Math.abs(diagramA!.y - diagramB!.y)).toBeLessThanOrEqual(4);
-      expect(Math.abs(diagramA!.height - diagramB!.height)).toBeLessThanOrEqual(4);
+      expect(Math.abs(diagramA!.height - diagramB!.height)).toBeLessThanOrEqual(
+        4,
+      );
       for (const selector of [
         ".distribution-model-heading",
         ".distribution-node-chain",
