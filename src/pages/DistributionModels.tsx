@@ -18,7 +18,7 @@ const scopeLabels: Record<EvidenceScope, string> = {
 const flowFor = (scenario: Scenario) =>
   scenario === "Centralized"
     ? "Supplier → Manila → Customer"
-    : "Supplier → Manila → Regional Hub → Customer";
+    : "Supplier → Regional Hub → Customer";
 const shareLabel = (share: number | null) =>
   isAvailable(share)
     ? new Intl.NumberFormat("en-PH", {
@@ -32,12 +32,12 @@ function Network({ scenario }: { scenario: Scenario }) {
   const nodes =
     scenario === "Centralized"
       ? ["Supplier", "Manila", "Customer"]
-      : ["Supplier", "Manila", "Regional Hubs", "Customer"];
+      : ["Supplier", "Regional Hubs", "Customer"];
   return (
     <div
       className={`distribution-diagram ${scenario.toLowerCase()}`}
       role="img"
-      aria-label={`DSS configuration: ${flowFor(scenario)}${scenario === "Decentralized" ? ". Manila may also serve applicable customers directly." : ""}`}
+      aria-label={`DSS configuration: ${flowFor(scenario)}`}
     >
       <div className="distribution-node-chain" aria-hidden="true">
         {nodes.map((node, index) => (
@@ -94,8 +94,19 @@ function Configuration({
 const segmentColor = (scenario: Scenario, index: number) => {
   const colors =
     scenario === "Centralized"
-      ? ["#26375D", "#667085", "#7B8AA6"]
-      : ["#E3BF2A", "#26375D", "#667085", "#9A7B16", "#7B8AA6", "#464A54"];
+      ? [
+          "var(--scenario-centralized)",
+          "var(--chart-muted)",
+          "var(--chart-tertiary)",
+        ]
+      : [
+          "var(--scenario-decentralized)",
+          "var(--scenario-centralized)",
+          "var(--chart-muted)",
+          "#b69b42",
+          "var(--chart-tertiary)",
+          "#858f9f",
+        ];
   return colors[index % colors.length];
 };
 function Coverage({

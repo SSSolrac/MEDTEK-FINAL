@@ -103,7 +103,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
         <div className="auth-form-wrap">
           <img
             className="auth-logo"
-            src="/images/medtek-logo.png"
+            src="/images/medtek-logo-transparent-v2.png"
             alt="MedTek"
             width="738"
             height="360"

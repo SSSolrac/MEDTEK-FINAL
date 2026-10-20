@@ -142,16 +142,22 @@ export function ForecastChart({
             contentStyle={
               dashboard
                 ? {
-                    border: "1px solid #E5E7EB",
+                    border: "1px solid var(--color-border)",
                     borderRadius: 8,
                     boxShadow: "0 4px 16px #26375d12",
                     fontSize: 12,
+                    backgroundColor: "var(--color-surface)",
+                    color: "var(--color-text-primary)",
                   }
                 : undefined
             }
             labelStyle={
               dashboard
-                ? { color: "#26375D", fontWeight: 600, marginBottom: 4 }
+                ? {
+                    color: "var(--color-text-primary)",
+                    fontWeight: 600,
+                    marginBottom: 4,
+                  }
                 : undefined
             }
             formatter={(v) => [
@@ -168,7 +174,7 @@ export function ForecastChart({
           {forecastStart && (
             <ReferenceLine
               x={forecastStart}
-              stroke="#98a2b3"
+              stroke="var(--chart-axis)"
               strokeDasharray="4 4"
               label={{
                 value: "Forecast →",
@@ -228,7 +234,7 @@ function CostComponentLabel({
     }
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10} fill="#667085">
+      <text x={x - 6} y={y} textAnchor="end" fontSize={10} fill="var(--chart-axis)">
       {lines.map((line, index) => (
         <tspan
           x={x - 6}
@@ -397,7 +403,7 @@ export function TradeoffChart({ comparison: c }: { comparison: Comparison }) {
           {isAvailable(service?.benchmark) && (
             <ReferenceLine
               y={service?.benchmark}
-              stroke="#98a2b3"
+              stroke="var(--chart-axis)"
               strokeDasharray="4 4"
               label={{
                 value: "Service target",

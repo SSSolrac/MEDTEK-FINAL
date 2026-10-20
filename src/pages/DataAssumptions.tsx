@@ -146,6 +146,7 @@ function Dashboard({
                 item.group === "NETWORK_CONFIGURATION" &&
                 (item.scenario === scenario || item.scenario == null) &&
                 item.applied === true &&
+                scenario === "Centralized" &&
                 /supplier.*manila/i.test(item.parameter) &&
                 /lead.?time/i.test(item.parameter),
             );
@@ -158,7 +159,7 @@ function Dashboard({
                 <div className="assumptions-flow">
                   {(scenario === "Centralized"
                     ? ["Supplier", "Manila", "Customer"]
-                    : ["Supplier", "Manila", "Regional Hub", "Customer"]
+                    : ["Supplier", "Regional Hub", "Customer"]
                   ).map((node, index) => (
                     <span key={node}>
                       {index > 0 && <b aria-hidden="true">→ </b>}
@@ -166,11 +167,6 @@ function Dashboard({
                     </span>
                   ))}
                 </div>
-                {scenario === "Decentralized" && (
-                  <p className="assumption-note">
-                    Manila also serves applicable customers.
-                  </p>
-                )}
                 <p className="assumption-note">
                   Hubs:{" "}
                   {network?.hubs.length

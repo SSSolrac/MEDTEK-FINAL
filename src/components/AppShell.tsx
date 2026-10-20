@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, Link } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -12,6 +12,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   LogOut,
+  Moon,
+  Sun,
 } from "lucide-react";
 import { AnalysisProvider } from "../services/state";
 import { useAuth } from "../services/auth";
@@ -51,9 +53,17 @@ const groups = [
 ];
 export default function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    window.localStorage.getItem("medtek-theme") === "dark" ? "dark" : "light",
+  );
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    window.localStorage.setItem("medtek-theme", theme);
+  }, [theme]);
   async function signOut() {
     setSigningOut(true);
     setLogoutError("");
@@ -74,7 +84,7 @@ export default function AppShell() {
         <Link to="/" className="brand">
           <span className="brand-logo">
             <img
-              src="/images/medtek-logo.png"
+              src="/images/medtek-logo-transparent-v2.png"
               alt="MedTek"
               width="738"
               height="360"
@@ -111,6 +121,20 @@ export default function AppShell() {
           >
             <LogOut size={17} aria-hidden="true" />
             <span>{signingOut ? "Signing out…" : "Sign out"}</span>
+          </button>
+          <button
+            className="theme-toggle"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-pressed={theme === "dark"}
+          >
+            {theme === "dark" ? (
+              <Sun size={17} aria-hidden="true" />
+            ) : (
+              <Moon size={17} aria-hidden="true" />
+            )}
+            <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
           </button>
           <button
             className="collapse-button"

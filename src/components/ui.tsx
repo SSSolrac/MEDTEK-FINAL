@@ -2,7 +2,6 @@ import { createContext, useContext, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
-  LoaderCircle,
   AlertCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -173,7 +172,12 @@ export function State({
     <div className="card state" role={error ? "alert" : "status"}>
       {loading ? (
         <>
-          <LoaderCircle className="spin" />
+          <img
+            className="loading-logo spin"
+            src="/images/medtek-eagle-spinner.png"
+            alt=""
+            aria-hidden="true"
+          />
           <h2>Loading analysis</h2>
         </>
       ) : error ? (

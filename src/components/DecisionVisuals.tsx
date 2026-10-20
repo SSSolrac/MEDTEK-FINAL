@@ -61,7 +61,7 @@ function ChartLabel({
     else lines.push(word);
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="#667085">
+    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="var(--chart-axis)">
       {lines.map((line, index) => (
         <tspan
           key={index}
@@ -112,7 +112,7 @@ export function ReferenceWeightChart() {
             <Bar
               dataKey="weight"
               name="Reference weight"
-              fill="#26375D"
+              fill="var(--scenario-centralized)"
               barSize={12}
               isAnimationActive={false}
               radius={[0, 3, 3, 0]}
@@ -224,7 +224,11 @@ export function CostServiceEvaluation({
               <Bar
                 key={scenario}
                 dataKey={scenario}
-                fill={scenario === "Centralized" ? "#26375D" : "#E3BF2A"}
+                fill={
+                  scenario === "Centralized"
+                    ? "var(--scenario-centralized)"
+                    : "var(--scenario-decentralized)"
+                }
                 barSize={12}
                 isAnimationActive={false}
               />
@@ -352,7 +356,9 @@ function ServiceMetricChart({
                   <Cell
                     key={row.scenario}
                     fill={
-                      row.scenario === "Centralized" ? "#26375D" : "#E3BF2A"
+                      row.scenario === "Centralized"
+                        ? "var(--scenario-centralized)"
+                        : "var(--scenario-decentralized)"
                     }
                   />
                 ))}

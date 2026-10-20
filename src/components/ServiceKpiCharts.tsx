@@ -45,7 +45,7 @@ function MetricLabel({
     else lines.push(word);
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="#667085">
+    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="var(--chart-axis)">
       {lines.map((line, index) => (
         <tspan
           key={index}

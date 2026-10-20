@@ -80,7 +80,7 @@ export function HistoricalTrendChart({ data }: { data: Historical }) {
               type="linear"
               dataKey="sales"
               name="Sales quantity"
-              stroke="#26375D"
+              stroke="var(--scenario-centralized)"
               strokeWidth={2}
               dot={false}
               activeDot={{ r: 4 }}
@@ -153,7 +153,7 @@ function CategoryLabel({
     }
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="#667085">
+    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="var(--chart-axis)">
       {lines.map((line, index) => (
         <tspan
           key={index}
@@ -220,7 +220,7 @@ export function HistoricalCategoryChart({
             <Bar
               dataKey="units"
               name="Sales quantity"
-              fill="#26375D"
+              fill="var(--scenario-centralized)"
               barSize={14}
               shape={<Rectangle />}
               isAnimationActive={false}
@@ -274,7 +274,7 @@ export function AnnualSourceChart({ data }: { data: Historical }) {
               <Bar
                 dataKey="source"
                 name="Source records"
-                fill="#26375D"
+                fill="var(--scenario-centralized)"
                 barSize={14}
                 shape={<Rectangle />}
                 isAnimationActive={false}
@@ -282,7 +282,7 @@ export function AnnualSourceChart({ data }: { data: Historical }) {
               <Bar
                 dataKey="eligible"
                 name="Eligible records"
-                fill="#E3BF2A"
+                fill="var(--scenario-decentralized)"
                 barSize={14}
                 shape={<Rectangle />}
                 isAnimationActive={false}
