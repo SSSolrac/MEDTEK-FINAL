@@ -45,7 +45,7 @@ function MetricLabel({
     else lines.push(word);
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="#667085">
+    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="var(--chart-axis)">
       {lines.map((line, index) => (
         <tspan
           key={index}
@@ -104,8 +104,13 @@ function MetricBars({
             >
               <CartesianGrid strokeDasharray="3 3" horizontal={false} />
               <XAxis
-                interval="preserveStartEnd"
-                minTickGap={16}
+                ticks={
+                  unit === "%"
+                    ? [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+                    : undefined
+                }
+                interval={unit === "%" ? 0 : "preserveStartEnd"}
+                minTickGap={unit === "%" ? 0 : 16}
                 type="number"
                 domain={unit === "%" ? [0, 100] : [0, "auto"]}
                 tickFormatter={(n) =>

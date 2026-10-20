@@ -53,25 +53,9 @@ test("all dashboard titles share compact spacing and navigation remains usable",
       await expect(header).toHaveCSS("margin-top", "0px");
       await expect(header).toHaveCSS("margin-bottom", "16px");
       await expect(page.locator(".topbar")).toHaveCount(0);
-      await expect(header.locator(".account-menu")).toHaveCount(1);
-      await expect(
-        header.getByText("Preview access", { exact: true }),
-      ).toBeVisible();
+      await expect(header.locator(".account-menu")).toHaveCount(0);
+      await expect(page.locator("main")).not.toContainText("Preview access");
       expect((await header.boundingBox())!.y).toBeLessThan(25);
-      expect(
-        await header.evaluate((el) => {
-          const title = el.querySelector("h1")!.getBoundingClientRect(),
-            controls = el
-              .querySelector(".page-heading-actions")!
-              .getBoundingClientRect();
-          return (
-            title.right <= controls.left ||
-            controls.right <= title.left ||
-            title.bottom <= controls.top ||
-            controls.bottom <= title.top
-          );
-        }),
-      ).toBeTruthy();
       if (width === 1280)
         expect(
           await page
@@ -82,12 +66,13 @@ test("all dashboard titles share compact spacing and navigation remains usable",
         page.getByRole("button", { name: "Sign out", exact: true }),
       ).toBeVisible();
       await expect(
+        page.getByRole("button", { name: "Collapse sidebar", exact: true }),
+      ).toBeVisible();
+      await expect(
         page.locator("aside .workspace, aside .workspace-avatar"),
       ).toHaveCount(0);
-      await expect(page.getByRole("timer")).toHaveAttribute(
-        "aria-label",
-        /^Philippine Time \(PHT\):/,
-      );
+      await expect(page.getByRole("timer")).toHaveCount(0);
+      await expect(page.locator("aside")).not.toContainText("PHT");
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -107,38 +92,24 @@ test("all dashboard titles share compact spacing and navigation remains usable",
   }
 });
 
-test("Philippine clock crosses the UTC date boundary, updates live and survives sidebar collapse", async ({
+test("sidebar sign out and collapse controls remain accessible when collapsed", async ({
   page,
 }) => {
   await mockApi(page);
-  await page.clock.setFixedTime(new Date("2026-10-16T16:00:00Z"));
   await page.goto("/");
-  const clock = page.getByRole("timer");
-  await expect(clock).toHaveAttribute(
-    "aria-label",
-    /October 17, 2026, 12:00:00 AM/,
-  );
-  await expect(page.locator(".sidebar-clock-copy")).toBeVisible();
-  await expect(page.locator("aside")).not.toContainText("Last Data Update");
-  await page.clock.setFixedTime(new Date("2026-10-16T16:00:03Z"));
-  await expect(clock).toHaveAttribute("aria-label", /12:00:03 AM/);
   await page
     .getByRole("button", { name: "Collapse sidebar", exact: true })
     .click();
   await expect(page.locator(".sidebar")).toHaveCSS("width", "74px");
-  await expect(page.locator(".sidebar-clock-copy")).not.toBeVisible();
-  await expect(clock).toBeVisible();
-  await expect(clock).toHaveAttribute(
-    "title",
-    /Philippine Time \(PHT\): October 17, 2026/,
-  );
+  await expect(
+    page.getByRole("button", { name: "Sign out", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".sidebar-signout span")).not.toBeVisible();
   await page
     .getByRole("button", { name: "Expand sidebar", exact: true })
     .click();
-  await expect(page.locator(".sidebar-clock-copy")).toBeVisible();
+  await expect(page.locator(".sidebar-signout span")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 700 });
-  await expect(clock).toBeVisible();
-  await expect(page.locator(".sidebar-clock-copy")).not.toBeVisible();
   await expect(
     page.getByRole("button", { name: "Sign out", exact: true }),
   ).toBeVisible();

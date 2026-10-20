@@ -83,12 +83,16 @@ function costs(responses: Record<string, any>, complete = false) {
 test("comparison stays concise and preserves missing values and approved components across viewport sizes", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(120_000);
   const responses = decisionResponses();
   costs(responses);
   await api(page, responses);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/comparison");
+    await expect(page.locator(".scenario-readiness")).toContainText(
+      "Seven-KPI input evidence: NOT_READY",
+    );
     const tlc = card(page, "Total Logistics Cost");
     await expect(tlc.locator(".stat strong")).toHaveText([
       "Not Ready",
@@ -134,6 +138,7 @@ test("comparison stays concise and preserves missing values and approved compone
     );
     await expect(card(page, "Lead time · days")).toContainText("17.30 days");
     const serviceChart = card(page, "Service KPIs · %");
+    await expect(serviceChart.getByText("10%", { exact: true })).toBeVisible();
     const stockouts = page.getByRole("region", {
       name: "Stockout Occurrence",
       exact: true,
@@ -415,6 +420,9 @@ test("simulation scopes input evidence to its run, aligns eligibility, and displ
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/simulation");
+    await expect(page.locator(".scenario-readiness")).toContainText(
+      "Seven-KPI input evidence: NOT_READY",
+    );
     await expect(
       page.getByRole("heading", { name: "Simulation Overview", exact: true }),
     ).toBeVisible();

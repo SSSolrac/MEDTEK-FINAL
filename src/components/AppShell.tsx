@@ -11,12 +11,12 @@ import {
   Database,
   PanelLeftClose,
   PanelLeftOpen,
-  Clock3,
   LogOut,
+  Moon,
+  Sun,
 } from "lucide-react";
 import { AnalysisProvider } from "../services/state";
 import { useAuth } from "../services/auth";
-import { PageHeaderControlsContext } from "./ui";
 const groups = [
   {
     label: "OVERVIEW",
@@ -51,52 +51,19 @@ const groups = [
     ],
   },
 ];
-const philippineDate = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
-const philippineTime = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: true,
-});
-function PhilippineClock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const date = philippineDate.format(now),
-    time = philippineTime.format(now);
-  const label = `Philippine Time (PHT): ${date}, ${time}`;
-  return (
-    <div
-      className="sidebar-clock"
-      role="timer"
-      aria-live="off"
-      aria-label={label}
-      title={label}
-    >
-      <Clock3 size={18} aria-hidden="true" />
-      <div className="sidebar-clock-copy">
-        <strong>Philippine Time (PHT)</strong>
-        <time dateTime={now.toISOString()}>
-          <span>{date}</span>
-          <span>{time}</span>
-        </time>
-      </div>
-    </div>
-  );
-}
 export default function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    window.localStorage.getItem("medtek-theme") === "dark" ? "dark" : "light",
+  );
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    window.localStorage.setItem("medtek-theme", theme);
+  }, [theme]);
   async function signOut() {
     setSigningOut(true);
     setLogoutError("");
@@ -117,7 +84,7 @@ export default function AppShell() {
         <Link to="/" className="brand">
           <span className="brand-logo">
             <img
-              src="/images/medtek-logo.png"
+              src="/images/medtek-logo-transparent-v2.png"
               alt="MedTek"
               width="738"
               height="360"
@@ -145,20 +112,41 @@ export default function AppShell() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <PhilippineClock />
+          <button
+            className="sidebar-signout"
+            onClick={signOut}
+            disabled={signingOut}
+            aria-label={signingOut ? "Signing out" : "Sign out"}
+            title={signingOut ? "Signing out" : "Sign out"}
+          >
+            <LogOut size={17} aria-hidden="true" />
+            <span>{signingOut ? "Signing out…" : "Sign out"}</span>
+          </button>
+          <button
+            className="theme-toggle"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-pressed={theme === "dark"}
+          >
+            {theme === "dark" ? (
+              <Sun size={17} aria-hidden="true" />
+            ) : (
+              <Moon size={17} aria-hidden="true" />
+            )}
+            <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+          </button>
           <button
             className="collapse-button"
             onClick={() => setCollapsed(!collapsed)}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
           >
             {collapsed ? (
               <PanelLeftOpen size={18} />
             ) : (
-              <>
-                <PanelLeftClose size={18} />
-                <span>Collapse sidebar</span>
-              </>
+              <PanelLeftClose size={18} />
             )}
           </button>
         </div>
@@ -170,25 +158,9 @@ export default function AppShell() {
               {logoutError}
             </p>
           )}
-          <PageHeaderControlsContext.Provider
-            value={
-              <div className="account-menu">
-                <span>{user?.name}</span>
-                <button
-                  className="secondary"
-                  onClick={signOut}
-                  disabled={signingOut}
-                >
-                  <LogOut size={15} />
-                  {signingOut ? "Signing out…" : "Sign out"}
-                </button>
-              </div>
-            }
-          >
-            <AnalysisProvider key={user?.id}>
-              <Outlet />
-            </AnalysisProvider>
-          </PageHeaderControlsContext.Provider>
+          <AnalysisProvider key={user?.id}>
+            <Outlet />
+          </AnalysisProvider>
         </main>
         <footer>
           MEDTEK PHILIPPINES INC.

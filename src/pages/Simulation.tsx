@@ -12,6 +12,7 @@ import { SimulationKpis } from "../components/SimulationKpis";
 import { runState } from "../utils/logistics";
 import { storedPeriod } from "../utils/storedRun";
 import { useAnalysisContext } from "../services/state";
+import { ScenarioReadiness } from "../components/ScenarioReadiness";
 
 export default function Simulation() {
   const { comparison, comparisonLoading, comparisonError, retryComparison } =
@@ -21,6 +22,9 @@ export default function Simulation() {
   return (
     <div className="simulation-page">
       <PageHeader eyebrow="STORED SCENARIO ANALYSIS" title="Simulation" />
+      {comparison && !comparisonLoading && !comparisonError && (
+        <ScenarioReadiness comparison={comparison} />
+      )}
       <Card className="simulation-overview">
         <div className="simulation-overview-heading">
           <h2>Simulation Overview</h2>

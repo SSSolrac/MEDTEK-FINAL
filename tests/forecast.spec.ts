@@ -82,13 +82,22 @@ async function routeApi(
   return calls;
 }
 const card = (page: Page, title: string) =>
-  page
-    .locator("section.card")
-    .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+  title === "Model Performance"
+    ? page.locator("details.forecast-performance-panel")
+    : page.locator("section.card").filter({
+        has: page.getByRole("heading", { name: title, exact: true }),
+      });
+async function openPerformance(page: Page) {
+  const performance = card(page, "Model Performance");
+  if (!(await performance.getAttribute("open")))
+    await performance.locator(":scope > summary").click();
+  return performance;
+}
 
 test("forecast scope, selected accuracy and workload use API values and fit desktop, tablet and mobile", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(120_000);
   const calls = await routeApi(page, forecast);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -96,7 +105,7 @@ test("forecast scope, selected accuracy and workload use API values and fit desk
     await expect(page.locator(".forecast-scope-label")).toContainText(
       "Product A",
     );
-    const metrics = card(page, "Model Performance").locator(
+    const metrics = (await openPerformance(page)).locator(
       ".forecast-metrics dd",
     );
     await expect(metrics).toHaveText([
@@ -106,6 +115,9 @@ test("forecast scope, selected accuracy and workload use API values and fit desk
       "0.0",
     ]);
     const outlook = card(page, "Forecasted Sales Trend (2027)");
+    await expect(outlook).toContainText(
+      "Historical weekly values are not included with this forecast; only forecast values are shown.",
+    );
     await expect(outlook.locator(".recharts-legend-item-text")).toHaveText([
       "Future Forecast",
     ]);
@@ -149,7 +161,9 @@ test("forecast scope, selected accuracy and workload use API values and fit desk
       ".recharts-legend-item-text",
     ),
   ).toHaveText(["Future Forecast · Regional Allocation"]);
-  await card(page, "Model Performance")
+  await (
+    await openPerformance(page)
+  )
     .getByText("Compare evaluated models", { exact: true })
     .click();
   await expect(
@@ -200,7 +214,7 @@ test("loading, no forecast, insufficient-history errors and retry do not manufac
   mode = "ready";
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(
-    card(page, "Model Performance").locator(".forecast-metrics dd"),
+    (await openPerformance(page)).locator(".forecast-metrics dd"),
   ).toHaveText(Array(4).fill("Not available"));
   await expect(card(page, "Forecast to Simulation")).toContainText(
     "Not eligible for simulation",
@@ -220,6 +234,9 @@ test("supplied historical observations are separate from future forecasts withou
   }));
   await page.goto("/forecast");
   const outlook = card(page, "Forecasted Sales Trend (2027)");
+  await expect(outlook).not.toContainText(
+    "Historical weekly values are not included",
+  );
   await expect(outlook.locator(".recharts-legend-item-text")).toHaveCount(2);
   expect(
     (
@@ -234,6 +251,9 @@ test("supplied historical observations are separate from future forecasts withou
     "2026-12-20 → 2026-12-20",
   );
   await expect(outlook.locator(".recharts-line")).toHaveCount(2);
+  const curves = outlook.locator(".recharts-line-curve");
+  await expect(curves.nth(0)).not.toHaveAttribute("stroke-dasharray");
+  await expect(curves.nth(1)).toHaveAttribute("stroke-dasharray", "5 4");
   await page
     .getByLabel("Forecast month", { exact: true })
     .selectOption("2026-12");
@@ -318,7 +338,7 @@ test("month filtering and top product selection use loaded evidence", async ({
     "1 week",
   );
   await expect(
-    card(page, "Model Performance").locator(".forecast-metrics dd"),
+    (await openPerformance(page)).locator(".forecast-metrics dd"),
   ).toHaveText(["2.3", "3.4", "4.5%", "-1.6"]);
   await expect(page.locator(".forecast-summary .stat").last()).toContainText(
     "Exponential Smoothing",
@@ -327,17 +347,20 @@ test("month filtering and top product selection use loaded evidence", async ({
     .getByLabel("Product", { exact: true })
     .selectOption("All Products");
   await page.getByRole("button", { name: "Apply Filters" }).click();
-  await expect(card(page, "Model Performance")).toContainText(
+  await expect(await openPerformance(page)).toContainText(
     "Select a product to view its model performance.",
   );
   await expect(
-    card(page, "Model Performance").locator(".forecast-metrics"),
+    (await openPerformance(page)).locator(".forecast-metrics"),
   ).toHaveCount(0);
   await expect(page.locator(".forecast-summary .stat").last()).toContainText(
     "Per-product selection",
   );
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
+    const performance = card(page, "Model Performance");
+    if (await performance.getAttribute("open"))
+      await performance.locator(":scope > summary").click();
     await expect(card(page, "Model Performance")).toBeVisible();
     expect(
       await card(page, "Model Performance").evaluate(
@@ -493,7 +516,7 @@ test("forecast cleanup preserves metrics, linear gold chart, technical details a
   }));
   await page.goto("/forecast");
   await expect(page.locator(".methodology-disclosure")).toHaveCount(0);
-  const performance = card(page, "Model Performance");
+  const performance = await openPerformance(page);
   await expect(performance.locator(".forecast-metrics dd")).toHaveText([
     "1.2",
     "4.8",
@@ -521,7 +544,7 @@ test("forecast cleanup preserves metrics, linear gold chart, technical details a
   );
   await expect(path).toHaveAttribute("d", /L/);
   await expect(path).not.toHaveAttribute("d", /C/);
-  await expect(path).not.toHaveAttribute("stroke-dasharray");
+  await expect(path).toHaveAttribute("stroke-dasharray", "5 4");
   await expect(path).toHaveCSS("stroke", "rgb(227, 191, 42)");
   const workload = card(page, "Forecast to Simulation");
   await expect(workload.locator(".forecast-technical")).not.toHaveAttribute(

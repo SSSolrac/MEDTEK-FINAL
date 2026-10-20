@@ -38,6 +38,20 @@ const forecastDateTick = (period: string) => {
     : period;
 };
 
+export function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
+  const hasHistorical = forecast.series.some((row) =>
+    isAvailable(row.historical),
+  );
+  const hasForecast = forecast.series.some((row) => isAvailable(row.forecast));
+  if (hasHistorical || !hasForecast) return null;
+  return (
+    <p className="chart-note">
+      Historical weekly values are not included with this forecast; only
+      forecast values are shown.
+    </p>
+  );
+}
+
 export function ForecastChart({
   forecast,
   dashboard = false,
@@ -128,16 +142,22 @@ export function ForecastChart({
             contentStyle={
               dashboard
                 ? {
-                    border: "1px solid #E5E7EB",
+                    border: "1px solid var(--color-border)",
                     borderRadius: 8,
                     boxShadow: "0 4px 16px #26375d12",
                     fontSize: 12,
+                    backgroundColor: "var(--color-surface)",
+                    color: "var(--color-text-primary)",
                   }
                 : undefined
             }
             labelStyle={
               dashboard
-                ? { color: "#26375D", fontWeight: 600, marginBottom: 4 }
+                ? {
+                    color: "var(--color-text-primary)",
+                    fontWeight: 600,
+                    marginBottom: 4,
+                  }
                 : undefined
             }
             formatter={(v) => [
@@ -154,7 +174,7 @@ export function ForecastChart({
           {forecastStart && (
             <ReferenceLine
               x={forecastStart}
-              stroke="#98a2b3"
+              stroke="var(--chart-axis)"
               strokeDasharray="4 4"
               label={{
                 value: "Forecast →",
@@ -173,9 +193,7 @@ export function ForecastChart({
               dataKey={series.key}
               stroke={series.stroke}
               strokeWidth={2.5}
-              strokeDasharray={
-                dashboard && series.key === "forecast" ? undefined : series.dash
-              }
+              strokeDasharray={series.dash}
               connectNulls={false}
               dot={false}
             />
@@ -216,7 +234,7 @@ function CostComponentLabel({
     }
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10} fill="#667085">
+      <text x={x - 6} y={y} textAnchor="end" fontSize={10} fill="var(--chart-axis)">
       {lines.map((line, index) => (
         <tspan
           x={x - 6}
@@ -385,7 +403,7 @@ export function TradeoffChart({ comparison: c }: { comparison: Comparison }) {
           {isAvailable(service?.benchmark) && (
             <ReferenceLine
               y={service?.benchmark}
-              stroke="#98a2b3"
+              stroke="var(--chart-axis)"
               strokeDasharray="4 4"
               label={{
                 value: "Service target",
