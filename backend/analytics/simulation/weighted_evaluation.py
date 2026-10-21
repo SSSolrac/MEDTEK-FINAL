@@ -17,6 +17,8 @@ SCENARIOS = ('CENTRALIZED', 'DECENTRALIZED')
 
 
 def _number(value):
+    if pd.api.types.is_bool(value):
+        return None
     try:
         number = float(value)
     except (ValueError, TypeError):
@@ -36,6 +38,8 @@ def _json_safe(value):
 
 
 def validate_rule(rule):
+    if not isinstance(rule, dict):
+        raise ValueError('A scoring rule object is required.')
     rule = _json_safe(deepcopy(rule))
     if not isinstance(rule.get('scoring_rule_version'), str) or not rule['scoring_rule_version'].strip():
         raise ValueError('A scoring rule version is required.')
@@ -60,7 +64,8 @@ def validate_rule(rule):
 def _normalization(item, rule):
     if rule.get('status') != 'APPROVED' or item.get('normalization_status') != 'APPROVED':
         return None, 'NOT_CONFIGURED' if not item.get('normalization_method') else 'NOT_READY', 'Normalization rule/configuration is not approved.'
-    if not rule.get('provenance') or not item.get('normalization_provenance'):
+    if any(not isinstance(value, str) or not value.strip() for value in
+           [rule.get('provenance'), item.get('normalization_provenance')]):
         return None, 'NOT_READY', 'Approved normalization requires explicit provenance.'
     method = item.get('normalization_method')
     parameters = item.get('normalization_parameters', {})

@@ -440,6 +440,8 @@ def evaluate_capstone_inputs(request: CapstoneEvaluationRequest):
         raise HTTPException(status_code=422, detail=error.report.to_dict(orient='records')) from error
     except SimulationInputError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=422, detail='Invalid capstone decision or evidence input.') from error
     from services.capstone_results import CONTRACT_VERSION, scenario_contract, validated_resources, records
     import pandas as pd
     _, blockers = validated_resources(request.tables, result.readiness['Scenario_ID'], pd.DataFrame(request.tables['demand']),
@@ -474,3 +476,5 @@ def compare_capstone_inputs(request: CapstoneComparisonRequest):
         raise HTTPException(status_code=422, detail=error.report.to_dict(orient='records')) from error
     except SimulationInputError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=422, detail='Invalid capstone decision or evidence input.') from error

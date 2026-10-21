@@ -211,8 +211,9 @@ def compare_capstone(tables, *, random_seed, central_random_seed):
     from analytics.simulation.direct_supplier_hub_terminal import adapt_terminal
     central_terminal = adapt_terminal(central, left, observed_day=observation, boundary='INCLUSIVE')
     direct_terminal = adapt_terminal(direct, right, observed_day=observation, boundary='INCLUSIVE')
+    from services.capstone_decision import decision_evidence, scoring_rule
     recommendation, service_comparison, weighted = comparison_decision(central_costs, direct_costs, central_kpis,
-        result.kpi_summary, comparison.status)
+        result.kpi_summary, comparison.status, scoring_rule=scoring_rule(tables))
     resource_status = ('READY' if central_resources is not None and direct_resources is not None else 'NOT_READY')
     return dict(Contract_Version=CONTRACT_VERSION,
         Scenarios=[scenario_contract('CENTRALIZED', central_events, central_inventory, central_costs, central_kpis,
@@ -221,6 +222,12 @@ def compare_capstone(tables, *, random_seed, central_random_seed):
                 accounting_status=direct_terminal.status, blockers=direct_blockers)],
         Recommendation=recommendation, Provisional_Service_Comparison=service_comparison,
         Weighted_Evaluation=weighted,
+        Decision_Evidence=decision_evidence(tables, weighted=weighted, comparison_status=comparison.status,
+            fingerprints=comparison_input_fingerprints(central, direct, left, right),
+            scenario_events={'CENTRALIZED': central_events, result.readiness['Scenario_ID']: result.events},
+            cost_frames=[central_costs, direct_costs], service_comparison=service_comparison,
+            applied_assumptions=dict(Opening_Evidence_Source=direct._supplier._evidence.Opening_Evidence_Source,
+                Supplier_Plan_Evidence_Source=direct._supplier._evidence.Plan_Evidence_Source)),
         Execution_Mode='ISOLATED_IN_MEMORY_PAIR', Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
         Comparison_Status=comparison.status, Production_Status=comparison.production_status,
         Comparison_Checks=comparison.report.to_dict(orient='records'),
