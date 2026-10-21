@@ -144,6 +144,12 @@ def _customer_fulfillment(
     ].copy()
 
 
+def _quantity_epsilon(events):
+    """Explicit isolated accounting mode; historical event semantics stay intact."""
+    return (0.0 if not events.empty and 'Quantity_Accounting' in events
+            and events.Quantity_Accounting.eq('ALL_POSITIVE_V1').all() else 1e-9)
+
+
 def _logical_demand_events(
     events: pd.DataFrame,
 ) -> pd.DataFrame:
@@ -266,7 +272,7 @@ def _logical_demand_events(
             "Requested_Qty"
         ].astype(float),
         rtol=0.0,
-        atol=1e-9,
+        atol=_quantity_epsilon(events),
     )
 
     logical[
@@ -279,7 +285,7 @@ def _logical_demand_events(
             logical[
                 "Requested_Qty"
             ]
-            - 1e-9
+            - _quantity_epsilon(events)
         )
     )
 
@@ -814,7 +820,7 @@ def _logical_customer_orders(
             orders[
                 "Requested_Qty"
             ]
-            - 1e-9
+            - _quantity_epsilon(events)
         )
     )
 

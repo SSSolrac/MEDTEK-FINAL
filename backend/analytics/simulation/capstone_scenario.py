@@ -92,7 +92,8 @@ def validate_service_lanes(config, lanes, *, supplier_origins, product_master, p
               and selected.issubset(known), 'Explicit lane/product eligibility required; no wildcard.')
         check(prefix + 'MODE', lane.Transport_Mode in {'AIR', 'SEA', 'LAND'} or
               (lane.Transport_Mode == 'IMPORT' and (_number(getattr(lane, 'Total_Inbound_Lead_Time_Days', None)) or 0) > 0
-               and getattr(lane, 'Lead_Time_Boundary', '') == 'PROCESSING_TRANSPORT_CUSTOMS_TOTAL'),
+               and getattr(lane, 'Lead_Time_Boundary', '') in {'PROCESSING_TRANSPORT_CUSTOMS_TOTAL',
+                   'DOCUMENTED_SUPPLIER_TO_MANILA_IMPORTATION_TOTAL'}),
               'Explicit mode required; the existing IMPORT abstraction is usable only with an evidenced inclusive total, without inferring freight.')
         source = _text(lane.Evidence_Source)
         check(prefix + 'EVIDENCE', bool(source) and lane.Approval_Status in DOCUMENTED
@@ -100,7 +101,10 @@ def validate_service_lanes(config, lanes, *, supplier_origins, product_master, p
                           ['STOCK_TRANSFER', 'STOCKTRANSFER', 'MANILA_TO_SATELLITE', 'ROUTE_PARAMETER_MASTER']),
               'Documented supplier-lane evidence required; no fresh topology signature or transfer-rate substitution.')
         total = _number(getattr(lane, 'Total_Inbound_Lead_Time_Days', None))
-        total_basis = getattr(lane, 'Lead_Time_Boundary', '') == 'PROCESSING_TRANSPORT_CUSTOMS_TOTAL'
+        boundary = getattr(lane, 'Lead_Time_Boundary', '')
+        total_basis = boundary == 'PROCESSING_TRANSPORT_CUSTOMS_TOTAL' or (
+            boundary == 'DOCUMENTED_SUPPLIER_TO_MANILA_IMPORTATION_TOTAL' and lane.Receiving_Hub == 'MANILA'
+            and getattr(lane, 'Lead_Time_Source', '') == 'SIM_ASSUMPTION_REGISTER:Central_Replenishment_Lead_Time_Days')
         values = {field: _number(getattr(lane, field, None)) for field in time_fields}
         if total is not None or total_basis:
             check(prefix + 'TOTAL_LEAD_TIME', total is not None and total > 0 and total_basis,

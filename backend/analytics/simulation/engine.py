@@ -263,6 +263,9 @@ class MedTekSimulation:
     contractual SLA.
     """
 
+    # Legacy defaults remain unchanged; isolated capstone subclasses retain all positives.
+    quantity_epsilon = QTY_EPS
+
     def __init__(
         self,
         *,
@@ -369,8 +372,9 @@ class MedTekSimulation:
     # Input preparation / validation
     # ------------------------------------------------------------------
 
-    @staticmethod
+    @classmethod
     def _prepare_demand(
+        cls,
         demand: pd.DataFrame,
     ) -> pd.DataFrame:
         required = {
@@ -438,7 +442,7 @@ class MedTekSimulation:
             )
 
         df = df[
-            df["Regional_Forecast_Qty"] > QTY_EPS
+            df["Regional_Forecast_Qty"] > cls.quantity_epsilon
         ].copy()
 
         if df.empty:
@@ -1551,7 +1555,7 @@ class MedTekSimulation:
             state.availability_last_day = current_day
             return
 
-        if float(state.on_hand) > QTY_EPS:
+        if float(state.on_hand) > self.quantity_epsilon:
             state.available_duration_days += elapsed
 
         # Integrate on-hand quantity over time so costing can compute
@@ -1711,7 +1715,7 @@ class MedTekSimulation:
             0.0,
         )
 
-        if quantity <= QTY_EPS:
+        if quantity <= self.quantity_epsilon:
             return
 
         mode, mode_basis = (
@@ -2062,7 +2066,7 @@ class MedTekSimulation:
         # Treat numerical dust as fully fulfilled. Regional allocation
         # and forecast arithmetic can leave residuals around machine
         # precision even when inventory effectively equals demand.
-        if 0.0 < unfulfilled <= QTY_EPS:
+        if 0.0 < unfulfilled <= self.quantity_epsilon:
             fulfilled = float(quantity)
             unfulfilled = 0.0
 
@@ -2071,11 +2075,11 @@ class MedTekSimulation:
         )
         state.on_hand -= fulfilled
 
-        if state.on_hand < -QTY_EPS:
+        if state.on_hand < -self.quantity_epsilon:
             raise RuntimeError(
                 "Negative inventory invariant violated."
             )
-        if abs(state.on_hand) <= QTY_EPS:
+        if abs(state.on_hand) <= self.quantity_epsilon:
             state.on_hand = 0.0
 
         if unfulfilled > 0:
@@ -2127,7 +2131,7 @@ class MedTekSimulation:
         )
 
         # Immediately available quantity is released for customer delivery.
-        if fulfilled > QTY_EPS:
+        if fulfilled > self.quantity_epsilon:
             self._schedule_customer_delivery(
                 state=state,
                 order_id=order_id,
@@ -2146,7 +2150,7 @@ class MedTekSimulation:
         # for later inventory. This is required to measure demand-to-final-
         # delivery lead time and logical-order OTIF.
         if (
-            unfulfilled > QTY_EPS
+            unfulfilled > self.quantity_epsilon
             and self.backorder_allowed
         ):
             queue_key = (
@@ -2612,7 +2616,7 @@ class MedTekSimulation:
 
         if abs(
             state.on_order
-        ) <= QTY_EPS:
+        ) <= self.quantity_epsilon:
             state.on_order = 0.0
 
         self._advance_availability_clock(
@@ -3126,8 +3130,8 @@ class MedTekSimulation:
         source: str,
     ) -> None:
         if (
-            state.backorders <= QTY_EPS
-            or state.on_hand <= QTY_EPS
+            state.backorders <= self.quantity_epsilon
+            or state.on_hand <= self.quantity_epsilon
         ):
             return
 
@@ -3161,7 +3165,7 @@ class MedTekSimulation:
         # FIFO assignment of replenished inventory back to the original
         # customer orders.
         for record in queue:
-            if remaining_to_allocate <= QTY_EPS:
+            if remaining_to_allocate <= self.quantity_epsilon:
                 break
 
             pending = max(
@@ -3174,7 +3178,7 @@ class MedTekSimulation:
                 0.0,
             )
 
-            if pending <= QTY_EPS:
+            if pending <= self.quantity_epsilon:
                 continue
 
             released = min(
@@ -3219,12 +3223,12 @@ class MedTekSimulation:
 
         if abs(
             state.on_hand
-        ) <= QTY_EPS:
+        ) <= self.quantity_epsilon:
             state.on_hand = 0.0
 
         if abs(
             state.backorders
-        ) <= QTY_EPS:
+        ) <= self.quantity_epsilon:
             state.backorders = 0.0
 
         self._log_inventory_event(
@@ -3292,7 +3296,7 @@ class MedTekSimulation:
                         "Remaining_Qty",
                         0.0,
                     )
-                ) > QTY_EPS
+                ) > self.quantity_epsilon
             ]
 
             if remaining_queue:
@@ -3305,7 +3309,7 @@ class MedTekSimulation:
                     None,
                 )
 
-        if anonymous_qty > QTY_EPS:
+        if anonymous_qty > self.quantity_epsilon:
             self.logger.log(
                 sim_day=self.env.now,
                 Scenario=self.scenario,

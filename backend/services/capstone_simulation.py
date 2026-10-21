@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -17,7 +18,10 @@ from analytics.simulation.capstone_scenario import (
 from analytics.simulation.direct_supplier_hub_engine import TRUE, ORDER_COLUMNS, _require, _schema
 from analytics.simulation.direct_supplier_hub_fulfillment import DirectSupplierHubFulfillment
 from analytics.simulation.direct_supplier_hub_methodology import CLIENT_RANGES, validated_customer_rules
-from analytics.simulation.engine import MedTekSimulation, CUSTOMER_DELIVERY_MODE_BASIS, QTY_EPS
+from analytics.simulation.engine import MedTekSimulation, EventLogger, CUSTOMER_DELIVERY_MODE_BASIS, QTY_EPS
+from services.capstone_results import (
+    CONTRACT_VERSION, costs_for_scenario, validated_resources, scenario_contract, records, comparison_decision,
+)
 
 INPUTS = Path(__file__).resolve().parents[1] / 'data' / 'outputs' / 'simulation_inputs'
 
@@ -50,10 +54,26 @@ def capstone_readiness(input_directory=INPUTS):
     directory = Path(input_directory)
     files = ['SIM_DEMAND_INPUT.csv', 'SIM_HUB_REGION_MAP.csv', 'SIM_INVENTORY_POLICY.csv', 'SIM_ASSUMPTION_REGISTER.csv']
     missing = [name for name in files if not (directory / name).is_file()]
-    base = dict(Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
+    base = dict(Contract_Version=CONTRACT_VERSION,
+        Scenario_IDs=['CENTRALIZED', 'PROPOSED_DECENTRALIZED_SUPPLIER_DIRECT_TO_HUB'],
+        Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
         Scope_Reference=SCOPE_REFERENCE, Serving_Assumption=SERVING_ASSUMPTION,
         Production_Runner_Registered=False, TLC_Status='NOT_READY',
         Resource_Utilization_Status='NOT_READY', Final_Recommendation_Status='NOT_READY')
+    base['Recommendation'] = dict(Status='NOT_READY', Recommended_Scenario=None,
+        Blockers=['Validated execution, all seven supported KPIs and approved scoring rules are required.'])
+    base['Scenarios'] = [dict(Scenario_ID=name, Topology=('SUPPLIER_MANILA_CUSTOMER' if name == 'CENTRALIZED'
+        else 'SUPPLIER_DIRECT_TO_HUB'), Physical_Flow=None, Accounting_Status='NOT_EVALUATED',
+        KPI_Results=[], Cost_Results=[], Evidence_Blockers=['VALIDATED_EXECUTION_INPUTS_REQUIRED'],
+        Recommendation=base['Recommendation'].copy()) for name in base['Scenario_IDs']]
+    base['Remaining_Evidence'] = [
+        dict(Component='Supplier timing', Required='Quantified regional supplier inbound timing; the Manila import total cannot substitute.'),
+        dict(Component='Supply plan', Required='Supplier origins/product eligibility, explicit order timing/quantities and opening coverage.'),
+        dict(Component='Supplier inbound cost', Required='Dedicated quotes/invoices, physical shipment manifests and reviewed landed-cost boundaries.'),
+        dict(Component='Customer delivery cost', Required='Validated weekly-demand-to-shipment conversion, weights and 3PL provenance review.'),
+        dict(Component='Holding/facility/payroll', Required='Ready product values, applied approved holding rate, complete facility/payroll costs and allocation scope.'),
+        dict(Component='Resource utilization', Required='Approved resource capacities and busy-time evidence bound to the modeled workload and horizon.'),
+        dict(Component='Recommendation', Required='All seven supported KPIs, aligned methods and approved common normalization/scoring rules.')]
     if missing:
         return dict(base, Preparation_Status='INPUTS_REQUIRED', Missing_Files=missing)
     try:
@@ -72,7 +92,8 @@ def capstone_readiness(input_directory=INPUTS):
         Original_Allocations=len(trace), Served_Requirements=len(requirements), Total_Quantity=served,
         Manila_Served_Original_Allocations=int(trace.Serving_Assumption_ID.ne('').sum()),
         Reused_Fallback_Product_Hub_Pairs=len(trace[trace.Serving_Assumption_ID.ne('')][['Product_ID', 'Original_Hub']].drop_duplicates()),
-        Precision_Blocked_Requirements=int(requirements.Required_Qty.le(QTY_EPS).sum()),
+        Precision_Blocked_Requirements=0, Quantity_Accounting='ALL_POSITIVE_V1',
+        Precision_Sensitive_Requirements=int(requirements.Required_Qty.le(QTY_EPS).sum()),
         Precision_Blockers=requirements.loc[requirements.Required_Qty.le(QTY_EPS),
             ['Product_ID', 'Region', 'Forecast_Week', 'Receiving_Hub', 'Required_Qty']].to_dict(orient='records'),
         Supplier_Regional_Time_Reference=json.loads(reference.to_json(orient='records')),
@@ -81,6 +102,8 @@ def capstone_readiness(input_directory=INPUTS):
             'Explicit supplier order timing/quantities and documentary or scenario basis',
             'Explicit opening balances/proxies and opening-demand coverage'],
         Supplier_Service_Lane_Columns=list(SERVICE_LANE_COLUMNS),
+        Supported_Input_Reuse=['Ready documented serving-policy opening balance proxies',
+            'Applied client-provided Supplier-to-Manila importation total (Manila only)'],
         Cost_Blockers=['Dedicated supplier inbound freight and landed-cost boundaries',
             'Customer delivery costing approval/provenance', 'Holding/facility/payroll completeness'])
 
@@ -91,8 +114,8 @@ def _capstone_workflow(tables, *, random_seed):
         'supplier_orders', 'opening_inventory', 'opening_coverage', 'execution_evidence', 'serving_policy',
         'client_lead_time_rules']
     _require(isinstance(tables, dict), 'CAPSTONE_TABLES_REQUIRED', 'Supply named input tables.')
-    _require(all(name in tables for name in required), 'CAPSTONE_TABLES_REQUIRED',
-             'Missing tables: ' + ', '.join(name for name in required if name not in tables))
+    _require(all(name in tables for name in required if name != 'opening_inventory'), 'CAPSTONE_TABLES_REQUIRED',
+             'Missing tables: ' + ', '.join(name for name in required if name not in tables and name != 'opening_inventory'))
     frames = {}
     for name, value in tables.items():
         _require(isinstance(value, pd.DataFrame) or
@@ -104,6 +127,9 @@ def _capstone_workflow(tables, *, random_seed):
                  and frame.map(pd.api.types.is_scalar).all().all(),
                  'CAPSTONE_CELL_SHAPE', 'Table cells must be scalar; encode JSON fields as strings.')
         frames[name] = frame
+    from services.capstone_inputs import reuse_documented_inputs
+    reuse_documented_inputs(frames)
+    _require('opening_inventory' in frames, 'CAPSTONE_TABLES_REQUIRED', 'Missing tables: opening_inventory')
     products = frames['product_master']
     if 'Simulation_Use' not in products and 'Simulation_Eligible_Flag' in products:
         products['Simulation_Use'] = products.Simulation_Eligible_Flag.map(
@@ -130,7 +156,15 @@ def evaluate_capstone(tables, *, random_seed):
     terminal = adapt_terminal(workflow, opening, observed_day=float(workflow._kernel.env.now), boundary='INCLUSIVE')
     _require(terminal.status == 'RECONCILED_ISOLATED_ACCOUNTING_ONLY', 'CAPSTONE_TERMINAL_CONSERVATION',
              'Actual customer, stock, supplier and terminal ledgers must reconcile.')
-    return result
+    costs = costs_for_scenario(tables, result.events, result.inventory, result.readiness['Scenario_ID'])
+    resources, _ = validated_resources(tables, result.readiness['Scenario_ID'], pd.DataFrame(tables['demand']),
+        workflow._kernel.simulation_horizon_days, receiving_hubs=result.inventory.Hub_ID.unique())
+    return replace(result, integrated_costs=costs, integrated_resources=resources)
+
+
+class _PositiveQuantityLogger(EventLogger):
+    def log(self, **kwargs):
+        super().log(**(kwargs | {'Quantity_Accounting': 'ALL_POSITIVE_V1'}))
 
 
 def compare_capstone(tables, *, random_seed, central_random_seed):
@@ -142,9 +176,13 @@ def compare_capstone(tables, *, random_seed, central_random_seed):
              'Use explicit distinct random seeds for the documented separate-stream comparison.')
     direct = _capstone_workflow(tables, random_seed=random_seed)
     frame = lambda name: tables[name].copy(deep=True) if isinstance(tables[name], pd.DataFrame) else pd.DataFrame(tables[name])
-    central = MedTekSimulation(scenario='CENTRALIZED', demand=frame('demand'),
+    # Override the numerical dust threshold only for this isolated pair. The
+    # production engine's defaults, planning rules and KPI definitions remain.
+    central_type = type('CapstoneCentralSimulation', (MedTekSimulation,), {'quantity_epsilon': 0.0})
+    central = central_type(scenario='CENTRALIZED', demand=frame('demand'),
         inventory_policy=frame('serving_policy'), hub_region_map=frame('hub_region_map'),
         client_lead_time_rules=frame('client_lead_time_rules'), random_seed=central_random_seed)
+    central.logger = _PositiveQuantityLogger(central.start_date)
     left, right = capture_opening(central), capture_opening(direct)
     central_events, central_inventory = central.run()
     result = direct.run_isolated()
@@ -161,11 +199,31 @@ def compare_capstone(tables, *, random_seed, central_random_seed):
         Observation_Boundary='INCLUSIVE', **comparison_input_fingerprints(central, direct, left, right))])
     comparison = validate_engine_pair(central, direct, result, central_opening=left, direct_opening=right,
         comparison_policy=policy, observed_day=observation, boundary='INCLUSIVE', capstone_basis=SCOPE_REFERENCE)
+    central_costs = costs_for_scenario(tables, central_events, central_inventory, 'CENTRALIZED')
+    direct_costs = costs_for_scenario(tables, result.events, result.inventory, result.readiness['Scenario_ID'])
+    central_resources, central_blockers = validated_resources(tables, 'CENTRALIZED', frame('demand'), left.horizon_days,
+        receiving_hubs=central_inventory.Hub_ID.unique())
+    direct_resources, direct_blockers = validated_resources(tables, result.readiness['Scenario_ID'], frame('demand'), right.horizon_days,
+        receiving_hubs=result.inventory.Hub_ID.unique())
+    result = replace(result, integrated_costs=direct_costs, integrated_resources=direct_resources)
     central_kpis = build_kpi_summary(central_events, scenario='CENTRALIZED', inventory_snapshot=central_inventory,
-                                   cost_summary=pd.DataFrame(), resource_summary=None)
-    return dict(Execution_Mode='ISOLATED_IN_MEMORY_PAIR', Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
+                                   cost_summary=central_costs, resource_summary=central_resources)
+    from analytics.simulation.direct_supplier_hub_terminal import adapt_terminal
+    central_terminal = adapt_terminal(central, left, observed_day=observation, boundary='INCLUSIVE')
+    direct_terminal = adapt_terminal(direct, right, observed_day=observation, boundary='INCLUSIVE')
+    recommendation, service_comparison, weighted = comparison_decision(central_costs, direct_costs, central_kpis,
+        result.kpi_summary, comparison.status)
+    resource_status = ('READY' if central_resources is not None and direct_resources is not None else 'NOT_READY')
+    return dict(Contract_Version=CONTRACT_VERSION,
+        Scenarios=[scenario_contract('CENTRALIZED', central_events, central_inventory, central_costs, central_kpis,
+            accounting_status=central_terminal.status, blockers=central_blockers),
+            scenario_contract(result.readiness['Scenario_ID'], result.events, result.inventory, direct_costs, result.kpi_summary,
+                accounting_status=direct_terminal.status, blockers=direct_blockers)],
+        Recommendation=recommendation, Provisional_Service_Comparison=service_comparison,
+        Weighted_Evaluation=weighted,
+        Execution_Mode='ISOLATED_IN_MEMORY_PAIR', Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
         Comparison_Status=comparison.status, Production_Status=comparison.production_status,
         Comparison_Checks=comparison.report.to_dict(orient='records'),
-        Centralized_KPIs=json.loads(central_kpis.to_json(orient='records')),
-        Decentralized_KPIs=json.loads(result.kpi_summary.to_json(orient='records')),
-        TLC_Status='NOT_READY', Resource_Utilization_Status='NOT_READY', Final_Recommendation_Status='NOT_READY')
+        Centralized_KPIs=records(central_kpis),
+        Decentralized_KPIs=records(result.kpi_summary),
+        TLC_Status='NOT_READY', Resource_Utilization_Status=resource_status, Final_Recommendation_Status='NOT_READY')

@@ -327,6 +327,8 @@ class DirectSupplierHubReplenishment:
             On_Order=state["on_order"], Backorders=0.0, Source="SUPPLIER",
             Movement_Class="SUPPLIER_TO_MANILA" if requirement.Receiving_Hub == "MANILA" else "SUPPLIER_TO_SATELLITE",
             Transport_Mode=lane.Transport_Mode, Lead_Time_Days=order["lead"], Lane_ID=lane.Lane_ID,
+            Lead_Time_Boundary=lane.get('Lead_Time_Boundary', 'EXPLICIT_PROCESSING_TRANSPORT_CUSTOMS_COMPONENTS'),
+            Lead_Time_Source=lane.get('Lead_Time_Source', lane.Evidence_Source),
             Supplier_ID=lane.Supplier_ID, Supplier_Origin_ID=lane.Supplier_Origin_ID,
             Supplier_Processing_Days=_number(lane.Supplier_Processing_Days),
             Transport_Days=_number(lane.Transport_Days), Customs_Days=_number(lane.Customs_Days),
