@@ -51,6 +51,12 @@ def conditional_preference(weighted, comparison_status, acceptance, fingerprints
         blockers.append('SCENARIO_METHODOLOGY_NOT_ALIGNED')
     if weighted['evaluation_status'] != 'READY':
         blockers.append('ALL_SEVEN_SUPPORTED_KPIS_AND_ACCEPTED_FIXED_SCALES_REQUIRED')
+    if weighted.get('cost_evidence_scope') == 'CONDITIONAL_SCENARIO_ONLY':
+        from services.prospective_costing import VERSION
+        if (fingerprints.get('Conditional_Manifest_Version') != VERSION
+                or not isinstance(fingerprints.get('Conditional_Inputs_SHA256'), str)
+                or len(fingerprints['Conditional_Inputs_SHA256']) != 64):
+            blockers.append('VERSIONED_CONDITIONAL_INPUT_MANIFEST_REQUIRED')
     rows = pd.DataFrame(acceptance)
     required = {'Central_Inputs_SHA256', 'Direct_Inputs_SHA256', 'Assumptions_Reference',
                 'Acceptance_Reference', 'Accepted_By', 'Status', 'Incomplete_Order_Lead_Time_Accepted'}
@@ -62,7 +68,7 @@ def conditional_preference(weighted, comparison_status, acceptance, fingerprints
             not isinstance(row[k], str) or not row[k].strip()
             for k in ['Assumptions_Reference', 'Acceptance_Reference', 'Accepted_By']):
             blockers.append('EXPLICIT_SCENARIO_ASSUMPTION_ACCEPTANCE_REQUIRED')
-        if any(row[k] != fingerprints[k] for k in fingerprints):
+        if any(row.get(k) != fingerprints[k] for k in fingerprints):
             blockers.append('SCENARIO_ACCEPTANCE_INPUT_BINDING_MISMATCH')
         if any(d['Incomplete_Orders'] for d in diagnostics.values()) and not (pd.api.types.is_bool(row.Incomplete_Order_Lead_Time_Accepted) and bool(row.Incomplete_Order_Lead_Time_Accepted)):
             blockers.append('INCOMPLETE_ORDER_LEAD_TIME_SELECTION_MUST_BE_ACCEPTED')
@@ -139,18 +145,23 @@ def sensitivity_support(cases, comparison_status, fingerprints=None):
     return outputs
 
 
-def decision_evidence(tables, *, weighted, comparison_status, fingerprints, scenario_events, cost_frames, service_comparison, applied_assumptions=None):
+def decision_evidence(tables, *, weighted, comparison_status, fingerprints, scenario_events, cost_frames, service_comparison,
+                      applied_assumptions=None, conditional_weighted=None):
     diagnostics = {name: order_diagnostics(events) for name, events in scenario_events.items()}
+    from services.prospective_costing import conditional_manifest
+    fingerprints = conditional_manifest(tables, fingerprints, comparison_status)
+    decision_weighted = conditional_weighted if conditional_weighted is not None else weighted
     from services.capstone_results import records
     costs = pd.concat(cost_frames, ignore_index=True).copy()
     kpis = pd.DataFrame([dict(Scenario=row['scenario'], KPI_Code=item['kpi_code'], Value=item['raw_value'],
         Status=item['raw_status'], Unit=item['unit']) for row in weighted['scenarios'] for item in row['items']])
     costs['Scenario'] = costs.Scenario.map(lambda name: 'CENTRALIZED' if name == 'CENTRALIZED' else 'DECENTRALIZED')
     scoring = scoring_sensitivity(tables.get('scoring_sensitivity', []), costs=costs, kpis=kpis,
-        baseline=weighted, comparison_status=comparison_status, fingerprints=fingerprints)
+        baseline=decision_weighted, comparison_status=comparison_status, fingerprints=fingerprints)
     sensitivities = sensitivity_support(tables.get('sensitivity_cases', []), comparison_status, fingerprints)
     sensitivities[-1] = dict(Dimension='SCORING', Scope='SCORING_DIAGNOSTIC_ONLY', **scoring)
     return dict(Seven_KPI_Evidence=weighted['scenarios'], Weights_Percent=dict(WEIGHTS), Methodology_Status=comparison_status,
+        Conditional_Seven_KPI_Evidence=decision_weighted['scenarios'],
         Input_Fingerprints=fingerprints, Order_Diagnostics=diagnostics,
         Financial_Cost_Breakdown=[item for frame in cost_frames for item in records(frame)],
         Cost_Service_Tradeoff=dict(Service=service_comparison, Cost_Status='NOT_READY',
@@ -158,7 +169,7 @@ def decision_evidence(tables, *, weighted, comparison_status, fingerprints, scen
         Applied_Assumptions=dict(Actual_Execution_Sources=applied_assumptions or {}, Serving_Policy='DOCUMENTED_REGIONAL_STOCKING_WITH_MANILA_SERVING_NONSTOCKED_PRODUCTS',
             Opening_And_Lead_Time_Reuse='ONLY_EXPLICIT_INPUT_REUSE; POLICY_OPENING_IS_A_PROXY; MANILA_60_DAYS_NEVER_APPLIES_TO_REGIONAL_IMPORTS',
             Acceptance_Provided=bool(len(pd.DataFrame(tables.get('decision_acceptance', []))))),
-        Conditional_Preference=conditional_preference(weighted, comparison_status,
+        Conditional_Preference=conditional_preference(decision_weighted, comparison_status,
             tables.get('decision_acceptance', []), fingerprints, diagnostics),
         Scoring_Sensitivity=scoring, Sensitivity=sensitivities,
         Recommendation_Explanation='All seven supported KPIs, aligned accounting and accepted common fixed scales are required. No weight redistribution, scenario min-max, subtotal substitution or conditional-to-strict promotion.')
@@ -174,13 +185,14 @@ def scoring_sensitivity(variants, *, costs, kpis, baseline, comparison_status, f
         raise ValueError('Scoring sensitivity requires unique, complete, input-bound variants.')
     outputs = []
     for row in rows.to_dict('records'):
-        blocked = (comparison_status != ALIGNED or any(row[k] != value for k, value in fingerprints.items())
+        blocked = (comparison_status != ALIGNED or any(row.get(k) != value for k, value in fingerprints.items())
             or not isinstance(row['Acceptance_Reference'], str) or not row['Acceptance_Reference'].strip())
         if blocked:
             outputs.append(dict(Variant_ID=row['Variant_ID'], Status='NOT_READY', Blockers=['ALIGNED_INPUT_BOUND_ACCEPTANCE_REQUIRED']))
             continue
         rule = json.loads(row['Rule_JSON'])
-        result = build_weighted_evaluation(costs, kpis, scoring_rule=rule)
+        result = build_weighted_evaluation(costs, kpis, scoring_rule=rule,
+            cost_evidence_scope=baseline.get('cost_evidence_scope', 'STRICT_OPERATIONAL'))
         valid = result['evaluation_status'] == baseline['evaluation_status'] == 'READY'
         def preferred(delta):
             return 'TIE' if delta == 0 else 'CENTRALIZED' if delta < 0 else 'PROPOSED_DECENTRALIZED_SUPPLIER_DIRECT_TO_HUB'

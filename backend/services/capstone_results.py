@@ -19,9 +19,13 @@ CONTRACT_VERSION = 'CAPSTONE_V1'
 def records(frame):
     """JSON-safe numbers; unavailable values are null, never substituted zeros."""
     # pandas.to_json decimal-place rounding can erase sub-1e-15 positives.
-    return [{key: (None if value is None or pd.isna(value)
-                   or isinstance(value, float) and not math.isfinite(value) else value)
-             for key, value in row.items()} for row in frame.to_dict(orient='records')]
+    def safe(value):
+        if isinstance(value, dict):
+            return {key: safe(v) for key, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [safe(v) for v in value]
+        return None if value is None or pd.isna(value) or isinstance(value, float) and not math.isfinite(value) else value
+    return [safe(row) for row in frame.to_dict(orient='records')]
 
 
 def table(tables, name):
@@ -30,6 +34,9 @@ def table(tables, name):
 
 
 def costs_for_scenario(tables, events, inventory, scenario):
+    # Bind caller inputs before recovery adds derived lineage in private copies.
+    from services.prospective_costing import calculate_conditional_cost
+    conditional = calculate_conditional_cost(tables, events, inventory, scenario)
     from services.capstone_evidence import recover_evidence
     tables, recovery = recover_evidence(tables)
     # Pricing adapters use legacy scenario labels only to select the proper
@@ -94,6 +101,8 @@ def costs_for_scenario(tables, events, inventory, scenario):
         summary['TLC_Blockers'] += ' | Evidence recovery: ' + ', '.join(recovery['Blockers'])
     if blockers:
         summary['TLC_Blockers'] += ' | Supplier inbound: ' + ', '.join(blockers)
+    for key, value in conditional.items():
+        summary[key] = pd.Series([value], index=summary.index, dtype=object)
     return summary
 
 
@@ -158,11 +167,15 @@ def scenario_contract(scenario, events, inventory, costs, kpis, *, accounting_st
             Final_Backorders=math.fsum(inventory.Final_Backorders),
             Final_On_Order=math.fsum(inventory.Final_On_Order)),
         KPI_Results=records(kpis), Cost_Results=records(costs),
+        Conditional_Cost_Readiness=dict(Status=costs.iloc[0].Conditional_TLC_Status,
+            Blockers=costs.iloc[0].Conditional_Cost_Blockers,
+            Evidence_Scope='ACCEPTED_SCENARIO_ONLY_NOT_OPERATIONAL'),
         Evidence_Blockers=list(dict.fromkeys(missing)),
         Recommendation=dict(Status='NOT_READY', Recommended_Scenario=None, Blockers=list(dict.fromkeys(missing))))
 
 
-def comparison_decision(central_costs, direct_costs, central_kpis, direct_kpis, comparison_status, *, scoring_rule=None):
+def comparison_decision(central_costs, direct_costs, central_kpis, direct_kpis, comparison_status, *, scoring_rule=None,
+                        cost_evidence_scope='STRICT_OPERATIONAL'):
     """Use the existing fixed seven-criterion gates; show service deltas separately."""
     from analytics.simulation.weighted_evaluation import build_weighted_evaluation
     costs = pd.concat([central_costs, direct_costs], ignore_index=True)
@@ -171,7 +184,7 @@ def comparison_decision(central_costs, direct_costs, central_kpis, direct_kpis, 
     # the proposed direct topology, never a historical Manila-first run.
     costs['Scenario'] = costs.Scenario.replace({SCENARIO_ID: 'DECENTRALIZED'})
     kpis['Scenario'] = kpis.Scenario.replace({SCENARIO_ID: 'DECENTRALIZED'})
-    weighted = build_weighted_evaluation(costs, kpis, scoring_rule=scoring_rule)
+    weighted = build_weighted_evaluation(costs, kpis, scoring_rule=scoring_rule, cost_evidence_scope=cost_evidence_scope)
     weighted['scenario_id_aliases'] = {'CENTRALIZED': 'CENTRALIZED', 'DECENTRALIZED': SCENARIO_ID}
     blockers = list(weighted['evaluation_blockers'])
     weighted['pair_methodology_status'] = comparison_status

@@ -5,6 +5,13 @@ registers the direct-import topology with a production runner. Existing KPI
 formulas, manuscript weights, forecasting and customer-cost provenance gates
 remain in force.
 
+The optional [PROSPECTIVE_COST_V1 contract](PROSPECTIVE_COSTING_CONTRACT.md)
+adds a separately validated full conditional scenario TLC and an explicitly
+scoped conditional seven-KPI evaluation. It does not promote strict TLC or
+operational recommendation readiness. Conditional preference can now become
+reachable with complete prospective inputs and versioned, input-bound acceptance;
+the actual MedTek input gaps below remain unresolved.
+
 ## Evidence recovery
 
 `services.capstone_evidence.recover_existing_inputs(data_directory)` reads the

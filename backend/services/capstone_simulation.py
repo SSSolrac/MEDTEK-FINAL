@@ -214,7 +214,11 @@ def compare_capstone(tables, *, random_seed, central_random_seed):
     from services.capstone_decision import decision_evidence, scoring_rule
     recommendation, service_comparison, weighted = comparison_decision(central_costs, direct_costs, central_kpis,
         result.kpi_summary, comparison.status, scoring_rule=scoring_rule(tables))
+    _, _, conditional_weighted = comparison_decision(central_costs, direct_costs, central_kpis,
+        result.kpi_summary, comparison.status, scoring_rule=scoring_rule(tables),
+        cost_evidence_scope='CONDITIONAL_SCENARIO_ONLY')
     resource_status = ('READY' if central_resources is not None and direct_resources is not None else 'NOT_READY')
+    from services.prospective_costing import conditional_cost_comparison
     return dict(Contract_Version=CONTRACT_VERSION,
         Scenarios=[scenario_contract('CENTRALIZED', central_events, central_inventory, central_costs, central_kpis,
             accounting_status=central_terminal.status, blockers=central_blockers),
@@ -222,10 +226,13 @@ def compare_capstone(tables, *, random_seed, central_random_seed):
                 accounting_status=direct_terminal.status, blockers=direct_blockers)],
         Recommendation=recommendation, Provisional_Service_Comparison=service_comparison,
         Weighted_Evaluation=weighted,
+        Conditional_Weighted_Evaluation=conditional_weighted,
+        Conditional_Cost_Comparison=conditional_cost_comparison(central_costs, direct_costs, comparison.status),
         Decision_Evidence=decision_evidence(tables, weighted=weighted, comparison_status=comparison.status,
             fingerprints=comparison_input_fingerprints(central, direct, left, right),
             scenario_events={'CENTRALIZED': central_events, result.readiness['Scenario_ID']: result.events},
             cost_frames=[central_costs, direct_costs], service_comparison=service_comparison,
+            conditional_weighted=conditional_weighted,
             applied_assumptions=dict(Opening_Evidence_Source=direct._supplier._evidence.Opening_Evidence_Source,
                 Supplier_Plan_Evidence_Source=direct._supplier._evidence.Plan_Evidence_Source)),
         Execution_Mode='ISOLATED_IN_MEMORY_PAIR', Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
