@@ -94,13 +94,16 @@ def _normalization(item, rule):
     return None, 'NOT_READY', 'Unsupported normalization method; scenario min-max is prohibited.'
 
 
-def _raw_evidence(costs, kpis, scenario, code):
+def _raw_evidence(costs, kpis, scenario, code, cost_evidence_scope='STRICT_OPERATIONAL'):
     if code == 'TOTAL_LOGISTICS_COST':
-        required = {'Scenario', 'Total_Logistics_Cost', 'TLC_Status'}
+        conditional = cost_evidence_scope == 'CONDITIONAL_SCENARIO_ONLY'
+        value_col, status_col = (('Conditional_Total_Logistics_Cost', 'Conditional_TLC_Status') if conditional
+                                 else ('Total_Logistics_Cost', 'TLC_Status'))
+        required = {'Scenario', value_col, status_col}
         if not required.issubset(costs.columns):
-            return None, 'NOT_READY', 'PHP', 'Strict TOTAL_LOGISTICS_COST record is missing; comparable cost is diagnostic only.'
+            return None, 'NOT_READY', 'PHP', 'Complete scoped TOTAL_LOGISTICS_COST record is missing; comparable cost is diagnostic only.'
         matches = costs[costs.Scenario.eq(scenario)]
-        value_col, status_col, unit = 'Total_Logistics_Cost', 'TLC_Status', 'PHP'
+        unit = 'PHP'
     else:
         if not {'Scenario', 'Value', 'Status', 'Unit'}.issubset(kpis.columns):
             return None, 'NOT_READY', None, 'KPI evidence fields are missing.'
@@ -116,11 +119,22 @@ def _raw_evidence(costs, kpis, scenario, code):
     if len(matches) != 1:
         return None, 'NOT_READY', unit, 'Exactly one raw evidence record is required.'
     row = matches.iloc[0]
+    if code == 'TOTAL_LOGISTICS_COST' and cost_evidence_scope == 'CONDITIONAL_SCENARIO_ONLY':
+        binding = row.get('Conditional_Cost_Inputs_SHA256')
+        if (row.get('Conditional_Cost_Contract_Version') != 'PROSPECTIVE_COST_V1'
+                or row.get('Conditional_Cost_Evidence_Scope') != 'ACCEPTED_SCENARIO_ONLY_NOT_OPERATIONAL'
+                or row.get('Conditional_Cost_Boundary') != 'FULL_LOGISTICS_COST_NOT_INCREMENTAL'
+                or not isinstance(binding, str) or len(binding) != 64
+                or not isinstance(row.get('Conditional_Cost_Blockers'), list)
+                or bool(row.get('Conditional_Cost_Blockers'))):
+            return None, 'NOT_READY', 'PHP', 'Complete validated conditional cost contract and input binding are required.'
     value, status = _number(row[value_col]), str(row[status_col])
     unit = str(row.get('Currency', 'PHP')) if code == 'TOTAL_LOGISTICS_COST' else str(row.Unit)
     unit_valid = unit.upper() in ({'DAYS', 'DAY'} if code == 'LEAD_TIME' else {'PHP'} if code == 'TOTAL_LOGISTICS_COST' else {'%', 'PERCENT', 'PERCENTAGE'})
     valid_value = value is not None and value >= 0 and (code in {'TOTAL_LOGISTICS_COST', 'LEAD_TIME'} or value <= 100)
-    if status != 'READY' or not valid_value or not unit_valid:
+    expected_status = ('CONDITIONAL_SCENARIO_COST_READY' if code == 'TOTAL_LOGISTICS_COST'
+                       and cost_evidence_scope == 'CONDITIONAL_SCENARIO_ONLY' else 'READY')
+    if status != expected_status or not valid_value or not unit_valid:
         reason = 'Raw evidence requires READY status, a valid finite value and the correct unit.'
         if code == 'TOTAL_LOGISTICS_COST':
             reason += ' Scenario-comparable cost never substitutes for strict TLC.'
@@ -130,10 +144,13 @@ def _raw_evidence(costs, kpis, scenario, code):
     return value, status, unit, None
 
 
-def build_weighted_evaluation(costs, kpis, *, scoring_rule=None):
+def build_weighted_evaluation(costs, kpis, *, scoring_rule=None, cost_evidence_scope='STRICT_OPERATIONAL'):
+    if cost_evidence_scope not in {'STRICT_OPERATIONAL', 'CONDITIONAL_SCENARIO_ONLY'}:
+        raise ValueError('Explicit supported cost evidence scope required.')
     rule = validate_rule(manuscript_rule() if scoring_rule is None else scoring_rule)
     result = {
         'evaluation_status': 'NOT_READY', 'scoring_rule_version': rule['scoring_rule_version'],
+        'cost_evidence_scope': cost_evidence_scope,
         'scoring_rule': rule, 'scoring_rule_sha256': hashlib.sha256(json.dumps(rule, sort_keys=True, allow_nan=False).encode()).hexdigest(),
         'missing_kpi_policy': rule['missing_kpi_policy'], 'scenarios': [],
         'centralized_score': None, 'decentralized_score': None, 'score_difference': None,
@@ -143,7 +160,7 @@ def build_weighted_evaluation(costs, kpis, *, scoring_rule=None):
         items = []
         for definition in rule['items']:
             code = definition['kpi_code']
-            value, raw_status, unit, raw_blocker = _raw_evidence(costs, kpis, scenario, code)
+            value, raw_status, unit, raw_blocker = _raw_evidence(costs, kpis, scenario, code, cost_evidence_scope)
             normalize, normalization_status, normalization_blocker = _normalization(definition, rule)
             benchmark = definition['benchmark']
             benchmark_status = 'NOT_APPLICABLE' if benchmark is None else 'NOT_EVALUATED'
@@ -160,7 +177,8 @@ def build_weighted_evaluation(costs, kpis, *, scoring_rule=None):
                 'normalization_status': normalization_status, 'normalized_score': score,
                 'weighted_contribution': score * definition['weight'] / 100 if score is not None else None,
                 'benchmark_status': benchmark_status, 'blocker': ' | '.join(blockers) or None,
-                'evidence_source': 'STRICT_TOTAL_LOGISTICS_COST' if code == 'TOTAL_LOGISTICS_COST' else 'SIMULATION_KPI_RECORD',
+                'evidence_source': (('CONDITIONAL_SCENARIO_TOTAL_LOGISTICS_COST' if cost_evidence_scope == 'CONDITIONAL_SCENARIO_ONLY'
+                                    else 'STRICT_TOTAL_LOGISTICS_COST') if code == 'TOTAL_LOGISTICS_COST' else 'SIMULATION_KPI_RECORD'),
                 'evaluation_item_status': 'READY' if not blockers else 'NOT_READY'}
             items.append(item)
             result['evaluation_blockers'].extend(f'{scenario}/{code}: {reason}' for reason in blockers)

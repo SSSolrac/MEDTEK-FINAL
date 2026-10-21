@@ -212,7 +212,7 @@ def build_manuscript_recommendation(costs, kpis, *, evaluation=None):
     winner = None
     status = 'NOT_READY'
     reason = 'Final manuscript-weighted recommendation is withheld: strict TLC, all seven KPI inputs and approved fixed normalization scales are required.'
-    if evaluation['evaluation_status'] == 'READY':
+    if evaluation['evaluation_status'] == 'READY' and evaluation.get('cost_evidence_scope', 'STRICT_OPERATIONAL') == 'STRICT_OPERATIONAL':
         difference = evaluation['score_difference']
         if abs(difference) <= SERVICE_TOLERANCE:
             status = 'PROVISIONAL'

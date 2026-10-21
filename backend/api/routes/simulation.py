@@ -449,7 +449,8 @@ def evaluate_capstone_inputs(request: CapstoneEvaluationRequest):
     scenario = scenario_contract(result.readiness['Scenario_ID'], result.events, result.inventory,
         result.cost_summary, result.kpi_summary, accounting_status='RECONCILED_ISOLATED_ACCOUNTING_ONLY', blockers=blockers)
     readiness = result.readiness | {'Resource_Utilization_Status': result.kpi_summary.loc[
-        result.kpi_summary.KPI.eq('Resource Utilization'), 'Status'].iloc[0]}
+        result.kpi_summary.KPI.eq('Resource Utilization'), 'Status'].iloc[0],
+        'Conditional_TLC_Status': result.cost_summary.iloc[0].Conditional_TLC_Status}
     return dict(Contract_Version=CONTRACT_VERSION, Scenarios=[scenario], Recommendation=scenario['Recommendation'],
         Scenario_ID=result.readiness['Scenario_ID'], Execution_Mode='ISOLATED_IN_MEMORY', Service_Status='SIMULATED',
         Topology_Definition_Status='CLIENT_DEFINED_CAPSTONE_REQUIREMENT',
