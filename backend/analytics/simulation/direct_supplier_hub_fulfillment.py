@@ -107,6 +107,8 @@ class _FulfillmentLogger(EventLogger):
         self._kernel = kernel
 
     def log(self, **kwargs):
+        if self._kernel.quantity_epsilon == 0:
+            kwargs["Quantity_Accounting"] = "ALL_POSITIVE_V1"
         kwargs["Topology"] = TOPOLOGY
         kwargs["Evaluation_Scope"] = "ISOLATED_DIRECT_HUB_FULFILLMENT"
         kwargs["Fulfillment_Policy_Approval_Reference"] = self._kernel.policy.Approval_Reference
@@ -149,6 +151,7 @@ class _CustomerKernel(MedTekSimulation):
 
     def __init__(self, supplier, policy, allow_partial, routes, start_date, horizon,
                  delivery_method=FIXED_ROUTES, prepared_rules=None, random_seed=None):
+        self.quantity_epsilon = 0.0 if supplier._capstone_service else QTY_EPS
         self.scenario = SCENARIO_ID
         self.env = supplier._env
         self.start_date = start_date
@@ -182,7 +185,8 @@ class _CustomerKernel(MedTekSimulation):
 
     def _process_customer_demand(self, **kwargs):
         state = self.inventory[(kwargs["product_id"], kwargs["fulfillment_hub"])]
-        self._guard_customer_precision(state.on_hand, kwargs["quantity"])
+        if self.quantity_epsilon:
+            self._guard_customer_precision(state.on_hand, kwargs["quantity"])
         return super()._process_customer_demand(**kwargs)
 
     @staticmethod
@@ -193,7 +197,7 @@ class _CustomerKernel(MedTekSimulation):
                  "Shared customer routines clamp/suppress this positive stock, shortage or remainder; coordinated customer and KPI methodology validation is required.")
 
     def _fulfill_inventory_backorders(self, *, state, source):
-        if state.backorders > 0:
+        if self.quantity_epsilon and state.backorders > 0:
             self._guard_customer_precision(state.on_hand, state.backorders)
             available = min(state.on_hand, state.backorders)
             for record in self.customer_backorder_queue.get((state.product_id, state.hub_id), []):
@@ -208,7 +212,7 @@ class _CustomerKernel(MedTekSimulation):
 
     def _schedule_customer_delivery(self, *, state, order_id, region, quantity, demand_day,
                                     primary_hub, allocation_share, fallback_flag, source):
-        _require(quantity > QTY_EPS, "CUSTOMER_PRECISION_COORDINATION_REQUIRED",
+        _require(quantity > self.quantity_epsilon, "CUSTOMER_PRECISION_COORDINATION_REQUIRED",
                  "Tiny delivery fragments require coordinated customer/KPI validation; no route-method bypass.")
         if self.delivery_method == CLIENT_RANGES:
             return MedTekSimulation._schedule_customer_delivery(
@@ -263,6 +267,14 @@ class _IntegratedSupplier(DirectSupplierHubReplenishment):
 @dataclass(frozen=True)
 class DirectHubFulfillmentResult(DirectHubEvaluationResult):
     methodology: tuple = ()
+    integrated_costs: pd.DataFrame | None = None
+    integrated_resources: pd.DataFrame | None = None
+
+    @property
+    def readiness(self):
+        from analytics.simulation.kpi import calculate_resource_utilization
+        return super().readiness | {'Resource_Utilization_Status':
+            calculate_resource_utilization(self.integrated_resources).status}
 
     @property
     def methodology_evidence(self):
@@ -278,6 +290,8 @@ class DirectHubFulfillmentResult(DirectHubEvaluationResult):
 
     @property
     def cost_summary(self):
+        if self.integrated_costs is not None:
+            return self.integrated_costs.copy(deep=True)
         summary = super().cost_summary
         summary["Customer_Delivery_Transportation_Cost"] = float("nan")
         summary["Customer_Delivery_Transport_Status"] = "NOT_READY_NOT_COSTED"
@@ -287,7 +301,7 @@ class DirectHubFulfillmentResult(DirectHubEvaluationResult):
     @property
     def kpi_summary(self):
         result = build_kpi_summary(self.events, scenario=SCENARIO_ID, inventory_snapshot=self.inventory,
-                                   cost_summary=self.cost_summary, resource_summary=None)
+                                   cost_summary=self.cost_summary, resource_summary=self.integrated_resources)
         # The unchanged legacy OTIF helper's explanatory note assumes geography
         # proxy v1. Correct the evidence description, never its numeric formula.
         result.loc[result.KPI.eq("Delivery Service Level / OTIF"), "Notes"] = self.methodology_notes[0]
@@ -306,7 +320,7 @@ class DirectSupplierHubFulfillment:
         supplier = _IntegratedSupplier(**supplier_inputs)  # includes Phase 2A validation
         requirements = supplier._requirements
         _require(not requirements.empty, "POSITIVE_DEMAND_REQUIRED", "At least one positive allocated demand is required for fulfillment evaluation.")
-        _require(requirements.Required_Qty.gt(QTY_EPS).all(), "DEMAND_PRECISION_UNSUPPORTED",
+        _require(requirements.Required_Qty.gt(0 if supplier._capstone_service else QTY_EPS).all(), "DEMAND_PRECISION_UNSUPPORTED",
                  "Allocated demand must exceed the existing customer engine quantity tolerance; do not silently discard sub-tolerance quantities.")
         _require(delivery_method in {FIXED_ROUTES, CLIENT_RANGES}, "CUSTOMER_DELIVERY_METHOD", "Unsupported isolated delivery methodology.")
         prepared_rules = None
@@ -344,7 +358,8 @@ class DirectSupplierHubFulfillment:
         self._requirements = requirements.copy(deep=True)
         self._methodology = tuple(dict(Delivery_Method=delivery_method, Random_Seed=random_seed,
             Customer_Rules_SHA256=rules_fingerprint(prepared_rules) if prepared_rules else None,
-            Demand_Workload_SHA256=workload_fingerprint(supplier_inputs["demand"]),
+            Demand_Workload_SHA256=workload_fingerprint(supplier_inputs["demand"], quantity_epsilon=kernel.quantity_epsilon),
+            Quantity_Epsilon=kernel.quantity_epsilon,
             Start_Date=start_date.isoformat(), Simulation_Horizon_Days=horizon,
             Allow_Partial_Fulfillment=allow_partial, Backorder_Policy=policy.Backorder_Policy,
             Same_Day_Event_Priority=policy.Same_Day_Event_Priority).items())

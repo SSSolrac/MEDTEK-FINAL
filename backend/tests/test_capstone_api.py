@@ -29,7 +29,8 @@ class CapstoneAPIIntegrationTests(unittest.TestCase):
                                    for name, frame in self.tables.items()}, random_seed=73)
         app = FastAPI()
         app.include_router(router)
-        self.client = self.enterContext(TestClient(app))
+        self.enterContext(patch.dict("os.environ", {"MEDTEK_CAPSTONE_API_TOKEN": "TEST_ONLY_TOKEN"}))
+        self.client = self.enterContext(TestClient(app, headers={"X-Capstone-Token": "TEST_ONLY_TOKEN"}))
 
     def compare(self, payload=None):
         return self.client.post('/api/simulation/capstone/compare',
@@ -214,3 +215,31 @@ class CapstoneAPIIntegrationTests(unittest.TestCase):
                 response = (client.get('/api/simulation' + path) if body is None else
                             client.post('/api/simulation' + path, json=body))
                 self.assertEqual(response.status_code, 403, response.text)
+
+    def test_execution_access_is_closed_without_configured_or_valid_token(self):
+        for endpoint in ['evaluate', 'compare']:
+            payload = self.payload | ({'central_random_seed': 42} if endpoint == 'compare' else {})
+            for headers in [{'X-Capstone-Token': ''}, {'X-Capstone-Token': 'INVALID'}]:
+                self.assertEqual(self.client.post('/api/simulation/capstone/' + endpoint,
+                    json=payload, headers=headers).status_code, 403)
+            with patch.dict('os.environ', {'MEDTEK_CAPSTONE_API_TOKEN': ''}):
+                self.assertEqual(self.client.post('/api/simulation/capstone/' + endpoint,
+                    json=payload).status_code, 503)
+
+    def test_frontend_contract_and_weighted_readiness_are_consistent(self):
+        evaluated = self.client.post('/api/simulation/capstone/evaluate', json=self.payload).json()
+        compared = self.compare().json()
+        for payload, count in [(evaluated, 1), (compared, 2)]:
+            self.assertEqual(payload['Contract_Version'], 'CAPSTONE_V1')
+            self.assertEqual(len(payload['Scenarios']), count)
+            self.assertEqual(payload['Recommendation']['Status'], 'NOT_READY')
+            for scenario in payload['Scenarios']:
+                self.assertEqual(scenario['Physical_Flow']['Demand_Quantity'], 12.)
+                self.assertTrue(scenario['KPI_Results'])
+                self.assertTrue(scenario['Cost_Results'])
+                self.assertTrue(scenario['Evidence_Blockers'])
+                self.assertNotIn('supplier_orders', scenario)
+                self.assertNotIn('opening_inventory', scenario)
+        self.assertEqual(compared['Weighted_Evaluation']['evaluation_status'], 'NOT_READY')
+        self.assertIsNone(compared['Weighted_Evaluation']['centralized_score'])
+        self.assertEqual(compared['Provisional_Service_Comparison']['Status'], 'DESCRIPTIVE_ONLY')

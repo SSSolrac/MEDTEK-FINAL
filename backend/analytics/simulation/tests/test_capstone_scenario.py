@@ -170,7 +170,8 @@ class CapstoneTests(unittest.TestCase):
     def test_dss_evaluation_and_readiness_routes_are_isolated(self):
         app = FastAPI(); app.include_router(router)
         tables = {name: json.loads(frame.to_json(orient='records')) for name, frame in self.tables.items()}
-        with TestClient(app) as client:
+        with patch.dict("os.environ", {"MEDTEK_CAPSTONE_API_TOKEN": "TEST_ONLY_TOKEN"}), \
+                TestClient(app, headers={"X-Capstone-Token": "TEST_ONLY_TOKEN"}) as client:
             response = client.post('/api/simulation/capstone/evaluate', json=dict(tables=tables, random_seed=73))
             self.assertEqual(response.status_code, 200, response.text)
             payload = response.json()

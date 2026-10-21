@@ -43,6 +43,7 @@ backend/**/*_before_*.py
 # MedTek backend data - NEVER COMMIT CLIENT/LOCAL DATA
 # =========================================================
 backend/data/**
+backend/audit_evidence/
 !backend/data/README.md
 
 # Environment / credentials

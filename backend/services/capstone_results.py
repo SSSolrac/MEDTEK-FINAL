@@ -1,0 +1,177 @@
+"""In-memory result contracts; reuse costing/KPI gates without approving evidence."""
+from __future__ import annotations
+
+import json
+import math
+
+import pandas as pd
+
+from analytics.simulation.costing import build_cost_summary
+from analytics.simulation.comparable_cost import _comparison_rate
+from analytics.simulation.direct_supplier_hub_contract import SCENARIO_ID
+from analytics.simulation.direct_supplier_hub_methodology import workload_fingerprint
+from analytics.simulation.direct_supplier_inbound_costing import build_direct_supplier_inbound_cost
+from analytics.simulation.kpi import build_kpi_summary
+
+CONTRACT_VERSION = 'CAPSTONE_V1'
+
+
+def records(frame):
+    """JSON-safe numbers; unavailable values are null, never substituted zeros."""
+    # pandas.to_json decimal-place rounding can erase sub-1e-15 positives.
+    return [{key: (None if value is None or pd.isna(value)
+                   or isinstance(value, float) and not math.isfinite(value) else value)
+             for key, value in row.items()} for row in frame.to_dict(orient='records')]
+
+
+def table(tables, name):
+    value = tables.get(name, [])
+    return value.copy(deep=True) if isinstance(value, pd.DataFrame) else pd.DataFrame(value)
+
+
+def costs_for_scenario(tables, events, inventory, scenario):
+    # Pricing adapters use legacy scenario labels only to select the proper
+    # facility/route boundary. Direct supplier movements are NEVER transfers.
+    pricing_scenario = 'CENTRALIZED' if scenario == 'CENTRALIZED' else 'DECENTRALIZED'
+    priced_events, priced_inventory = events.copy(deep=True), inventory.copy(deep=True)
+    priced_events['Scenario'] = pricing_scenario
+    priced_inventory['Scenario'] = pricing_scenario
+    routes = table(tables, 'route_master')
+    route_fields = ['Movement_Type', 'Origin', 'Destination', 'Transport_Mode', 'Typical_Cost', 'Cost_Ready_Flag']
+    # Missing references remain empty/unknown; the costing layer records the
+    # resulting blockers without preventing an unrelated physical evaluation.
+    routes = routes.reindex(columns=list(dict.fromkeys([*routes.columns, *route_fields])))
+    assumptions = table(tables, 'assumption_register')
+    rate, approved_rate = _comparison_rate(assumptions)
+    costing_assumptions = assumptions.copy(deep=True)
+    if not approved_rate and 'Parameter' in costing_assumptions:
+        costing_assumptions.loc[costing_assumptions.Parameter.eq('Holding_Cost_Rate_Annual'), 'Applied_Flag'] = False
+    active_hubs = ({'MANILA'} if scenario == 'CENTRALIZED' else
+                   set(json.loads(table(tables, 'config').Receiving_Hubs_JSON.iloc[0])))
+    result = build_cost_summary(scenario=pricing_scenario, events=priced_events,
+        inventory_snapshot=priced_inventory, product_master=table(tables, 'product_master'),
+        route_master=routes, operating_cost_reference=table(tables, 'operating_cost_reference'),
+        assumption_register=costing_assumptions,
+        inbound_cost_reference=table(tables, 'inbound_cost_reference'),
+        two_go_rates=table(tables, 'two_go_rates'), two_go_land_map=table(tables, 'two_go_land_map'),
+        two_go_port_cluster_map=table(tables, 'two_go_port_cluster_map'),
+        shipping_weights=table(tables, 'shipping_weights'), allow_provisional_customer_transport=True,
+        quantity_epsilon=0.0, active_hubs=active_hubs)
+    summary = result.summary.copy(deep=True)
+    summary['Scenario'] = scenario
+    summary['Inventory_Holding_Cost_Provisional'] = float('nan')
+    if rate is not None and pd.notna(summary.Average_Inventory_Value.iloc[0]) and not approved_rate:
+        estimate = summary.Average_Inventory_Value * rate * summary.Simulation_Horizon_Days / 365.
+        summary['Inventory_Holding_Cost_Provisional'] = estimate
+        summary['Known_Provisional_Logistics_Cost_Subtotal'] += estimate
+        summary['Provisional_Holding_Basis'] = 'KNOWN_INVENTORY_VALUE_ONLY_PENDING_RATE_APPROVAL'
+    blockers = []
+    if scenario == SCENARIO_ID and any(name in tables for name in
+            ['inbound_shipments', 'inbound_manifest_lines', 'inbound_costing_rules']):
+        inbound = build_direct_supplier_inbound_cost(**{key: table(tables, key) for key in
+            ['config', 'lanes', 'supplier_origins', 'product_master', 'product_groups', 'assumption_register']},
+            events=events, shipments=table(tables, 'inbound_shipments'),
+            manifest_lines=table(tables, 'inbound_manifest_lines'), costing_rules=table(tables, 'inbound_costing_rules'))
+        summary['Supplier_Inbound_Transportation_Cost'] = inbound.amount_php
+        summary['Supplier_Inbound_Status'] = inbound.status
+        blockers = inbound.report.loc[inbound.report.Status.eq('FAIL'), 'Check_ID'].tolist()
+        if inbound.amount_php is not None:
+            summary['Known_Provisional_Logistics_Cost_Subtotal'] += inbound.amount_php
+            summary['Replenishment_Transportation_Cost'] = (
+                summary.Stock_Transfer_Transportation_Cost + inbound.amount_php)
+            summary['TLC_Blockers'] = summary.TLC_Blockers.str.replace(
+                'Supplier->Manila direct transportation cost is unresolved; supporting inbound charges cannot be silently inserted.',
+                'Supplier inbound is reconciled in isolation; strict all-component reconciliation remains required.', regex=False)
+    # The existing customer cost layer explicitly requires shipment conversion
+    # and provenance review. A computed subtotal cannot bypass that safeguard.
+    summary['Total_Logistics_Cost'] = float('nan')
+    summary['TLC_Status'] = 'NOT_READY'
+    if blockers:
+        summary['TLC_Blockers'] += ' | Supplier inbound: ' + ', '.join(blockers)
+    return summary
+
+
+def validated_resources(tables, scenario, demand, horizon, *, receiving_hubs=None):
+    """Use explicitly approved, workload/window-bound capacity-time evidence only."""
+    resources = table(tables, 'resource_summary')
+    columns = {'Scenario', 'Resource_ID', 'Hub_ID', 'Busy_Time', 'Available_Time', 'Time_Unit',
+        'Window_Start_Day', 'Window_End_Day', 'Demand_Workload_SHA256', 'Evidence_Source',
+        'Approval_Status', 'Approval_Reference', 'Approved_By'}
+    if resources.empty:
+        return None, ['RESOURCE_CAPACITY_AND_BUSY_TIME_EVIDENCE_REQUIRED']
+    if not columns.issubset(resources.columns):
+        return None, ['RESOURCE_EVIDENCE_FIELDS_REQUIRED']
+    rows = resources[resources.Scenario.eq(scenario)].copy()
+    if rows.empty or rows.duplicated(['Resource_ID', 'Hub_ID']).any():
+        return None, ['RESOURCE_SCENARIO_OR_UNIQUE_IDENTITIES_REQUIRED']
+    allowed_hubs = (set(receiving_hubs) if receiving_hubs is not None else
+                    {'MANILA'} if scenario == 'CENTRALIZED' else set(table(tables, 'opening_inventory').Hub_ID))
+    if set(rows.Hub_ID) != allowed_hubs:
+        return None, ['RESOURCE_HUB_SCOPE_MISMATCH']
+    for field in ['Busy_Time', 'Available_Time', 'Window_Start_Day', 'Window_End_Day']:
+        if rows[field].map(lambda value: isinstance(value, bool)).any():
+            return None, ['RESOURCE_NUMERIC_VALUES_REQUIRED']
+        rows[field] = pd.to_numeric(rows[field], errors='coerce')
+        if not rows[field].map(lambda v: math.isfinite(v) and v >= 0).all():
+            return None, ['RESOURCE_FINITE_NONNEGATIVE_VALUES_REQUIRED']
+    if (not rows.Available_Time.gt(0).all() or not rows.Busy_Time.le(rows.Available_Time).all()
+            or not rows.Window_Start_Day.eq(0).all() or not rows.Window_End_Day.eq(horizon).all()
+            or not rows.Time_Unit.eq('HOURS').all()):
+        return None, ['RESOURCE_DENOMINATOR_OR_REPORTING_WINDOW_INVALID']
+    if (not rows.Approval_Status.eq('APPROVED').all()
+            or not rows.Demand_Workload_SHA256.eq(workload_fingerprint(demand, quantity_epsilon=0)).all()
+            or not rows[['Resource_ID', 'Hub_ID', 'Evidence_Source', 'Approval_Reference', 'Approved_By']]
+                .fillna('').astype(str).apply(lambda col: col.str.strip().ne('')).all().all()):
+        return None, ['RESOURCE_APPROVAL_OR_WORKLOAD_BINDING_REQUIRED']
+    return rows, []
+
+
+def scenario_contract(scenario, events, inventory, costs, kpis, *, accounting_status, blockers=()):
+    def total(event, field='Quantity'):
+        return math.fsum(pd.to_numeric(events.loc[events.Event_Type.eq(event), field], errors='coerce').dropna())
+    missing = list(blockers)
+    for row in kpis.itertuples():
+        if row.Status != 'READY':
+            missing.append(f'{row.KPI}: {row.Notes}')
+    missing.append('Definitive weighted recommendation requires seven supported KPIs and approved scoring rules.')
+    return dict(Scenario_ID=scenario, Topology=('SUPPLIER_MANILA_CUSTOMER' if scenario == 'CENTRALIZED'
+        else 'SUPPLIER_DIRECT_TO_HUB'), Execution_Mode='ISOLATED_IN_MEMORY',
+        Quantity_Accounting='ALL_POSITIVE_V1', Accounting_Status=accounting_status,
+        Physical_Flow=dict(Demand_Quantity=total('DEMAND_ARRIVAL'),
+            Supplier_Receipt_Quantity=total('REPLENISHMENT_RECEIPT'),
+            Immediate_Release_Quantity=total('FULFILLMENT', 'Fulfilled_Qty'),
+            Backorder_Release_Quantity=total('BACKORDER_FULFILLMENT'),
+            Delivered_Quantity=total('DELIVERY_COMPLETED'),
+            Final_On_Hand=math.fsum(inventory.Final_On_Hand),
+            Final_Backorders=math.fsum(inventory.Final_Backorders),
+            Final_On_Order=math.fsum(inventory.Final_On_Order)),
+        KPI_Results=records(kpis), Cost_Results=records(costs),
+        Evidence_Blockers=list(dict.fromkeys(missing)),
+        Recommendation=dict(Status='NOT_READY', Recommended_Scenario=None, Blockers=list(dict.fromkeys(missing))))
+
+
+def comparison_decision(central_costs, direct_costs, central_kpis, direct_kpis, comparison_status):
+    """Use the existing fixed seven-criterion gates; show service deltas separately."""
+    from analytics.simulation.weighted_evaluation import build_weighted_evaluation
+    costs = pd.concat([central_costs, direct_costs], ignore_index=True)
+    kpis = pd.concat([central_kpis, direct_kpis], ignore_index=True)
+    # Existing scorer vocabulary is mapped explicitly; these rows represent
+    # the proposed direct topology, never a historical Manila-first run.
+    costs['Scenario'] = costs.Scenario.replace({SCENARIO_ID: 'DECENTRALIZED'})
+    kpis['Scenario'] = kpis.Scenario.replace({SCENARIO_ID: 'DECENTRALIZED'})
+    weighted = build_weighted_evaluation(costs, kpis)
+    weighted['scenario_id_aliases'] = {'CENTRALIZED': 'CENTRALIZED', 'DECENTRALIZED': SCENARIO_ID}
+    blockers = list(weighted['evaluation_blockers'])
+    if comparison_status != 'ALIGNED_FOR_ISOLATED_EVALUATION':
+        blockers.insert(0, 'SCENARIO_METHODOLOGY_NOT_ALIGNED')
+    deltas = []
+    if comparison_status == 'ALIGNED_FOR_ISOLATED_EVALUATION':
+        right = direct_kpis.set_index('KPI')
+        for row in central_kpis.itertuples():
+            other = right.loc[row.KPI]
+            if row.Status == 'READY' and other.Status == 'READY' and row.Unit == other.Unit:
+                deltas.append(dict(KPI=row.KPI, Unit=row.Unit, Centralized=row.Value,
+                    Proposed_Decentralized=other.Value, Decentralized_Minus_Centralized=other.Value - row.Value))
+    return dict(Status='NOT_READY', Recommended_Scenario=None, Blockers=list(dict.fromkeys(blockers))), dict(
+        Status='DESCRIPTIVE_ONLY' if deltas else 'NOT_READY', Metrics=deltas,
+        Basis='READY paired KPI values only; no weighted winner or missing-cost substitution.'), weighted

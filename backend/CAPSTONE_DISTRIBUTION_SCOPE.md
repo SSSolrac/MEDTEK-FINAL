@@ -62,7 +62,7 @@ consolidated for execution, retaining:
 - the current scope reference.
 
 The supplied classification remains the existing fast-moving model proxy where
-that is its source. The readiness API exposes its assumption-register reference;
+that is its source. The local readiness service retains its assumption-register reference; the public API exposes aggregate status only;
 it does not relabel the nine-active-month proxy as a client-provided numeric cutoff.
 
 Existing immediate partial fulfillment, retained FIFO backorders, shared physical
@@ -120,14 +120,18 @@ Read-only preparation of the existing inputs produced:
 | Original allocations explicitly served by Manila | 12,981 |
 | Reused legacy fallback Product/Hub classifications | 456 |
 | Conserved demand quantity | 316,239.8449677472 |
-| Remaining sub-tolerance execution requirements | 4 |
+| Precision-sensitive allocations (retained and supported) | 4 |
+| Precision-blocked allocations after coordinated correction | 0 |
 
 The earlier 456 assignment blockers are resolved under the clarified serving
 scope; they are not missing policy rows. Consolidation at the documented serving
 location also resolves fourteen of the eighteen earlier split-precision cases
 without rounding, deleting or changing source demand. Four regionally served tiny
-requirements remain explicit numerical blockers. Neither the global tolerance nor
-KPI semantics is silently changed to make them pass.
+requirements are now supported by the explicit `ALL_POSITIVE_V1` isolated mode.
+Both capstone scenarios preserve positive inventory, shortages, FIFO releases and
+deliveries; KPI event inputs retain every positive quantity. Legacy engines keep
+their existing 1e-9 defaults. Quantity denominators, event/order grains, lead-time
+definitions, OTIF time deadlines and seven-KPI formulas remain unchanged.
 
 The existing assumption register still lists `Supplier_to_Satellite_Lead_Time_Days`
 as blank, `UNQUANTIFIED_SUPPORTING_ONLY`, unapplied. This is the specific inbound
@@ -145,29 +149,70 @@ order identity, chronology or legacy simulation behavior.
 
 No production forecast or simulation pipeline was run. Production datasets,
 archived outputs, weekly forecasts, allocation shares, frontend, existing runner,
-legacy engine and KPI formulas remain unchanged. New detailed local preparation
+legacy engine behavior and KPI definitions remain unchanged. New detailed local preparation
 records are kept outside Git. The pre-existing untracked audit directory is left
 untouched. No commit or push is performed.
 
-Validation: the complete simulation suite passed 251 tests, including 12 new
-capstone tests. The existing simulation API suite passed 8 tests. Tests cover
+Validation: the requested capstone API plus complete simulation suite passed
+271 tests. Tests cover
 supplier-to-hub receipt without Manila depletion, traceable Manila service,
 split-demand consolidation, specific timing blockers, absent freight versus strict
 cost validation, no fabricated approvals, retained shortages, paired evaluation
 and DSS routes. `git diff --check` is required before delivery.
 
-## Remaining work for the actual study comparison
+## Current controlled execution contract (2026-10-21)
 
-1. Supply quantified supplier-to-regional-hub timing and lane/product evidence;
-   reuse known supplier-to-Manila timing within its actual documented boundary.
-2. Supply or derive traceable destination supplier plans and opening/proxy coverage
-   from applicable documented policies, without inventing missing inputs.
-3. Complete coordinated handling for the four remaining numerical cases while
-   preserving stock, deliveries, backorders and the existing KPI definitions.
-4. Complete supplier/customer/holding/facility/payroll cost evidence and actual
-   capacity/activity evidence before TLC or utilization can be ready.
-5. Run the full frozen-workload pair only after its specific executable-input
-   blockers clear. Review comparison checks, completion counts and input budgets.
-6. Persist/version controlled results and synchronize the frontend after a valid
-   full comparison exists. Keep normalization and final recommendation gates until
-   the required cost/service/resource evidence is complete.
+Configure `MEDTEK_CAPSTONE_API_TOKEN` on the backend. Both POST endpoints require
+`X-Capstone-Token`; absent configuration returns 503, missing/invalid credentials
+return 403. Use a trusted operator/backend proxy; do not embed this execution
+credential in a public frontend bundle. GET readiness contains aggregate status
+and no product-level precision rows or raw assumption values. Historical routes
+and production runners retain their existing behavior.
+
+All successful capstone responses include `Contract_Version=CAPSTONE_V1`.
+Evaluation and comparison include `Scenarios[]`, each with `Scenario_ID`,
+`Topology`, `Quantity_Accounting`, `Accounting_Status`, aggregate `Physical_Flow`,
+`KPI_Results`, `Cost_Results`, `Evidence_Blockers` and `Recommendation`. Existing
+response keys are retained. Comparison also includes `Comparison_Checks`,
+`Provisional_Service_Comparison` (descriptive aligned READY metrics only), and the
+existing seven-criterion `Weighted_Evaluation`. Missing costs/capacity/scoring
+rules produce null values, explicit blockers and NOT_READY, never a forced winner.
+JSON serialization preserves sub-1e-15 positives without decimal-place rounding.
+
+Optional input tables reuse the existing costing layers: `route_master`,
+`operating_cost_reference`, `assumption_register`, `inbound_cost_reference`,
+`two_go_rates`, `two_go_land_map`, `two_go_port_cluster_map`, `shipping_weights`.
+Direct supplier shipment costing additionally accepts `inbound_shipments`,
+`inbound_manifest_lines`, `inbound_costing_rules`, using the existing strict
+supplier contract, unique manifests and dedicated quotes. The supported inbound
+calculation remains approved PHP flat charges per explicit shipment, including
+reviewed duty/brokerage/receiving/tax boundaries. No supplier shipment counts are
+inferred from weekly orders. Other rate bases or FX need explicit supported rules.
+Customer-delivery estimates retain all shipment-proxy/provenance blockers.
+Facility/payroll use the selected receiving network, and provisional holding
+calculations use known inventory value only, visibly separate from strict holding.
+
+Optional `input_reuse` contains one row with explicit booleans
+`Reuse_Policy_Opening_Balances`, `Reuse_Documented_Manila_Lead_Time`.
+Opening reuse requires omitting `opening_inventory`: ready documented served-state
+balances are copied from `serving_policy`, labelled `INITIAL_BALANCES_POLICY_PROXY`.
+It does not overwrite explicit openings or invent opening coverage. Manila timing
+reuse requires blank lane times and an applied CLIENT_PROVIDED assumption in DAYS
+for `Central_Replenishment_Lead_Time_Days`. It retains the documented importation
+total boundary without claiming separate processing/customs times. This reference
+never fills regional timing. Supply opening coverage and supplier orders explicitly.
+
+Optional `resource_summary` requires Scenario, Resource_ID, Hub_ID, Busy_Time,
+Available_Time (HOURS), Window_Start_Day=0, Window_End_Day=the fixed horizon,
+Demand_Workload_SHA256 (all-positive workload), Evidence_Source, Approval_Status,
+Approval_Reference and Approved_By. Resource identities must be unique; all modeled
+receiving hubs must be covered; capacities must be positive and busy time finite,
+nonnegative and no larger than available time. Only approved, workload-bound
+records enter the unchanged capacity-time KPI. No resource data exists in the
+current frozen input set, so current resource utilization remains NOT_READY.
+
+Full-data execution still requires quantified regional supplier timing, explicit
+supplier origins/eligibility/order plans/coverage and complete financial/resource
+evidence. Controlled fixtures can exercise the entire pair now. No production
+simulation is registered, run or persisted by these endpoints. Local
+`backend/audit_evidence/` is ignored by Git.

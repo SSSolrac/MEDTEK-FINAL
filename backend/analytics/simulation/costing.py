@@ -1832,6 +1832,7 @@ def _holding_cost(
     product_master: pd.DataFrame,
     assumption_register: pd.DataFrame,
     scenario: str,
+    quantity_epsilon: float = QTY_EPS,
 ) -> tuple[
     float | None,
     float | None,
@@ -2028,7 +2029,7 @@ def _holding_cost(
         snapshot[
             "Average_On_Hand"
         ].fillna(0.0)
-        > QTY_EPS
+        > quantity_epsilon
     )
 
     missing_cost = snapshot[
@@ -2357,6 +2358,7 @@ def _facility_cost(
     operating_cost_reference: pd.DataFrame,
     inventory_snapshot: pd.DataFrame,
     scenario: str,
+    active_hubs: set[str] | None = None,
 ) -> tuple[
     float | None,
     float | None,
@@ -2401,11 +2403,7 @@ def _facility_cost(
             ],
         )
 
-    scenario_hubs = (
-        SCENARIO_HUBS[
-            scenario
-        ]
-    )
+    scenario_hubs = SCENARIO_HUBS[scenario] if active_hubs is None else active_hubs
 
     local = (
         operating_cost_reference.copy()
@@ -2720,6 +2718,8 @@ def build_cost_summary(
     two_go_port_cluster_map: pd.DataFrame | None = None,
     shipping_weights: pd.DataFrame | None = None,
     allow_provisional_customer_transport: bool = False,
+    quantity_epsilon: float = QTY_EPS,
+    active_hubs: set[str] | None = None,
 ) -> CostBuildResult:
     """
     Build scenario logistics-cost components without fabricating missing costs.
@@ -2929,6 +2929,7 @@ def build_cost_summary(
         product_master=product_master,
         assumption_register=assumption_register,
         scenario=scenario,
+        quantity_epsilon=quantity_epsilon,
     )
 
     detail.extend(
@@ -2954,6 +2955,7 @@ def build_cost_summary(
         ),
         inventory_snapshot=inventory_snapshot,
         scenario=scenario,
+        active_hubs=active_hubs,
     )
 
     detail.extend(

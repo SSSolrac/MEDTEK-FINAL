@@ -55,7 +55,7 @@ def rules_fingerprint(prepared_rules):
     return hashlib.sha256(json.dumps(rows, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def canonical_workload(demand):
+def canonical_workload(demand, *, quantity_epsilon=QTY_EPS):
     columns = ("Product_ID", "Region", "Forecast_Week", "Regional_Forecast_Qty", "Simulation_Eligible_Flag")
     _schema(demand, columns, "COMPARISON_DEMAND")
     frame = demand[list(columns)].copy()
@@ -70,12 +70,12 @@ def canonical_workload(demand):
     frame["Regional_Forecast_Qty"] = frame.Regional_Forecast_Qty.map(lambda value: _quantity(value, "COMPARISON_DEMAND_QUANTITY"))
     # Existing KPI/order grain excludes numerical dust. Zero endpoints are
     # separately blocked by Phase 2C before any evaluation can occur.
-    return frame[frame.Regional_Forecast_Qty.gt(QTY_EPS)].drop(columns="Simulation_Eligible_Flag").sort_values(
+    return frame[frame.Regional_Forecast_Qty.gt(quantity_epsilon)].drop(columns="Simulation_Eligible_Flag").sort_values(
         ["Forecast_Week", "Product_ID", "Region"]).reset_index(drop=True)
 
 
-def workload_fingerprint(demand):
-    frame = canonical_workload(demand)
+def workload_fingerprint(demand, *, quantity_epsilon=QTY_EPS):
+    frame = canonical_workload(demand, quantity_epsilon=quantity_epsilon)
     frame["Regional_Forecast_Qty"] = frame.Regional_Forecast_Qty.map(float.hex)
     return hashlib.sha256(frame.to_json(orient="records").encode()).hexdigest()
 
@@ -117,7 +117,10 @@ def validate_methodology_pair(central_simulation: MedTekSimulation, direct_resul
               "Shared distributions are required; identical draws are not promised because release order and FIFO fragmentation differ. Replicated-run design needs approval.")
         check("CENTRAL_SCENARIO", central_simulation.scenario == "CENTRALIZED", "Baseline must be the unmodified centralized engine.")
         metadata = direct_result.methodology_evidence
-        check("SAME_WORKLOAD", workload_fingerprint(central_simulation.demand) == metadata.get("Demand_Workload_SHA256"),
+        epsilon = central_simulation.quantity_epsilon
+        check("SAME_QUANTITY_ACCOUNTING", epsilon == metadata.get('Quantity_Epsilon', QTY_EPS),
+              "Both scenarios must use the same positive-quantity accounting semantics.")
+        check("SAME_WORKLOAD", workload_fingerprint(central_simulation.demand, quantity_epsilon=epsilon) == metadata.get("Demand_Workload_SHA256"),
               "Product x Region x Week quantities must match exactly after existing material-demand treatment.")
         check("SAME_HORIZON", _equal(central_simulation.simulation_horizon_days, metadata.get("Simulation_Horizon_Days", -1))
               and central_simulation.start_date.isoformat() == metadata.get("Start_Date"), "Same demand origin and last-week-plus-seven-day inventory horizon required.")
@@ -132,7 +135,7 @@ def validate_methodology_pair(central_simulation: MedTekSimulation, direct_resul
               "Both sides must retain original demand identities and FIFO backorders; lost sales are outside this comparison.")
         check("SAME_EVENT_PRIORITY", metadata.get("Same_Day_Event_Priority") == "RECEIPTS_BEFORE_DEMAND",
               "Align to the legacy planned-receipt-before-demand rule; no date shifts or epsilon delays.")
-        workload = canonical_workload(central_simulation.demand)
+        workload = canonical_workload(central_simulation.demand, quantity_epsilon=epsilon)
         expected = workload.set_index(["Product_ID", "Region", "Forecast_Week"]).Regional_Forecast_Qty.sort_index()
         completion_scopes = []
         for label, events in [("CENTRAL", central_simulation.logger.to_frame()), ("DIRECT", direct_result.events)]:

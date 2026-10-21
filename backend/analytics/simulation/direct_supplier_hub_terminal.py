@@ -144,7 +144,7 @@ def adapt_terminal(owner, opening: OpeningCapture, *, observed_day, boundary):
             order['Backorder_Qty'] = qty('Unfulfilled_Qty')
             state['Customer_Released_Qty'] = math.fsum([state['Customer_Released_Qty'], order['Released_Qty']])
             seen_fulfillments.add(customer_key)
-            if order['Backorder_Qty'] > QTY_EPS:
+            if order['Backorder_Qty'] > opening.kernel.quantity_epsilon:
                 queues.setdefault(key, []).append(order)
         elif event == 'BACKORDER_FULFILLMENT':
             remaining = qty(positive=True)
@@ -152,9 +152,9 @@ def adapt_terminal(owner, opening: OpeningCapture, *, observed_day, boundary):
             # Same actual FIFO rule as the legacy routine; do not assign its
             # anonymous/unlinked recovery quantity to an invented customer.
             for order in queues.get(key, []):
-                if remaining <= QTY_EPS:
+                if remaining <= opening.kernel.quantity_epsilon:
                     break
-                if order['Backorder_Qty'] <= QTY_EPS:
+                if order['Backorder_Qty'] <= opening.kernel.quantity_epsilon:
                     continue
                 released = min(remaining, order['Backorder_Qty'])
                 order['Released_Qty'] = math.fsum([order['Released_Qty'], released])
