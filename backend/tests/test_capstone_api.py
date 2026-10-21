@@ -53,6 +53,19 @@ class CapstoneAPIIntegrationTests(unittest.TestCase):
                 self.assertEqual(source[key], 'NOT_READY')
         self.assertEqual(pair['Production_Status'], 'NOT_READY')
 
+    def test_decision_evidence_and_invalid_decision_input_handling(self):
+        compared = self.compare()
+        self.assertEqual(compared.status_code, 200, compared.text)
+        evidence = compared.json()['Decision_Evidence']
+        self.assertEqual(evidence['Conditional_Preference']['Status'], 'NOT_READY')
+        self.assertEqual(len(evidence['Seven_KPI_Evidence']), 2)
+        self.assertEqual(len(evidence['Sensitivity']), 6)
+        payload = copy.deepcopy(self.payload)
+        payload['tables']['decision_rules'] = [{'Rule_JSON': 'malformed confidential input'}]
+        invalid = self.compare(payload)
+        self.assertEqual(invalid.status_code, 422, invalid.text)
+        self.assertNotIn('confidential', invalid.text)
+
     def test_missing_malformed_and_unapproved_inputs_are_422(self):
         cases = []
         missing = copy.deepcopy(self.payload)

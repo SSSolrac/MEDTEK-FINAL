@@ -30,6 +30,8 @@ def table(tables, name):
 
 
 def costs_for_scenario(tables, events, inventory, scenario):
+    from services.capstone_evidence import recover_evidence
+    tables, recovery = recover_evidence(tables)
     # Pricing adapters use legacy scenario labels only to select the proper
     # facility/route boundary. Direct supplier movements are NEVER transfers.
     pricing_scenario = 'CENTRALIZED' if scenario == 'CENTRALIZED' else 'DECENTRALIZED'
@@ -86,6 +88,10 @@ def costs_for_scenario(tables, events, inventory, scenario):
     # and provenance review. A computed subtotal cannot bypass that safeguard.
     summary['Total_Logistics_Cost'] = float('nan')
     summary['TLC_Status'] = 'NOT_READY'
+    for field in ['Product_Cost_Sources_Recovered', 'Currency_Readiness_Blocked', 'Route_Provenance_Rows_Recovered']:
+        summary[field] = recovery[field]
+    if recovery['Blockers']:
+        summary['TLC_Blockers'] += ' | Evidence recovery: ' + ', '.join(recovery['Blockers'])
     if blockers:
         summary['TLC_Blockers'] += ' | Supplier inbound: ' + ', '.join(blockers)
     return summary
@@ -123,6 +129,12 @@ def validated_resources(tables, scenario, demand, horizon, *, receiving_hubs=Non
             or not rows[['Resource_ID', 'Hub_ID', 'Evidence_Source', 'Approval_Reference', 'Approved_By']]
                 .fillna('').astype(str).apply(lambda col: col.str.strip().ne('')).all().all()):
         return None, ['RESOURCE_APPROVAL_OR_WORKLOAD_BINDING_REQUIRED']
+    try:
+        totals = [math.fsum(rows[field]) for field in ['Busy_Time', 'Available_Time']]
+    except OverflowError:
+        return None, ['RESOURCE_AGGREGATE_TIME_OVERFLOW']
+    if not all(math.isfinite(value) for value in totals):
+        return None, ['RESOURCE_AGGREGATE_TIME_OVERFLOW']
     return rows, []
 
 
@@ -150,7 +162,7 @@ def scenario_contract(scenario, events, inventory, costs, kpis, *, accounting_st
         Recommendation=dict(Status='NOT_READY', Recommended_Scenario=None, Blockers=list(dict.fromkeys(missing))))
 
 
-def comparison_decision(central_costs, direct_costs, central_kpis, direct_kpis, comparison_status):
+def comparison_decision(central_costs, direct_costs, central_kpis, direct_kpis, comparison_status, *, scoring_rule=None):
     """Use the existing fixed seven-criterion gates; show service deltas separately."""
     from analytics.simulation.weighted_evaluation import build_weighted_evaluation
     costs = pd.concat([central_costs, direct_costs], ignore_index=True)
@@ -159,11 +171,19 @@ def comparison_decision(central_costs, direct_costs, central_kpis, direct_kpis, 
     # the proposed direct topology, never a historical Manila-first run.
     costs['Scenario'] = costs.Scenario.replace({SCENARIO_ID: 'DECENTRALIZED'})
     kpis['Scenario'] = kpis.Scenario.replace({SCENARIO_ID: 'DECENTRALIZED'})
-    weighted = build_weighted_evaluation(costs, kpis)
+    weighted = build_weighted_evaluation(costs, kpis, scoring_rule=scoring_rule)
     weighted['scenario_id_aliases'] = {'CENTRALIZED': 'CENTRALIZED', 'DECENTRALIZED': SCENARIO_ID}
     blockers = list(weighted['evaluation_blockers'])
+    weighted['pair_methodology_status'] = comparison_status
     if comparison_status != 'ALIGNED_FOR_ISOLATED_EVALUATION':
         blockers.insert(0, 'SCENARIO_METHODOLOGY_NOT_ALIGNED')
+        weighted['evaluation_status'] = 'NOT_READY'
+        weighted['evaluation_blockers'].insert(0, 'SCENARIO_METHODOLOGY_NOT_ALIGNED')
+        for key in ['centralized_score', 'decentralized_score', 'score_difference']:
+            weighted[key] = None
+        for scenario in weighted['scenarios']:
+            scenario['evaluation_status'] = 'NOT_READY'
+            scenario['overall_score'] = None
     deltas = []
     if comparison_status == 'ALIGNED_FOR_ISOLATED_EVALUATION':
         right = direct_kpis.set_index('KPI')
