@@ -18,7 +18,7 @@ const scopeLabels: Record<EvidenceScope, string> = {
 const flowFor = (scenario: Scenario) =>
   scenario === "Centralized"
     ? "Supplier → Manila → Customer"
-    : "Supplier → Regional Hub → Customer";
+    : "Supplier → Distribution Hubs (Manila and Regional) → Customer";
 const shareLabel = (share: number | null) =>
   isAvailable(share)
     ? new Intl.NumberFormat("en-PH", {
@@ -32,7 +32,7 @@ function Network({ scenario }: { scenario: Scenario }) {
   const nodes =
     scenario === "Centralized"
       ? ["Supplier", "Manila", "Customer"]
-      : ["Supplier", "Regional Hubs", "Customer"];
+      : ["Supplier", "Distribution Hubs", "Customer"];
   return (
     <div
       className={`distribution-diagram ${scenario.toLowerCase()}`}
@@ -56,6 +56,9 @@ function Network({ scenario }: { scenario: Scenario }) {
                 )}
               </span>
               <strong>{node}</strong>
+              {scenario === "Decentralized" && index === 1 && (
+                <small>Manila and designated regional hubs</small>
+              )}
             </div>
           </Fragment>
         ))}

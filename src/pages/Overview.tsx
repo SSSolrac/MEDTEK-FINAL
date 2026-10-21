@@ -191,7 +191,7 @@ export default function Overview() {
             <span className="scenario-line decentralized" />
             <div>
               <h3>Decentralized</h3>
-              <p>Supplier → Regional Hub → Customer</p>
+              <p>Supplier → Distribution Hubs (Manila and Regional) → Customer</p>
             </div>
           </div>
           <p className="muted">
