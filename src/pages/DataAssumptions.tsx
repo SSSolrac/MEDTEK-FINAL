@@ -159,7 +159,7 @@ function Dashboard({
                 <div className="assumptions-flow">
                   {(scenario === "Centralized"
                     ? ["Supplier", "Manila", "Customer"]
-                    : ["Supplier", "Regional Hub", "Customer"]
+                    : ["Supplier", "Distribution Hubs", "Customer"]
                   ).map((node, index) => (
                     <span key={node}>
                       {index > 0 && <b aria-hidden="true">→ </b>}
@@ -167,6 +167,11 @@ function Dashboard({
                     </span>
                   ))}
                 </div>
+                {scenario === "Decentralized" && (
+                  <p className="assumption-note">
+                    Manila and designated regional hubs.
+                  </p>
+                )}
                 <p className="assumption-note">
                   Hubs:{" "}
                   {network?.hubs.length

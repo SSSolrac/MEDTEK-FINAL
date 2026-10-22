@@ -11,7 +11,7 @@ import { analyticalNumber, isAvailable } from "./format";
 export const scenarios: Scenario[] = ["Centralized", "Decentralized"];
 export const distributionPaths: Record<Scenario, string> = {
   Centralized: "Supplier → Manila → Customer",
-  Decentralized: "Supplier → Regional Hub → Customer",
+  Decentralized: "Supplier → Distribution Hubs (Manila and Regional) → Customer",
 };
 
 // Presentation-only terminology; stored evidence and export fields stay intact.

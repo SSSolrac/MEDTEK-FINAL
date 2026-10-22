@@ -2266,6 +2266,13 @@ summary {
   font-size: 11px;
   color: var(--color-navy);
 }
+.distribution-node small {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 9px;
+  line-height: 1.35;
+}
 .distribution-connector {
   margin-top: 18px;
   color: var(--color-navy);
