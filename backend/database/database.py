@@ -1,20 +1,18 @@
-import os
 import sqlite3
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+from database.db_config import database_url
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "sqlite:///./data/medtek_dss.db",
-)
+
+DATABASE_URL = database_url()
 
 
 connect_args = {}
 
-if DATABASE_URL.startswith("sqlite"):
+if DATABASE_URL.drivername.startswith("sqlite"):
     connect_args = {
         "check_same_thread": False
     }

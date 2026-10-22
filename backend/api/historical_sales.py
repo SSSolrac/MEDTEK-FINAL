@@ -1,4 +1,4 @@
-"""Validated invoice-date historical units; no database access or persisted outputs."""
+"""Validated invoice-date historical analytics response contract and source validation."""
 from collections import OrderedDict, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
@@ -21,7 +21,7 @@ REGION_FIELD = "region_(sales)"
 CATEGORY_FIELD = "subcategory"
 ELIGIBILITY_FIELD = "Forecast_Eligible_Flag"
 PRODUCT_FIELD = "invoice_item_id"
-SCOPE = "Eligible cleaned historical sales records across all product groups."
+SCOPE = "Eligible cleaned sales records across all product groups in the selected period."
 QUANTITY_BASIS = "Base-UOM units from invoice_item_quantity_uom_item_base."
 
 
@@ -256,6 +256,7 @@ def historical_response(snapshot, start, end):
         "Unspecified retains missing customer regions; INTERCO is retained separately and is not a geographic region.",
         "Unclassified retains missing product categories. Exceptions are not redistributed.",
         "Source coverage counts observed invoice dates; unit totals use the existing cleaned-sales eligibility flag.",
+        "Analytics are served from curated Data Mart tables built from validated historical workbooks and imported monthly CSV records.",
     ]
     if missing:
         notes.append("Months without source record coverage are omitted: " + ", ".join(missing))
