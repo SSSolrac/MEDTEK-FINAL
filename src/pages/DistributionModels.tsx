@@ -402,6 +402,7 @@ export default function DistributionModels() {
       <PageHeader
         eyebrow="NETWORK CONFIGURATIONS"
         title="Distribution Models"
+        description="Two ways to move products from supplier to customer, side by side."
       />
       {comparisonLoading || (runId != null && resource.loading) ? (
         <State loading />

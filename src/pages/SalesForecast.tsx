@@ -120,7 +120,7 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
     },
   ];
   return (
-    <>
+    <div className="forecast-results">
       <p className="forecast-scope-label">
         {forecast.filters.period} · {forecast.filters.product} ·{" "}
         {forecast.filters.region}
@@ -229,7 +229,10 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
             )}
           </div>
         </details>
-        <Card title="Weekly Forecast Breakdown">
+        <Card
+          title="Weekly Forecast Breakdown"
+          className="forecast-breakdown-panel"
+        >
           {months.length ? (
             <>
               <label className="forecast-month-control">
@@ -285,7 +288,10 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
           )}
         </Card>
       </div>
-      <Card title="Forecast to Simulation">
+      <Card
+        title="Forecast to Simulation"
+        className="forecast-to-simulation-panel"
+      >
         <dl className="forecast-workload-summary forecast-workload-flow">
           <div>
             <dt>
@@ -389,7 +395,7 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
           </Link>
         </div>
       </Card>
-    </>
+    </div>
   );
 }
 
@@ -412,7 +418,11 @@ export default function SalesForecast() {
   ] as const;
   return (
     <div className="sales-forecast-page">
-      <PageHeader eyebrow="FORECASTING" title="Sales Forecast" />
+      <PageHeader
+        eyebrow="FORECASTING"
+        title="Sales Forecast"
+        description="Review the selected forecast, its accuracy and demand allocation."
+      />
       <form
         className="card filters forecast-filters"
         onSubmit={(event) => {

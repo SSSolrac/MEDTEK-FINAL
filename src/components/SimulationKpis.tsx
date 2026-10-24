@@ -1,3 +1,13 @@
+import {
+  Target,
+  Package,
+  TestTube,
+  AlertTriangle,
+  Clock3,
+  Truck,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import type { Comparison, KPI, Scenario } from "../types";
 import { analyticalNumber, isAvailable } from "../utils/format";
 import {
@@ -15,14 +25,23 @@ const groups = [
   { label: "Product Availability", key: "productAvailability", unit: "%" },
   { label: "Resource Utilization", key: "resourceUtilization", unit: "%" },
 ];
-const sections = [
-  { label: "Cost Efficiency", keys: ["cost"] },
-  { label: "Delivery Performance", keys: ["service", "leadTime"] },
-  {
-    label: "Inventory & Fulfillment Performance",
-    keys: ["stockoutOccurrence", "orderFulfillmentRate", "productAvailability"],
-  },
-  { label: "Resource Efficiency", keys: ["resourceUtilization"] },
+const icons: Record<string, LucideIcon> = {
+  service: Target,
+  orderFulfillmentRate: Package,
+  productAvailability: TestTube,
+  stockoutOccurrence: AlertTriangle,
+  leadTime: Clock3,
+  resourceUtilization: Truck,
+  cost: Wallet,
+};
+const displayOrder = [
+  "service",
+  "orderFulfillmentRate",
+  "productAvailability",
+  "stockoutOccurrence",
+  "leadTime",
+  "resourceUtilization",
+  "cost",
 ];
 const twoDecimals = (n: number) =>
   new Intl.NumberFormat("en-PH", {
@@ -152,50 +171,54 @@ export function SimulationKpis({ comparison }: { comparison: Comparison }) {
   return (
     <div className="simulation-kpi-comparison">
       <div className="simulation-comparison-columns">
+        <span>KPI</span>
         {scenarios.map((scenario) => (
           <div key={scenario} className={scenario.toLowerCase()}>
-            <strong>{scenario} Distribution</strong>
+            <i aria-hidden="true" />
+            <strong>{scenario}</strong>
           </div>
         ))}
       </div>
-      {sections.map((section) => (
-        <section
-          className="simulation-kpi-group"
-          key={section.label}
-          aria-label={section.label}
-        >
-          <h3>{section.label}</h3>
-          {groups
-            .filter((group) => section.keys.includes(group.key))
-            .map((group) => (
-              <article
-                className="simulation-kpi-card"
-                key={group.key}
-                aria-label={group.label}
-              >
-                <div className="simulation-kpi-heading">
-                  <h4>{group.label}</h4>
-                  <span>
-                    {group.key === "leadTime" ||
-                    group.key === "stockoutOccurrence"
-                      ? `Lower is better · ${group.unit}`
-                      : group.unit}
-                  </span>
-                </div>
-                <Measurement comparison={comparison} metricKey={group.key} />
-                {group.key === "stockoutOccurrence" &&
-                  comparison.kpis.some(
-                    (kpi) => kpi.key === "stockoutEventRate",
-                  ) && (
-                    <Measurement
-                      comparison={comparison}
-                      metricKey="stockoutEventRate"
-                    />
-                  )}
-              </article>
-            ))}
-        </section>
-      ))}
+      {displayOrder.map((key) => {
+        const group = groups.find((item) => item.key === key)!;
+        const kpi = comparison.kpis.find((item) => item.key === key);
+        const Icon = icons[key];
+        const direction =
+          kpi?.direction === "range"
+            ? "Approved target range required"
+            : kpi?.direction === "lower"
+              ? "Lower is better"
+              : kpi?.direction === "higher"
+                ? "Higher is better"
+                : `Unit: ${group.unit}`;
+        return (
+          <article
+            className="simulation-kpi-card"
+            key={key}
+            aria-label={group.label}
+          >
+            <div className="simulation-kpi-heading">
+              <span className="simulation-metric-icon">
+                <Icon size={19} aria-hidden="true" />
+              </span>
+              <div>
+                <h4>{group.label}</h4>
+                <span>{direction}</span>
+              </div>
+            </div>
+            <Measurement comparison={comparison} metricKey={key} />
+            {key === "stockoutOccurrence" &&
+              comparison.kpis.some(
+                (item) => item.key === "stockoutEventRate",
+              ) && (
+                <Measurement
+                  comparison={comparison}
+                  metricKey="stockoutEventRate"
+                />
+              )}
+          </article>
+        );
+      })}
     </div>
   );
 }

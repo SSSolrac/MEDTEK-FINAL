@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from api.forecast_history import weekly_history
 from database.database import get_db
 from database.models import (
     ForecastDemandAllocation,
@@ -264,6 +265,7 @@ def get_forecast(
     period: str = Query(...),
     product: str = Query(...),
     region: str = Query(...),
+    include_history: bool = Query(False),
     db: Session = Depends(get_db),
 ):
     try:
@@ -584,6 +586,12 @@ def get_forecast(
         f":{region}"
     )
 
+    history_series, historical_context = ([], None)
+    if include_history:
+        history_series, historical_context = weekly_history(
+            db, run, product_ids, region, weekly_rows[0][0],
+        )
+
     return {
         "id": forecast_id,
         "filters": {
@@ -618,10 +626,9 @@ def get_forecast(
             ),
         },
         "horizon": len(series),
-        # Historical values are intentionally absent here.
-        # The current database stores the finalized forecast
-        # and forecast-to-simulation allocation, not the
-        # historical weekly training series.
-        "series": series,
+        # The default response is unchanged. Overview can opt into current
+        # curated history without changing forecast quantities or horizon.
+        "series": history_series + series,
+        **({"historicalContext": historical_context} if include_history else {}),
         "performance": performance,
     }

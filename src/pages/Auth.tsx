@@ -1,3 +1,5 @@
+import { AuthBackdrop } from "../components/AuthBackdrop";
+import { Tekky } from "../components/Tekky";
 import { useState, type FormEvent } from "react";
 import {
   Link,
@@ -12,6 +14,8 @@ import {
   Eye,
   EyeOff,
   LoaderCircle,
+  Mail,
+  LockKeyhole,
 } from "lucide-react";
 import { previewAuth } from "../services/config";
 import { useAuth } from "../services/auth";
@@ -71,36 +75,10 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   }
   if (auth.user) return <Navigate to={destination} replace />;
   return (
-    <main className="auth-page">
-      <section
-        className="auth-intro"
-        aria-label="MedTek Decision Support System"
-      >
-        <div className="auth-company">MEDTEK PHILIPPINES INC.</div>
-        <div className="auth-intro-content">
-          <span className="auth-kicker">DECISION SUPPORT SYSTEM</span>
-          <h2>
-            Clear evidence.
-            <br />
-            Informed decisions.
-          </h2>
-          <p>Sales forecasting and distribution planning in one workspace.</p>
-          <ol className="auth-workflow">
-            <li>
-              <span>01</span>Forecast sales
-            </li>
-            <li>
-              <span>02</span>Compare distribution models
-            </li>
-            <li>
-              <span>03</span>Evaluate cost and service
-            </li>
-          </ol>
-        </div>
-        <div className="auth-intro-footer">Planning with confidence.</div>
-      </section>
-      <section className="auth-form-panel">
-        <div className="auth-form-wrap">
+    <main className={`auth-page auth-centered${signup ? " auth-signup" : ""}`}>
+      <AuthBackdrop />
+      <section className="auth-form-panel" aria-label="Account access">
+        <header className="auth-brand-header">
           <img
             className="auth-logo"
             src="/images/medtek-logo-transparent-v2.png"
@@ -108,6 +86,9 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
             width="738"
             height="360"
           />
+          <span>DECISION SUPPORT WORKSPACE</span>
+        </header>
+        <div className="auth-form-wrap">
           {success ? (
             <div className="auth-success" role="status">
               <CheckCircle2 size={28} />
@@ -122,7 +103,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
               </Link>
             </div>
           ) : (
-            <>
+            <div className="auth-card">
               <nav className="auth-tabs" aria-label="Account access">
                 <NavLink to="/login" state={{ from: destination }}>
                   Login
@@ -131,7 +112,9 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
                   Sign up
                 </NavLink>
               </nav>
-              <h1>{signup ? "Create your account" : "Welcome back"}</h1>
+              <h1>
+                {signup ? "Create your account" : "Welcome back to MEDTEK!"}
+              </h1>
               <p className="auth-subtitle">
                 {previewAuth
                   ? signup
@@ -158,65 +141,85 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
                 )}
                 <label>
                   {previewAuth ? "Email or username" : "Email address"}
-                  <input
-                    name="email"
-                    type={previewAuth ? "text" : "email"}
-                    autoComplete={previewAuth ? "off" : "email"}
-                    required
-                    value={email}
-                    disabled={busy}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
+                  <div className="auth-field-input">
+                    <Mail
+                      className="auth-input-icon"
+                      size={17}
+                      aria-hidden="true"
+                    />
+                    <input
+                      name="email"
+                      placeholder={
+                        previewAuth
+                          ? "Enter your email or username"
+                          : "name@company.com"
+                      }
+                      type={previewAuth ? "text" : "email"}
+                      autoComplete={previewAuth ? "off" : "email"}
+                      required
+                      value={email}
+                      disabled={busy}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
                 </label>
-                <label htmlFor="password">Password</label>
-                <div className="password-input">
-                  <input
-                    id="password"
-                    name="password"
-                    type={visible ? "text" : "password"}
-                    autoComplete={
-                      previewAuth
-                        ? "off"
-                        : signup
-                          ? "new-password"
-                          : "current-password"
-                    }
-                    required
-                    minLength={signup && !previewAuth ? 8 : undefined}
-                    value={password}
-                    disabled={busy}
-                    onChange={(e) => setPassword(e.target.value)}
-                    aria-describedby={signup ? "password-help" : undefined}
-                  />
-                  <button
-                    type="button"
-                    aria-label={visible ? "Hide password" : "Show password"}
-                    aria-pressed={visible}
-                    onClick={() => setVisible(!visible)}
-                  >
-                    {visible ? <EyeOff size={17} /> : <Eye size={17} />}
-                  </button>
-                </div>
-                {signup && (
-                  <>
+                <div className="auth-password-field">
+                  <label htmlFor="password">Password</label>
+                  <div className="password-input">
+                    <LockKeyhole
+                      className="auth-input-icon"
+                      size={17}
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="password"
+                      name="password"
+                      placeholder={signup ? undefined : "Enter your password"}
+                      type={visible ? "text" : "password"}
+                      autoComplete={
+                        previewAuth
+                          ? "off"
+                          : signup
+                            ? "new-password"
+                            : "current-password"
+                      }
+                      required
+                      minLength={signup && !previewAuth ? 8 : undefined}
+                      value={password}
+                      disabled={busy}
+                      onChange={(e) => setPassword(e.target.value)}
+                      aria-describedby={signup ? "password-help" : undefined}
+                    />
+                    <button
+                      type="button"
+                      aria-label={visible ? "Hide password" : "Show password"}
+                      aria-pressed={visible}
+                      onClick={() => setVisible(!visible)}
+                    >
+                      {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
+                  {signup && (
                     <p id="password-help" className="password-help">
                       {previewAuth
                         ? "Any password is accepted."
                         : "At least 8 characters."}
                     </p>
-                    <label>
-                      Confirm password
-                      <input
-                        name="confirmPassword"
-                        type={visible ? "text" : "password"}
-                        autoComplete="new-password"
-                        required
-                        value={confirm}
-                        disabled={busy}
-                        onChange={(e) => setConfirm(e.target.value)}
-                      />
-                    </label>
-                  </>
+                  )}
+                </div>
+                {signup && (
+                  <label className="auth-confirm-field">
+                    Confirm password
+                    <input
+                      name="confirmPassword"
+                      type={visible ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      value={confirm}
+                      disabled={busy}
+                      onChange={(e) => setConfirm(e.target.value)}
+                    />
+                  </label>
                 )}
                 {(error || auth.error) && (
                   <p className="form-error" role="alert">
@@ -255,13 +258,22 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
                   {signup ? "Login" : "Create an account"}
                 </Link>
               </p>
-            </>
+            </div>
           )}
-        </div>
-        <div className="auth-footer">
-          MedTek Philippines Inc. · Decision Support System
+          <div className="auth-mascot-note" aria-hidden="true">
+            <Tekky />
+            <span>
+              <strong>Hi, I’m Tekky.</strong>
+              <br />
+              Your planning companion.
+            </span>
+          </div>
         </div>
       </section>
+      <footer className="auth-footer">
+        <span>MEDTEK PHILIPPINES INC.</span>
+        <span>Sales forecasting &amp; distribution planning</span>
+      </footer>
     </main>
   );
 }

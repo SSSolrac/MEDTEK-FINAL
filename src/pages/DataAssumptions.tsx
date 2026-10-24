@@ -90,7 +90,7 @@ function Dashboard({
     typeof replications === "number" && Number.isFinite(replications);
   return (
     <div className="assumptions-dashboard">
-      <Card title="Overview">
+      <Card title="Overview" className="assumptions-overview">
         <dl className="assumptions-overview-grid">
           {[
             [
@@ -238,7 +238,11 @@ export default function DataAssumptions() {
     ) : null;
   return (
     <div className="assumptions-page">
-      <PageHeader eyebrow="SUPPORT" title="Data & Assumptions" />
+      <PageHeader
+        eyebrow="SUPPORT"
+        title="Data & Assumptions"
+        description="Every assumption behind the forecast and simulation, with its evidence status."
+      />
       <Dashboard
         comparison={comparison}
         forecast={forecast?.data}

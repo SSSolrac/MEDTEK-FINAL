@@ -45,7 +45,13 @@ function MetricLabel({
     else lines.push(word);
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="var(--chart-axis)">
+    <text
+      x={x - 6}
+      y={y}
+      textAnchor="end"
+      fontSize={10.5}
+      fill="var(--chart-axis)"
+    >
       {lines.map((line, index) => (
         <tspan
           key={index}
@@ -289,6 +295,129 @@ export function LeadTimeChart({ comparison }: { comparison: Comparison }) {
         metrics={leadTimeMetrics}
         unit="days"
       />
+    </Card>
+  );
+}
+
+/** Vertical service summary uses only ready percentages; missing bars remain absent. */
+export function SimulationServiceChart({
+  comparison,
+}: {
+  comparison: Comparison;
+}) {
+  const definitions = [
+    { key: "service", label: "OTIF" },
+    { key: "orderFulfillmentRate", label: "Fulfillment" },
+    { key: "productAvailability", label: "Availability" },
+    { key: "resourceUtilization", label: "Utilization" },
+  ];
+  const rows = definitions.map(({ key, label }) => {
+    const kpi = comparison.kpis.find((item) => item.key === key);
+    const measures = scenarios.map((scenario) =>
+      key === "resourceUtilization"
+        ? resourceUtilizationMetric(kpi, scenario)
+        : scenarioMetric(kpi, scenario),
+    );
+    const percentages = measures.map((metric) =>
+      kpi?.unit === "percent" &&
+      metric.status === "READY" &&
+      isAvailable(metric.amount) &&
+      metric.amount >= 0 &&
+      metric.amount <= 100
+        ? metric.amount
+        : null,
+    );
+    return {
+      label,
+      Centralized: percentages[0],
+      Decentralized: percentages[1],
+    };
+  });
+  const available = rows.some((row) =>
+    scenarios.some((scenario) => isAvailable(row[scenario])),
+  );
+  return (
+    <Card
+      title="Service Performance Summary"
+      subtitle="Service KPIs · %"
+      className="simulation-service-summary"
+    >
+      <div className="simulation-chart-legend">
+        {scenarios.map((scenario) => (
+          <span key={scenario}>
+            <i className={scenario.toLowerCase()} />
+            {scenario}
+          </span>
+        ))}
+      </div>
+      {available ? (
+        <div
+          className="chart simulation-service-chart"
+          role="img"
+          aria-label="Stored service percentages by distribution scenario"
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={rows}
+              margin={{ top: 20, right: 8, bottom: 12, left: -14 }}
+              barGap={5}
+            >
+              <CartesianGrid vertical={false} strokeDasharray="4 6" />
+              <XAxis
+                dataKey="label"
+                axisLine={false}
+                tickLine={false}
+                interval={0}
+                tick={{ fontSize: 10 }}
+                tickMargin={14}
+              />
+              <YAxis
+                domain={[0, 100]}
+                ticks={[0, 25, 50, 75, 100]}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 10 }}
+              />
+              <Tooltip
+                formatter={(value) =>
+                  isAvailable(value)
+                    ? `${analyticalNumber(value, 2)}%`
+                    : "Not available"
+                }
+              />
+              {scenarios.map((scenario) => (
+                <Bar
+                  key={scenario}
+                  dataKey={scenario}
+                  fill={
+                    scenario === "Centralized"
+                      ? "var(--scenario-centralized)"
+                      : "var(--scenario-decentralized)"
+                  }
+                  radius={[10, 10, 0, 0]}
+                  maxBarSize={34}
+                  isAnimationActive={false}
+                />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <p className="simulation-chart-missing">
+          Service percentages are unavailable for this stored run.
+        </p>
+      )}
+      <ul className="simulation-chart-missing">
+        {rows.flatMap((row) =>
+          scenarios
+            .filter((scenario) => !isAvailable(row[scenario]))
+            .map((scenario) => (
+              <li key={`${row.label}-${scenario}`}>
+                {row.label} · {scenario}: Not Available
+              </li>
+            )),
+        )}
+      </ul>
     </Card>
   );
 }

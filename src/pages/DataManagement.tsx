@@ -1,3 +1,4 @@
+import { Tekky } from "../components/Tekky";
 import { useEffect, useRef, useState } from "react";
 import { Card, PageHeader } from "../components/ui";
 import { whole, isAvailable } from "../utils/format";
@@ -113,7 +114,7 @@ export default function DataManagement() {
       : [];
 
   return (
-    <>
+    <div className="data-management-page">
       <PageHeader
         eyebrow="SUPPORT"
         title="Data Management"
@@ -124,6 +125,16 @@ export default function DataManagement() {
         workspace ownership are not enforced by these routes. This interface is
         not production-ready.
       </p>
+      <div className="management-guidance" role="note">
+        <Tekky />
+        <div>
+          <strong>Prepare your sources with confidence.</strong>
+          <p>
+            Follow the workspace steps below. Validation and stored workflow
+            status determine which actions are available.
+          </p>
+        </div>
+      </div>
       {!enabled ? (
         <Card title="Workflow unavailable">
           <p>
@@ -158,6 +169,7 @@ export default function DataManagement() {
             </p>
           )}
           <Card
+            className="management-step management-step-1"
             title="1. Create workspace"
             subtitle="Inherit existing prepared annual sales and references."
           >
@@ -186,7 +198,10 @@ export default function DataManagement() {
           </Card>
           {workspace && (
             <>
-              <Card title="2. Upload sales dataset (optional)">
+              <Card
+                className="management-step management-step-2"
+                title="2. Upload sales dataset (optional)"
+              >
                 <p>
                   Prepared .xlsx sales workbooks, 2021–2025 only; maximum 100
                   MiB per file. Other annual sources are inherited.
@@ -294,7 +309,10 @@ export default function DataManagement() {
                   </p>
                 )}
               </Card>
-              <Card title="3. Validate sources">
+              <Card
+                className="management-step management-step-3"
+                title="3. Validate sources"
+              >
                 <p>
                   Validation:{" "}
                   <span className="evidence-status">
@@ -358,7 +376,10 @@ export default function DataManagement() {
                   </details>
                 )}
               </Card>
-              <Card title="4. Recalculate and monitor">
+              <Card
+                className="management-step management-step-4"
+                title="4. Recalculate and monitor"
+              >
                 <div className="run-status">
                   <button
                     className="primary"
@@ -459,7 +480,10 @@ export default function DataManagement() {
                   <p>Create a new workspace to retry a failed calculation.</p>
                 )}
               </Card>
-              <Card title="5. Download workspace results">
+              <Card
+                className="management-step management-step-5"
+                title="5. Download workspace results"
+              >
                 <p>
                   These files belong to this workspace. Existing dashboards
                   continue to show persisted runs.
@@ -506,6 +530,6 @@ export default function DataManagement() {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

@@ -82,7 +82,7 @@ function Evidence({ data }: { data: Historical }) {
             )}
         </Card>
       </div>
-      <Card title="Data Coverage / Quality">
+      <Card title="Data Coverage / Quality" className="historical-quality-card">
         <dl className="historical-summary-grid">
           <div>
             <dt>Historical Period</dt>
@@ -107,6 +107,7 @@ function Evidence({ data }: { data: Historical }) {
             </dd>
           </div>
         </dl>
+
         <dl className="historical-quality-counts">
           {counts.map((row) => (
             <div key={row.key}>
@@ -186,7 +187,11 @@ export default function HistoricalAnalytics() {
   const resource = useResource(() => analyticsService.get());
   return (
     <div className="historical-analytics-page">
-      <PageHeader eyebrow="SUPPORT" title="Historical Analytics" />
+      <PageHeader
+        eyebrow="SUPPORT"
+        title="Historical Analytics"
+        description="Past sales, product mix and regional demand from the source records."
+      />
       {resource.loading || resource.error || !resource.data ? (
         <State
           loading={resource.loading}

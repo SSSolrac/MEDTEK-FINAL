@@ -907,10 +907,11 @@ export const forecastService = {
     return options;
   },
 
-  get: (filters: Filters) =>
+  get: (filters: Filters, includeHistory = false) =>
     simulationRequest<Forecast | null>(
       `/forecasts?${new URLSearchParams({
         ...filters,
+        ...(includeHistory ? { include_history: "true" } : {}),
       })}`,
     ),
 };

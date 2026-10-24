@@ -3,7 +3,7 @@ from datetime import date
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -128,6 +128,100 @@ class ForecastAPITests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(self.get_forecast(period="0").status_code, 400)
         self.assertEqual(self.get_forecast().status_code, 404)
+
+
+    def seed_history(self):
+        self.run.training_start_date = date(2025, 12, 7)
+        self.run.training_end_date = date(2025, 12, 28)
+        self.db.execute(text("""CREATE TABLE sales_fact (
+            invoice_date TEXT, product_id TEXT, quantity_base TEXT,
+            region TEXT, forecast_eligible INTEGER)"""))
+        self.db.execute(text("""INSERT INTO sales_fact VALUES
+            ('2025-12-01','P1','0.1','NCR',1),
+            ('2025-12-07','P1','0.2','NCR',1),
+            ('2025-12-07','P1','2','MINDANAO',1),
+            ('2025-12-21','P1','0','NCR',1),
+            ('2025-12-28','P1','10','NCR',1),
+            ('2025-12-29','P1','999','NCR',1),
+            ('2025-12-01','P2','999','NCR',1),
+            ('2025-12-01','P1','999','NCR',0)"""))
+        self.db.commit()
+
+    def get_with_history(self, product="All Products", region="All Regions"):
+        return self.client.get("/api/forecasts", params={
+            "period": "2026", "product": product, "region": region,
+            "include_history": "true",
+        })
+
+    def test_optional_history_preserves_forecast_horizon_and_demand(self):
+        self.seed_history()
+        before = self.get_forecast().json()
+        response = self.get_with_history()
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["series"][-1], {"period": "2026-01-04", "forecast": 100})
+        self.assertEqual(data["series"][:-1], [
+            {"period": "2025-12-07", "historical": 2.3},
+            {"period": "2025-12-14", "historical": None},
+            {"period": "2025-12-21", "historical": 0.0},
+            {"period": "2025-12-28", "historical": 10.0},
+        ])
+        for key in ["id", "filters", "demand", "simulationDemand", "horizon", "performance", "selectedModel", "methodology"]:
+            self.assertEqual(data[key], before[key])
+        self.assertEqual(data["historicalContext"]["status"], "AVAILABLE")
+        self.assertEqual(data["historicalContext"]["productsWithRecords"], 1)
+        self.assertNotIn("historicalContext", before)
+        self.assertEqual(self.db.execute(text("SELECT count(*) FROM sales_fact")).scalar(), 8)
+
+    def test_history_uses_actual_selected_region_not_forecast_allocation(self):
+        self.seed_history()
+        data = self.get_with_history(product="P1", region="NCR").json()
+        self.assertEqual(data["series"][0]["historical"], 0.3)
+        self.assertEqual(data["series"][-1]["forecast"], 25)
+        self.assertEqual(data["demand"], 25)
+        self.assertEqual(data["historicalContext"]["forecastProducts"], 1)
+
+    def test_missing_history_does_not_hide_the_forecast(self):
+        self.run.training_start_date = date(2025, 1, 5)
+        self.run.training_end_date = date(2025, 12, 28)
+        self.db.commit()
+        data = self.get_with_history().json()
+        self.assertEqual(data["historicalContext"]["status"], "UNAVAILABLE")
+        self.assertEqual(data["series"], self.get_forecast().json()["series"])
+        self.assertIn("unavailable", data["historicalContext"]["reason"])
+
+    def test_missing_training_bounds_never_invent_a_historical_window(self):
+        data = self.get_with_history().json()
+        self.assertEqual(data["historicalContext"]["status"], "UNAVAILABLE")
+        self.assertIn("training date range", data["historicalContext"]["reason"])
+
+    def test_history_window_is_limited_to_52_weeks_and_training_cutoff(self):
+        self.seed_history()
+        self.run.training_start_date = date(2021, 1, 10)
+        self.db.commit()
+        data = self.get_with_history().json()
+        self.assertEqual(len(data["series"]), 53)
+        self.assertEqual(data["historicalContext"]["start"], "2025-01-05")
+        self.assertEqual(data["historicalContext"]["end"], "2025-12-28")
+        self.assertEqual(data["series"][0]["historical"], None)
+
+    def test_invalid_history_is_not_returned_as_partial_totals(self):
+        self.seed_history()
+        for invalid in ["nan", "-1", "bad", "1e9999"]:
+            with self.subTest(invalid=invalid):
+                self.db.execute(text("UPDATE sales_fact SET quantity_base=:amount WHERE invoice_date='2025-12-28'"), {"amount": invalid})
+                self.db.commit()
+                data = self.get_with_history().json()
+                self.assertEqual(data["historicalContext"]["status"], "UNAVAILABLE")
+                self.assertEqual(data["series"], [{"period": "2026-01-04", "forecast": 100}])
+
+    def test_no_matching_history_is_not_a_zero_series(self):
+        self.seed_history()
+        self.db.execute(text("DELETE FROM sales_fact WHERE forecast_eligible=1 AND product_id='P1'"))
+        self.db.commit()
+        data = self.get_with_history().json()
+        self.assertEqual(data["historicalContext"]["status"], "UNAVAILABLE")
+        self.assertEqual(len(data["series"]), 1)
 
 
 if __name__ == "__main__":

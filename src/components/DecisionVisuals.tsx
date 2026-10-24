@@ -1,4 +1,6 @@
 import {
+  Pie,
+  PieChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -61,7 +63,13 @@ function ChartLabel({
     else lines.push(word);
   }
   return (
-    <text x={x - 6} y={y} textAnchor="end" fontSize={10.5} fill="var(--chart-axis)">
+    <text
+      x={x - 6}
+      y={y}
+      textAnchor="end"
+      fontSize={10.5}
+      fill="var(--chart-axis)"
+    >
       {lines.map((line, index) => (
         <tspan
           key={index}
@@ -87,47 +95,41 @@ export function ReferenceWeightChart() {
         style={{ height: 280 }}
       >
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={referenceWeights}
-            layout="vertical"
-            margin={{ top: 4, right: 38, bottom: 4, left: 0 }}
-          >
-            <CartesianGrid horizontal={false} strokeDasharray="3 3" />
-            <XAxis
-              type="number"
-              domain={[0, 30]}
-              tickFormatter={(n) => `${n}%`}
-              minTickGap={16}
-            />
-            <YAxis
-              dataKey="label"
-              type="category"
-              width={120}
-              tick={<ChartLabel />}
-              interval={0}
-            />
-            <Tooltip
-              formatter={(n) => (isAvailable(n) ? `${n}%` : "Not Available")}
-            />
-            <Bar
+          <PieChart>
+            <Pie
+              data={referenceWeights}
               dataKey="weight"
-              name="Reference weight"
-              fill="var(--scenario-centralized)"
-              barSize={12}
+              nameKey="label"
+              innerRadius="58%"
+              outerRadius="85%"
+              paddingAngle={2}
               isAnimationActive={false}
-              radius={[0, 3, 3, 0]}
             >
-              <LabelList
-                dataKey="weight"
-                position="right"
-                formatter={(n) => `${n}%`}
-                fontSize={11}
-              />
-            </Bar>
-          </BarChart>
+              {referenceWeights.map((item, index) => (
+                <Cell
+                  key={item.key}
+                  fill={
+                    [
+                      "#26375d",
+                      "#e3bf2a",
+                      "#52bfa5",
+                      "#8270c7",
+                      "#5286bc",
+                      "#efa92e",
+                      "#e79893",
+                    ][index % 7]
+                  }
+                />
+              ))}
+            </Pie>
+            <Tooltip formatter={(n) => `${n}%`} />
+          </PieChart>
         </ResponsiveContainer>
       </div>
-      <ul className="decision-accessible-values">
+      <p className="weight-reference-caption">
+        Manuscript reference weights · supporting criteria
+      </p>
+      <ul className="decision-accessible-values weight-reference-legend">
         {referenceWeights.map((item) => (
           <li key={item.key}>
             {item.label}: {item.weight}%

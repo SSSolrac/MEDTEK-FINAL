@@ -31,6 +31,15 @@ export interface Forecast {
     historical?: number | null;
     forecast?: number | null;
   }[];
+  historicalContext?: {
+    status: "AVAILABLE" | "UNAVAILABLE";
+    source: string;
+    reason: string | null;
+    start: string | null;
+    end: string | null;
+    productsWithRecords: number;
+    forecastProducts: number;
+  };
   performance: {
     model: Model;
     mae?: number | null;

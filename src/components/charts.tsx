@@ -13,6 +13,7 @@ import {
   Scatter,
   ZAxis,
   ReferenceLine,
+  ReferenceArea,
 } from "recharts";
 import type { Comparison, Forecast } from "../types";
 import { peso, whole, isAvailable, analyticalNumber } from "../utils/format";
@@ -25,7 +26,7 @@ import {
 
 const navy = "var(--scenario-centralized)";
 const gold = "var(--scenario-decentralized)";
-const forecastDateTick = (period: string) => {
+const forecastDateTick = (period: string, includeYear = false) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(period)
     ? new Date(`${period}T00:00:00Z`)
     : null;
@@ -33,6 +34,7 @@ const forecastDateTick = (period: string) => {
     ? new Intl.DateTimeFormat("en-PH", {
         month: "short",
         day: "numeric",
+        ...(includeYear ? { year: "2-digit" as const } : {}),
         timeZone: "UTC",
       }).format(date)
     : period;
@@ -46,8 +48,8 @@ export function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
   if (hasHistorical || !hasForecast) return null;
   return (
     <p className="chart-note">
-      Historical weekly values are not included with this forecast; only
-      forecast values are shown.
+      {forecast.historicalContext?.reason ||
+        "Historical weekly values are not included with this forecast; only forecast values are shown."}
     </p>
   );
 }
@@ -83,13 +85,20 @@ export function ForecastChart({
   );
   if (!visibleSeries.length)
     return <State empty="Forecast series not available" />;
-  const data = forecast.series.map((row) => ({
-    ...row,
-    historical: isAvailable(row.historical) ? row.historical : null,
-    forecast: isAvailable(row.forecast) ? row.forecast : null,
-  }));
+  const data = [...forecast.series]
+    .sort((a, b) => a.period.localeCompare(b.period))
+    .map((row) => ({
+      ...row,
+      historical: isAvailable(row.historical) ? row.historical : null,
+      forecast: isAvailable(row.forecast) ? row.forecast : null,
+    }));
+  const multipleYears =
+    new Set(data.map((row) => row.period.slice(0, 4))).size > 1;
   const hasHistorical = visibleSeries.some(
     (series) => series.key === "historical",
+  );
+  const forecastPoints = forecast.series.filter((row) =>
+    isAvailable(row.forecast),
   );
   const forecastStart = hasHistorical
     ? forecast.series.find((row) => isAvailable(row.forecast))?.period
@@ -111,12 +120,25 @@ export function ForecastChart({
             left: 10,
           }}
         >
+          {forecastPoints.length > 1 && (
+            <ReferenceArea
+              x1={forecastPoints[0].period}
+              x2={forecastPoints[forecastPoints.length - 1].period}
+              fill="var(--color-gold)"
+              fillOpacity={0.09}
+              strokeOpacity={0}
+            />
+          )}
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
 
           <XAxis
             dataKey="period"
             minTickGap={dashboard ? 45 : 35}
-            tickFormatter={dashboard ? forecastDateTick : undefined}
+            tickFormatter={
+              dashboard
+                ? (period) => forecastDateTick(period, multipleYears)
+                : undefined
+            }
             axisLine={dashboard ? false : undefined}
             tickLine={dashboard ? false : undefined}
           />
@@ -160,13 +182,18 @@ export function ForecastChart({
                   }
                 : undefined
             }
-            formatter={(v) => [
-              isAvailable(v) ? analyticalNumber(v) : "Not available",
-              "Units",
+            formatter={(v, name) => [
+              isAvailable(v) ? `${analyticalNumber(v)} units` : "Not available",
+              name,
             ]}
           />
 
           <Legend
+            itemSorter={
+              dashboard
+                ? (item) => (item.value === "Historical Actual" ? 0 : 1)
+                : "value"
+            }
             iconType={dashboard ? "plainline" : undefined}
             iconSize={dashboard ? 14 : undefined}
           />
@@ -234,7 +261,13 @@ function CostComponentLabel({
     }
   }
   return (
-      <text x={x - 6} y={y} textAnchor="end" fontSize={10} fill="var(--chart-axis)">
+    <text
+      x={x - 6}
+      y={y}
+      textAnchor="end"
+      fontSize={10}
+      fill="var(--chart-axis)"
+    >
       {lines.map((line, index) => (
         <tspan
           x={x - 6}
@@ -455,11 +488,11 @@ export function SimpleBars({
   }
 
   return (
-    <div className="chart" style={{ height: Math.max(300, data.length * 42 + 50) }}>
-      <ResponsiveContainer
-        width="100%"
-        height="100%"
-      >
+    <div
+      className="chart"
+      style={{ height: Math.max(300, data.length * 42 + 50) }}
+    >
+      <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
           layout="vertical"
@@ -468,15 +501,9 @@ export function SimpleBars({
             right: 30,
           }}
         >
-          <CartesianGrid
-            horizontal={false}
-            strokeDasharray="3 3"
-          />
+          <CartesianGrid horizontal={false} strokeDasharray="3 3" />
 
-          <XAxis
-            type="number"
-            tickFormatter={whole}
-          />
+          <XAxis type="number" tickFormatter={whole} />
 
           <YAxis
             type="category"

@@ -30,6 +30,7 @@ export default function ScenarioComparison() {
       <PageHeader
         eyebrow="DECISION SUPPORT"
         title="Scenario Comparison"
+        description="Cost and service for both distribution models, using the same forecast."
         action={
           c && (
             <button className="secondary" onClick={() => exportReport(c)}>

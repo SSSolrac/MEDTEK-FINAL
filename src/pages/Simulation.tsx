@@ -1,4 +1,6 @@
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { SimulationRunEvidence } from "../components/SimulationRunEvidence";
+import { SimulationServiceChart } from "../components/ServiceKpiCharts";
+import { ArrowRight, RefreshCw, FileText, Info } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Card,
@@ -21,10 +23,41 @@ export default function Simulation() {
   const status = runState(run?.rawStatus, run?.completedAt);
   return (
     <div className="simulation-page">
-      <PageHeader eyebrow="STORED SCENARIO ANALYSIS" title="Simulation" />
-      {comparison && !comparisonLoading && !comparisonError && (
-        <ScenarioReadiness comparison={comparison} />
-      )}
+      <PageHeader
+        eyebrow="SIMULATION"
+        title="Simulation"
+        action={
+          <div className="simulation-heading-actions">
+            {comparison && (
+              <>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    const element = document.querySelector<HTMLDetailsElement>(
+                      "#simulation-evidence details",
+                    );
+                    if (element) {
+                      element.open = true;
+                      element.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      });
+                    }
+                  }}
+                >
+                  <FileText size={15} />
+                  Run evidence
+                </button>
+                <Link className="primary" to="/comparison">
+                  Compare scenarios
+                  <ArrowRight size={16} />
+                </Link>
+              </>
+            )}
+          </div>
+        }
+        description="Stored simulation evidence for both distribution models, using the linked forecast."
+      />
       <Card className="simulation-overview">
         <div className="simulation-overview-heading">
           <h2>Simulation Overview</h2>
@@ -56,6 +89,10 @@ export default function Simulation() {
             <dt>Simulation horizon</dt>
             <dd>{salesQuantity(run?.horizonDays, " days")}</dd>
           </div>
+          <div>
+            <dt>Replications</dt>
+            <dd>{salesQuantity(comparison?.settings.replications)}</dd>
+          </div>
         </dl>
         {comparisonLoading || comparisonError ? (
           <State
@@ -80,37 +117,54 @@ export default function Simulation() {
           </button>
         </div>
       </Card>
-      <Card title="Scenario KPI Results" resultType="Simulated">
-        {comparison && Object.keys(comparison.loadErrors ?? {}).length > 0 && (
-          <details className="simulation-partial-details">
-            <summary>Some stored evidence is unavailable</summary>
-            <PartialEvidenceNotice
-              comparison={comparison}
-              retry={retryComparison}
-            />
-          </details>
-        )}
-        {comparisonLoading || comparisonError ? (
-          <p className="muted">
-            {comparisonError
-              ? "Scenario results are not available. Refresh the stored run to retry."
-              : "Loading stored scenario results…"}
+      <div className="simulation-results-layout">
+        <Card
+          title="Scenario KPI Results"
+          subtitle="Simulated service and resource KPIs"
+          className="simulation-kpis-panel"
+        >
+          {comparison &&
+            Object.keys(comparison.loadErrors ?? {}).length > 0 && (
+              <details className="simulation-partial-details">
+                <summary>Some stored evidence is unavailable</summary>
+                <PartialEvidenceNotice
+                  comparison={comparison}
+                  retry={retryComparison}
+                />
+              </details>
+            )}
+          {comparisonLoading || comparisonError ? (
+            <p className="muted">
+              {comparisonError
+                ? "Scenario results are not available. Refresh the stored run to retry."
+                : "Loading stored scenario results…"}
+            </p>
+          ) : comparison ? (
+            <SimulationKpis comparison={comparison} />
+          ) : (
+            <State empty="No stored scenario results available" />
+          )}
+        </Card>
+        <div className="simulation-support-column">
+          {comparison && !comparisonLoading && !comparisonError && (
+            <SimulationServiceChart comparison={comparison} />
+          )}
+          <p className="simulation-evidence-notice" role="note">
+            <Info size={16} aria-hidden="true" />
+            Some stored evidence may be unavailable for a run — missing items
+            are labelled instead of hidden.
           </p>
-        ) : comparison ? (
-          <SimulationKpis comparison={comparison} />
-        ) : (
-          <State empty="No stored scenario results available" />
-        )}
-        {comparison && (
-          <div className="card-bottom">
-            <Link className="primary" to="/comparison">
-              View Scenario Comparison
-              <ArrowRight size={16} />
-            </Link>
-          </div>
-        )}
-      </Card>
-      <SimulationInputs runId={run?.simulationRunId} />
+          {comparison && !comparisonLoading && !comparisonError && (
+            <ScenarioReadiness comparison={comparison} />
+          )}
+          {comparison && (
+            <div id="simulation-evidence">
+              <SimulationRunEvidence comparison={comparison} />
+            </div>
+          )}
+          <SimulationInputs runId={run?.simulationRunId} />
+        </div>
+      </div>
     </div>
   );
 }
