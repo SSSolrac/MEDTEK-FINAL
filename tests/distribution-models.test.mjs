@@ -103,17 +103,17 @@ const card = (html, scenario) =>
     )[1]
     .split("</section>")[0];
 
-test("visual configurations preserve Manila upstream and direct customer service without tables", async () => {
+test("visual configurations preserve direct supplier replenishment to distribution hubs without tables", async () => {
   const data = await load();
   const snapshot = JSON.stringify(data);
   const html = render(data);
   assert.match(card(html, "Centralized"), /Supplier → Manila → Customer/);
   assert.match(
     card(html, "Decentralized"),
-    /Supplier → Manila → Regional Hub → Customer/,
+    /Supplier → Distribution Hubs \(Manila and Regional\) → Customer/,
   );
   assert.doesNotMatch(card(html, "Decentralized"), /distribution-direct-route/);
-  assert.match(card(html, "Decentralized"), /Regional Hubs/);
+  assert.match(card(html, "Decentralized"), /Distribution Hubs/);
   assert.doesNotMatch(html, /<table|table-scroll|Evidence context:/);
   assert.doesNotMatch(
     card(html, "Centralized"),

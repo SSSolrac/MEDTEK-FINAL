@@ -115,6 +115,7 @@ class WeightedEvaluationAPITests(unittest.TestCase):
 
     def test_missing_run_404(self):self.assertEqual(self.client.get('/api/simulation/runs/999999/evaluation').status_code,404)
 
+    @unittest.skipUnless((BACKEND/"data/medtek_dss.db").is_file(), "Requires private legacy database; never copy it into an integration checkout")
     def test_existing_production_run_retrievable_without_schema_or_byte_change(self):
         production=BACKEND/'data/medtek_dss.db';before=hashlib.sha256(production.read_bytes()).hexdigest()
         # Real read-only SQL connection; no activation or migration is invoked.
@@ -131,6 +132,7 @@ class WeightedEvaluationAPITests(unittest.TestCase):
                 self.assertEqual(client.get('/api/simulation/runs/1/costs').status_code,200)
         engine.dispose();self.assertEqual(hashlib.sha256(production.read_bytes()).hexdigest(),before)
 
+    @unittest.skipUnless((BACKEND/"data/medtek_dss.db").is_file(), "Requires private legacy database; never copy it into an integration checkout")
     def test_additive_copy_migration_preserves_old_rows_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'copy.db';production=BACKEND/'data/medtek_dss.db'
@@ -145,6 +147,7 @@ class WeightedEvaluationAPITests(unittest.TestCase):
             with engine.connect() as connection:self.assertEqual(existing_table_digests(connection),complete)
             engine.dispose()
 
+    @unittest.skipUnless((BACKEND/"data/medtek_dss.db").is_file(), "Requires private legacy database; never copy it into an integration checkout")
     def test_weighted_migration_rejects_production_and_alias(self):
         path=BACKEND/'data/medtek_dss.db';before=hashlib.sha256(path.read_bytes()).hexdigest()
         with self.assertRaises(ValueError):migrate_weighted_evaluation(path)

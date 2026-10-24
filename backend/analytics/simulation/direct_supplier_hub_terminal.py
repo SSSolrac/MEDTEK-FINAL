@@ -108,6 +108,8 @@ def adapt_terminal(owner, opening: OpeningCapture, *, observed_day, boundary):
         Customer_Released_Qty=0., Final_On_Hand=value, Final_Backorders=0.,
         Final_On_Order=0., Final_Transfer_On_Order=0.) for key, value in opening.states.items()}
     customers, queues, suppliers, transfers = {}, {}, {}, []
+    release_parts, delivery_parts = {}, {}
+    suppliers_by_state = {}
     seen_fulfillments = set()
     logical_by_original, original_by_logical = {}, {}
     latest_backorders = {key: 0. for key in physical}
@@ -141,34 +143,73 @@ def adapt_terminal(owner, opening: OpeningCapture, *, observed_day, boundary):
             order = customers[customer_key]
             _require(quantity_matches(qty('Requested_Qty'), order['Demand_Qty']), 'ADAPTER_REQUEST_QUANTITY', 'Fulfillment request differs from arrival.')
             order['Released_Qty'] = qty('Fulfilled_Qty')
+            release_parts[customer_key] = [order['Released_Qty']]
+            delivery_parts[customer_key] = []
             order['Backorder_Qty'] = qty('Unfulfilled_Qty')
             state['Customer_Released_Qty'] = math.fsum([state['Customer_Released_Qty'], order['Released_Qty']])
             seen_fulfillments.add(customer_key)
             if order['Backorder_Qty'] > opening.kernel.quantity_epsilon:
                 queues.setdefault(key, []).append(order)
         elif event == 'BACKORDER_FULFILLMENT':
-            remaining = qty(positive=True)
-            state['Customer_Released_Qty'] = math.fsum([state['Customer_Released_Qty'], remaining])
-            # Same actual FIFO rule as the legacy routine; do not assign its
-            # anonymous/unlinked recovery quantity to an invented customer.
-            for order in queues.get(key, []):
-                if remaining <= opening.kernel.quantity_epsilon:
-                    break
-                if order['Backorder_Qty'] <= opening.kernel.quantity_epsilon:
-                    continue
-                released = min(remaining, order['Backorder_Qty'])
-                order['Released_Qty'] = math.fsum([order['Released_Qty'], released])
-                order['Backorder_Qty'] -= released
-                remaining -= released
-            _require(remaining == 0, 'ADAPTER_UNLINKED_RECOVERY', 'FIFO recovery has unmatched positive quantity; explicit evidence required.')
+            recovery_qty = qty(positive=True)
+            remaining = recovery_qty
+            state['Customer_Released_Qty'] = math.fsum([state['Customer_Released_Qty'], recovery_qty])
+            # V1 preserves the exact physical allocations used to schedule
+            # deliveries. Old logs retain their aggregate FIFO replay contract.
+            matched = []
+            if 'Customer_Release_Links_V1' in row:
+                links = row['Customer_Release_Links_V1']
+                _require(isinstance(links, list) and bool(links),
+                         'ADAPTER_UNLINKED_RECOVERY', 'Explicit customer release links required.')
+                seen_links = set()
+                for link in links:
+                    _require(isinstance(link, dict), 'ADAPTER_UNLINKED_RECOVERY', 'Invalid release link.')
+                    linked_key = (_text(link.get('Order_ID')), *key)
+                    _require(linked_key in customers and linked_key in release_parts
+                             and linked_key not in seen_links,
+                             'ADAPTER_UNLINKED_RECOVERY', 'Missing or duplicate customer release identity.')
+                    seen_links.add(linked_key)
+                    order = customers[linked_key]
+                    released = _quantity(link.get('Quantity'), 'ADAPTER_RELEASE_QUANTITY', positive=True)
+                    _require(released <= order['Backorder_Qty'],
+                             'ADAPTER_RELEASE_OVERDEMAND', 'Release exceeds outstanding customer demand.')
+                    release_parts[linked_key].append(released)
+                    order['Released_Qty'] = math.fsum(release_parts[linked_key])
+                    order['Backorder_Qty'] -= released
+                    matched.append(released)
+            else:
+                for order in queues.get(key, []):
+                    if remaining <= opening.kernel.quantity_epsilon:
+                        break
+                    if order['Backorder_Qty'] <= opening.kernel.quantity_epsilon:
+                        continue
+                    released = min(remaining, order['Backorder_Qty'])
+                    linked_key = (order['Original_Order_ID'], *key)
+                    release_parts[linked_key].append(released)
+                    order['Released_Qty'] = math.fsum(release_parts[linked_key])
+                    order['Backorder_Qty'] -= released
+                    remaining -= released
+                    matched.append(released)
+            matched_qty = math.fsum(matched)
+            rounding_budget = 2 * max(math.ulp(recovery_qty), math.ulp(matched_qty))
+            _require(bool(matched) and abs(recovery_qty - matched_qty) <= rounding_budget,
+                     'ADAPTER_UNLINKED_RECOVERY',
+                     (f"FIFO_DEBUG event={index} day={day} recovered={recovery_qty:.17g} " f"matched={matched_qty:.17g} remaining={remaining:.17g} " f"budget={rounding_budget:.17g} links={len(matched)} queue_len={len(queues.get(key, []))} epsilon={opening.kernel.quantity_epsilon:.17g}"))
         elif event == 'UNLINKED_BACKORDER_FULFILLMENT':
-            _require(False, 'ADAPTER_UNLINKED_RECOVERY', 'Anonymous recovery cannot be allocated to logical orders.')
+            _require(False, 'ADAPTER_UNLINKED_RECOVERY', (f'Anonymous FIFO event={index} day={day} qty={qty():.17g} '
+ f'prior_event={selected[index - 1].get("Event_Type") if index else None} '
+ f'prior_qty={selected[index - 1].get("Quantity") if index else None} '
+ f'last_recorded_backorders={latest_backorders[key]:.17g} '
+ f'linked_queue_backorders={math.fsum(o["Backorder_Qty"] for o in queues.get(key, [])):.17g}'))
         elif event == 'DELIVERY_COMPLETED':
             _require(customer_key in customers, 'ADAPTER_DELIVERY_IDENTITY', 'Delivery has no original demand allocation.')
             _require(qty('Release_Day') <= day and qty('Demand_Day') <= qty('Release_Day'),
                      'ADAPTER_DELIVERY_TIMING', 'Invalid demand/release/completion chronology.')
             order = customers[customer_key]
-            order['Delivered_Qty'] = math.fsum([order['Delivered_Qty'], qty(positive=True)])
+            delivery_parts[customer_key].append(qty(positive=True))
+            order['Delivered_Qty'] = math.fsum(delivery_parts[customer_key])
+            _require(order['Delivered_Qty'] <= order['Released_Qty'],
+                     'ADAPTER_DELIVERY_OVERRELEASE', 'Deliveries exceed releases at this event.')
         elif event == 'REPLENISHMENT_ORDER':
             _require(_text(row.get('Source')) == 'SUPPLIER', 'ADAPTER_SUPPLY_SOURCE', 'Unsupported replenishment source.')
             identifier = _text(row.get('Supplier_Order_ID')) or f'LEGACY_LOG_ORDER:{index}'
@@ -176,10 +217,12 @@ def adapt_terminal(owner, opening: OpeningCapture, *, observed_day, boundary):
             suppliers[identifier] = dict(Supplier_Order_ID=identifier, Product_ID=key[0], Hub_ID=key[1],
                 Ordered_Qty=qty(positive=True), Received_Qty=0., Outstanding_Qty=qty(),
                 Due_Day=day + qty('Lead_Time_Days'))
+            suppliers_by_state.setdefault(key, []).append(suppliers[identifier])
         elif event == 'REPLENISHMENT_RECEIPT':
             identifier = _text(row.get('Supplier_Order_ID'))
-            candidates = [order for identifier_, order in suppliers.items()
-                if (not identifier or identifier_ == identifier) and order['Outstanding_Qty'] > 0
+            pool = ([suppliers[identifier]] if identifier in suppliers else []) if identifier else suppliers_by_state.get(key, [])
+            candidates = [order for order in pool
+                if order['Outstanding_Qty'] > 0
                 and (order['Product_ID'], order['Hub_ID']) == key
                 and quantity_matches(order['Due_Day'], day) and quantity_matches(order['Ordered_Qty'], qty())]
             _require(len(candidates) == 1, 'ADAPTER_SUPPLIER_RECEIPT', 'Receipt must match one actual outstanding order, quantity, destination and due time.')

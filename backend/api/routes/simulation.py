@@ -27,6 +27,20 @@ router = APIRouter(
 _capstone_key = APIKeyHeader(name='X-Capstone-Token', auto_error=False)
 
 
+@router.get('/exploratory-decision')
+def get_exploratory_decision():
+    """Read-only local proposal; does not run engines or update accepted results."""
+    from services.exploratory_tlc import calculate_exploratory, InvalidInput
+    from fastapi.responses import JSONResponse
+    try:
+        result = calculate_exploratory()
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=503, detail='Exploratory input package is incomplete or not configured.') from error
+    except (InvalidInput, ValueError, KeyError, TypeError, OverflowError) as error:
+        raise HTTPException(status_code=422, detail='Exploratory inputs are invalid or frozen evidence changed. Review the versioned input files.') from error
+    return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+
+
 def require_capstone_access(token: str | None = Depends(_capstone_key)):
     """Fail closed when no operator execution credential has been configured."""
     expected = os.environ.get('MEDTEK_CAPSTONE_API_TOKEN', '')
