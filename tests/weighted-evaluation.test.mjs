@@ -28,7 +28,7 @@ const bundle = await build({
           namespace: "weighted-test",
         }));
         builder.onLoad({ filter: /.*/, namespace: "weighted-test" }, () => ({
-          contents: `export function useAnalysisContext(){return globalThis.__weightedState;} export function useResource(){return {data:globalThis.__weightedState.comparison.recommendation,loading:false,error:"",retry(){}};}`,
+          contents: `export function useAnalysisContext(){return globalThis.__weightedState;} export function useResource(fetcher){return {data:fetcher.toString().includes("exploratory") ? null : globalThis.__weightedState.comparison.recommendation,loading:false,error:"",retry(){}};}`,
           loader: "js",
         }));
       },
@@ -146,7 +146,8 @@ test("missing RU retains backend 5% weight and remains unavailable", async () =>
     section(html, "Cost–Service Evaluation"),
     /Final cost–service evaluation unavailable/,
   );
-  assert.doesNotMatch(html, /<tr|<table|<details|NOT_READY/);
+  assert.doesNotMatch(html, /<tr|<table|<details/);
+  assert.match(section(html, "Evidence scope"), /Strict operating recommendation: NOT_READY/);
 });
 test("comparable cost cannot substitute for strict TLC weighted evidence", async () => {
   const responses = weightedResponses();

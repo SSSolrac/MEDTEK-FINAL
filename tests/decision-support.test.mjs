@@ -30,7 +30,7 @@ const bundle = await build({
         }));
         builder.onLoad({ filter: /.*/, namespace: "test-context" }, () => ({
           contents: `export function useAnalysisContext() { return globalThis.__decisionTestState; }
-        export function useResource() { return globalThis.__decisionResource ?? { data: globalThis.__decisionTestState.comparison.recommendation, loading: false, error: "", retry() {} }; }`,
+        export function useResource(fetcher) { if (fetcher.toString().includes("exploratory")) return {data:null,loading:false,error:"",retry(){}}; return globalThis.__decisionResource ?? { data: globalThis.__decisionTestState.comparison.recommendation, loading: false, error: "", retry() {} }; }`,
           loader: "js",
         }));
       },
@@ -132,7 +132,7 @@ test("adapter preserves recommendation fields, nulls, raw statuses, cost blocker
   assert.equal(JSON.stringify(responses), original);
 });
 
-test("Decision Support renders exactly five concise sections and no hidden technical report", async () => {
+test("stored Decision Support retains evidence scope and concise sections", async () => {
   const responses = decisionResponses();
   const comparison = await load(responses);
   const before = JSON.stringify(comparison);
@@ -141,6 +141,7 @@ test("Decision Support renders exactly five concise sections and no hidden techn
     Array.from(html.matchAll(/<h2>(.*?)<\/h2>/g), (match) => match[1]),
     [
       "Decision Summary",
+      "Evidence scope",
       "Overall Weighted Scores",
       "Service Performance Summary",
       "KPI Weight Distribution",
@@ -152,8 +153,9 @@ test("Decision Support renders exactly five concise sections and no hidden techn
   assert.match(html, /Not Available/);
   assert.doesNotMatch(
     html,
-    /<table|<details|<dialog|NOT_CONFIGURED|NOT_READY|Evaluation Details|readiness-blockers|LEAD_TIME stored definition|READY_PROVISIONAL_CUSTOMER_MODEL|resource-capacity denominator/,
+    /<table|<details|<dialog|NOT_CONFIGURED|Evaluation Details|readiness-blockers|LEAD_TIME stored definition|READY_PROVISIONAL_CUSTOMER_MODEL|resource-capacity denominator/,
   );
+  assert.match(section(html, "Evidence scope"), /Strict operating recommendation: NOT_READY/);
   assert.ok(
     !html.includes(
       responses["/api/simulation/runs/19/costs"].scenarios[0].costs[0]

@@ -10,7 +10,7 @@ from analytics.simulation.weighted_evaluation import build_weighted_evaluation
 
 ALIGNED = 'ALIGNED_FOR_ISOLATED_EVALUATION'
 DIMENSIONS = ('SUPPLIER_LEAD_TIME', 'INBOUND_FREIGHT', 'CUSTOMER_DELIVERY_COST',
-              'HOLDING_COST', 'RESOURCE_CAPACITY', 'SCORING')
+              'HOLDING_COST', 'FACILITY_COST', 'RESOURCE_CAPACITY', 'SCORING')
 
 
 def scoring_rule(tables):
@@ -107,7 +107,7 @@ def sensitivity_support(cases, comparison_status, fingerprints=None):
                       Preferred_Scenario_Changes=None, Scope='ANALYTIC_COST_ONLY')
         if selected.empty:
             result['Blockers'].append('SUPPORTED_RANGE_AND_RESPONSE_EVIDENCE_REQUIRED')
-        elif dimension not in {'INBOUND_FREIGHT', 'CUSTOMER_DELIVERY_COST', 'HOLDING_COST'}:
+        elif dimension not in {'INBOUND_FREIGHT', 'CUSTOMER_DELIVERY_COST', 'HOLDING_COST', 'FACILITY_COST'}:
             result['Blockers'].append('VALIDATED_PAIRED_RESPONSE_OR_APPROVED_SCORING_VARIANTS_REQUIRED')
         elif comparison_status != ALIGNED:
             result['Blockers'].append('SCENARIO_METHODOLOGY_NOT_ALIGNED')

@@ -59,7 +59,10 @@ class CapstoneAPIIntegrationTests(unittest.TestCase):
         evidence = compared.json()['Decision_Evidence']
         self.assertEqual(evidence['Conditional_Preference']['Status'], 'NOT_READY')
         self.assertEqual(len(evidence['Seven_KPI_Evidence']), 2)
-        self.assertEqual(len(evidence['Sensitivity']), 6)
+        self.assertEqual({row['Dimension'] for row in evidence['Sensitivity']}, {
+            'SUPPLIER_LEAD_TIME', 'INBOUND_FREIGHT', 'CUSTOMER_DELIVERY_COST',
+            'HOLDING_COST', 'FACILITY_COST', 'RESOURCE_CAPACITY', 'SCORING',
+        })
         payload = copy.deepcopy(self.payload)
         payload['tables']['decision_rules'] = [{'Rule_JSON': 'malformed confidential input'}]
         invalid = self.compare(payload)

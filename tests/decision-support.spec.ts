@@ -19,11 +19,11 @@ async function api(page: Page, responses: any) {
           },
         },
       });
-    return route.fulfill({ json: responses[url.pathname] ?? null });
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(responses[url.pathname] ?? null) });
   });
   return calls;
 }
-test("strict Decision Support has five sections and no technical report, including hidden content", async ({
+test("stored Decision Support preserves explicit evidence scope without a technical report", async ({
   page,
 }, testInfo) => {
   const responses = decisionResponses();
@@ -33,6 +33,7 @@ test("strict Decision Support has five sections and no technical report, includi
     await page.goto("/decision");
     await expect(page.locator("main h2")).toHaveText([
       "Decision Summary",
+      "Evidence scope",
       "Overall Weighted Scores",
       "Service Performance Summary",
       "KPI Weight Distribution",
@@ -42,8 +43,9 @@ test("strict Decision Support has five sections and no technical report, includi
       page.locator("main table, main details, main dialog"),
     ).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText(
-      /Evaluation Details|NOT_READY|NOT_CONFIGURED|MANUSCRIPT_WEIGHTED_V1|READY_PROVISIONAL|Stored recommended scenario|Diagnostic notes/,
+      /Evaluation Details|NOT_CONFIGURED|MANUSCRIPT_WEIGHTED_V1|READY_PROVISIONAL|Stored recommended scenario|Diagnostic notes/,
     );
+    await expect(card(page, "Evidence scope")).toContainText("Strict operating recommendation: NOT_READY");
     await expect(card(page, "Decision Summary")).toContainText(
       "Final recommendation unavailable",
     );
@@ -74,10 +76,10 @@ test("strict Decision Support has five sections and no technical report, includi
     for (const panel of [otif, lead]) {
       await expect(panel.getByRole("img")).toBeVisible();
       await expect(
-        panel.locator('.recharts-bar-rectangle path[fill="#26375D"]'),
+        panel.locator('.recharts-bar-rectangle path[fill="var(--scenario-centralized)"]'),
       ).toHaveCount(1);
       await expect(
-        panel.locator('.recharts-bar-rectangle path[fill="#E3BF2A"]'),
+        panel.locator('.recharts-bar-rectangle path[fill="var(--scenario-decentralized)"]'),
       ).toHaveCount(1);
     }
     await expect(otif.getByText("100%", { exact: true })).toBeVisible();

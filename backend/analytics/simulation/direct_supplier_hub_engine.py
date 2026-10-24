@@ -96,7 +96,14 @@ def _checked_balance_change(before: float, change: float) -> float:
     """
     after = _sum_finite([before, change], "BALANCE_OVERFLOW")
     _require(after >= 0, "NEGATIVE_PHYSICAL_BALANCE", "A physical balance cannot become negative.")
-    _require(_equal(after - before, change), "QUANTITY_CHANGE_UNREPRESENTABLE",
+    # The difference of two nearby large floats may not reproduce a small
+    # represented movement to 1e-12 relative accuracy (cancellation). Bound
+    # representation error in ULPs of the stored balance, not in physical units.
+    # A movement that vanishes entirely is still prohibited, however small.
+    actual_change = after - before
+    rounding_budget = 2 * max(math.ulp(before), math.ulp(after))
+    _require(after != before and abs(actual_change - change) <= rounding_budget,
+             "QUANTITY_CHANGE_UNREPRESENTABLE",
              "The balance magnitude cannot represent this movement accurately; do not silently lose quantity.")
     return after
 

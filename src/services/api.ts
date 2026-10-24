@@ -16,6 +16,7 @@ import type {
   WeightedCriterion,
   WeightedKPIEvaluation,
   EvidenceJSON,
+  ExploratoryDecision,
 } from "../types";
 import { request } from "./http";
 
@@ -1001,6 +1002,7 @@ export const assumptionsService = {
 // ============================================================
 
 export const decisionSupportService = {
+  exploratory: () => simulationRequest<ExploratoryDecision>("/simulation/exploratory-decision"),
   get: async (
     comparison: Comparison,
   ) => {

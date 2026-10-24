@@ -104,7 +104,7 @@ test("visual networks and grouped coverage use actual scoped evidence across res
       page.locator(
         ".distribution-diagram.decentralized .distribution-node strong",
       ),
-    ).toHaveText(["Supplier", "Manila", "Regional Hubs", "Customer"]);
+    ).toHaveText(["Supplier", "Distribution Hubs", "Customer"]);
     await expect(page.locator(".distribution-direct-route")).toHaveCount(0);
     const coverage = page.getByRole("region", {
       name: "Decentralized customer-serving allocation",

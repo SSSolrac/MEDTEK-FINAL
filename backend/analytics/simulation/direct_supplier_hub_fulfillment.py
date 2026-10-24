@@ -180,6 +180,8 @@ class _CustomerKernel(MedTekSimulation):
                 satellite_eligible_flag=hub != "MANILA", required_policy_flag=True, policy_status="ISOLATED_VALIDATED_INPUTS",
             )
 
+        self._anonymous_backorders = {key: state.backorders for key, state in self.inventory.items()}
+
     def run(self):
         _require(False, "LEGACY_RUN_FORBIDDEN", "Use the isolated fulfillment workflow; no legacy scheduling is allowed.")
 

@@ -72,7 +72,7 @@ test("NOT_READY weighted evidence retains seven criteria, unavailable values and
     await expect(
       page.locator("main details, main table, main dialog"),
     ).toHaveCount(0);
-    await expect(page.locator("main section.card")).toHaveCount(5);
+    await expect(page.locator("main section.card")).toHaveCount(6);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

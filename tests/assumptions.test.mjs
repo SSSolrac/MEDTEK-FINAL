@@ -161,9 +161,9 @@ test("compact page combines linked runs and preserves actual forecast settings a
     "Simulation 19 · Forecast 7",
     "104 weeks",
     "13 weeks",
-    "Regional Hub",
+    "Distribution Hubs",
     "TEST_HUB",
-    "Manila also serves applicable customers.",
+    "Manila and designated regional hubs.",
   ])
     assert.ok(html.includes(text), text);
   assert.doesNotMatch(

@@ -79,6 +79,46 @@ class MonthlyIngestionDataMartTests(unittest.TestCase):
     def analytics(self):
         return get_analytics(from_date=None, to_date=None, history=self.mart)
 
+    def test_integrated_application_keeps_exploratory_reads_independent_of_sales_mart(self):
+        import hashlib
+        from fastapi.testclient import TestClient
+        from api.main import app
+        from api.historical_datamart import historical_datamart
+        from services import exploratory_tlc
+
+        from tools.exploratory_inputs import test_proposal_directory
+        test_proposal_directory()
+        self.ingest()
+        before = hashlib.sha256(self.database_path.read_bytes()).hexdigest()
+        previous = dict(app.dependency_overrides)
+        app.dependency_overrides[historical_datamart] = lambda: self.mart
+        try:
+            with TestClient(app) as client:
+                history = client.get("/api/analytics")
+                self.assertEqual(history.status_code, 200)
+                self.assertEqual(history.json()["quality"]["totalUnits"], 55.75)
+                with patch("api.main.engine", self.engine):
+                    self.assertEqual(client.get("/api/health").json()["database"], "CONNECTED")
+                decision = client.get("/api/simulation/exploratory-decision")
+                self.assertEqual(decision.status_code, 200)
+                result = decision.json()
+                self.assertAlmostEqual(result["costs"][exploratory_tlc.C]["total_php"], 111225796.67, places=2)
+                self.assertAlmostEqual(result["exploratory_scoring"]["scores"][exploratory_tlc.D], 75.2989, places=4)
+                self.assertEqual(result["accepted_conditional_recommendation"], "NOT_READY")
+                self.assertEqual(client.get("/api/analytics").json(), history.json())
+            self.assertEqual(hashlib.sha256(self.database_path.read_bytes()).hexdigest(), before)
+        finally:
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous)
+
+    def test_database_path_configuration_is_shared_with_monthly_job(self):
+        import os
+        from database.db_config import database_url, sqlite_database_path
+        with patch.dict(os.environ, {"MEDTEK_DATABASE_PATH": str(self.database_path),
+                                     "DATABASE_URL": "sqlite:///unused.sqlite"}):
+            self.assertEqual(Path(database_url().database), self.database_path)
+            self.assertEqual(sqlite_database_path(), self.database_path)
+
     def test_monthly_csv_bootstraps_history_and_reaches_api_marts(self):
         with closing(sqlite3.connect(self.database_path)) as connection:
             connection.commit()

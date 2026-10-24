@@ -3789,3 +3789,25 @@ summary {
     margin-left: 0;
   }
 }
+.exploratory-decision { display: grid; gap: 20px; color: #26375d; }
+.exploratory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.exploratory-heading button { border: 1px solid #d5dce8; background: #fff; color: #26375d; border-radius: 6px; padding: 8px 12px; cursor: pointer; font: inherit; font-size: 12px; }
+.exploratory-status { background: #fcf5d9; border-left: 3px solid #e3bf2a; padding: 8px 12px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+.exploratory-pair { margin: 18px 0; }
+.exploratory-pair h3 { margin: 0 0 10px; }
+.exploratory-pair strong { font-size: clamp(18px, 2.4vw, 28px); overflow-wrap: anywhere; }
+.exploratory-acceptance { display: grid; gap: 6px; padding: 12px; background: #f7f8fa; border-radius: 6px; font-size: 12px; }
+.exploratory-table-wrap { overflow-x: auto; }
+.exploratory-kpis { width: 100%; border-collapse: collapse; font-size: 12px; }
+.exploratory-kpis caption { text-align: left; padding: 0 0 12px; color: #596579; }
+.exploratory-kpis th, .exploratory-kpis td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #e5e9f0; vertical-align: top; }
+.exploratory-kpis thead { background: #f7f8fa; }
+.exploratory-kpis small { display: block; margin-top: 5px; color: #596579; font-weight: 400; }
+.exploratory-components dl { margin: 0; font-size: 12px; }
+.exploratory-components dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #e5e9f0; }
+.exploratory-components dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .exploratory-pair, .exploratory-components { grid-template-columns: 1fr; }
+  .exploratory-kpis th, .exploratory-kpis td { padding: 10px 5px; font-size: 11px; }
+  .exploratory-kpis b { overflow-wrap: anywhere; }
+}

@@ -7,6 +7,7 @@ import type { Comparison } from "../types";
 import { analyticalNumber, isAvailable } from "../utils/format";
 import { scenarios } from "../utils/logistics";
 import { finalRecommendationReadiness } from "../utils/recommendation";
+import ExploratoryDecision from "../components/ExploratoryDecision";
 import {
   decisionScore,
   ReferenceWeightChart,
@@ -34,6 +35,18 @@ function Results({ comparison: c }: { comparison: Comparison }) {
             : "Final recommendation unavailable"}
         </h3>
         {final.ready && <p>Based on the backend weighted evaluation.</p>}
+      </Card>
+      <Card title="Evidence scope">
+        <p>
+          Strict operating recommendation: {final.ready ? "READY" : "NOT_READY"}.
+          A final decision requires all seven KPIs, complete logistics costs,
+          resource capacity evidence, and an approved common scoring rule.
+        </p>
+        <p>
+          Conditional scenario findings: NOT_READY — accepted conditional findings
+          are not supplied by this stored comparison. Exploratory physical trials
+          use hypothetical assumptions and do not establish an operating recommendation.
+        </p>
       </Card>
       <Card title="Overall Weighted Scores">
         <div className="decision-pair decision-score-pair">
@@ -74,6 +87,7 @@ function Results({ comparison: c }: { comparison: Comparison }) {
   );
 }
 export default function DecisionSupport() {
+  const exploratory = useResource(() => decisionSupportService.exploratory());
   const { comparison, comparisonLoading, comparisonError, retryComparison } =
     useAnalysisContext();
   return (
@@ -87,6 +101,14 @@ export default function DecisionSupport() {
           </span>
         ))}
       </div>
+      {exploratory.loading ? (
+        <State loading />
+      ) : exploratory.data ? (
+        <ExploratoryDecision data={exploratory.data} refresh={exploratory.retry} />
+      ) : <>
+      {exploratory.error && <Card title="Exploratory comparison unavailable">
+        <State error={exploratory.error} retry={exploratory.retry} />
+      </Card>}
       {comparisonLoading || comparisonError ? (
         <State
           loading={comparisonLoading}
@@ -98,6 +120,7 @@ export default function DecisionSupport() {
       ) : (
         <NoResults />
       )}
+      </>}
     </div>
   );
 }

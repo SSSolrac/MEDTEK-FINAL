@@ -171,6 +171,8 @@ class WeightedEvaluationTests(unittest.TestCase):
 
     def test_current_reference_output_ready_diagnostics_unready_weighted(self):
         root=Path(__file__).resolve().parents[3]/'data/outputs/simulation_runs'
+        if not all((root/name).is_file() for name in ('SIM_COST_COMPARISON.csv', 'SIM_KPI_COMPARISON.csv')):
+            self.skipTest('Private legacy simulation exports are not installed in this checkout')
         costs=pd.read_csv(root/'SIM_COST_COMPARISON.csv');kpis=pd.read_csv(root/'SIM_KPI_COMPARISON.csv')
         e=build_weighted_evaluation(costs,kpis);self.assertEqual(e['evaluation_status'],'NOT_READY')
         self.assertIsNone(e['centralized_score']);self.assertIsNone(e['decentralized_score'])

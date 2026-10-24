@@ -334,3 +334,28 @@ export interface WeightedEvaluation {
   recommendationStatus: string | null;
   recommendedScenario: Scenario | null;
 }
+export interface ExploratoryDecision {
+  assumption_status: string;
+  assumption_version: string;
+  input_revision_sha256: string;
+  calculation_readiness: string;
+  exploratory_paired_TLC_status: string;
+  strict_operational_TLC_status: string;
+  accepted_conditional_TLC_status: string;
+  accepted_conditional_recommendation: string;
+  physical: { demand_rows: number; demand_units: number; comparison_checks: number };
+  costs: Record<string, { components: Record<string, number>; total_php: number | null; blockers: string[] }>;
+  exploratory_scoring: {
+    status: string;
+    preference: string | null;
+    scores: Record<string, number | null>;
+    score_delta_D_minus_C: number | null;
+    breakdown: Record<string, Record<string, {
+      raw_value: number | null; normalized_score: number | null; weighted_contribution: number | null; weight: number;
+    }>>;
+  };
+  criteria: { code: string; weight: number; unit: string }[];
+  missing_inputs: string[];
+  tradeoff: string;
+  kpi_relationship: { interpretation: string; observed_complement: Record<string, boolean> };
+}

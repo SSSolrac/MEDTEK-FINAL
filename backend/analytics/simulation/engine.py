@@ -4,6 +4,8 @@ from dataclasses import dataclass, asdict
 from datetime import timedelta
 from typing import Any
 
+import math
+
 import numpy as np
 import pandas as pd
 import simpy
@@ -367,6 +369,9 @@ class MedTekSimulation:
 
         self._build_region_map()
         self._build_inventory()
+        # Opening anonymous obligations stay explicit; customer pending totals
+        # are always independently summed from their physical FIFO records.
+        self._anonymous_backorders = {key: state.backorders for key, state in self.inventory.items()}
 
     # ------------------------------------------------------------------
     # Input preparation / validation
@@ -409,10 +414,10 @@ class MedTekSimulation:
             df["Forecast_Week"],
             errors="coerce",
         )
-        df["Regional_Forecast_Qty"] = pd.to_numeric(
-            df["Regional_Forecast_Qty"],
-            errors="coerce",
-        )
+        # Match the contract's Python float parser exactly. pandas' string
+        # conversion can select a different binary float and change the
+        # frozen workload fingerprint despite identical source CSV cells.
+        df["Regional_Forecast_Qty"] = df["Regional_Forecast_Qty"].map(_safe_float)
 
         eligible = (
             df["Simulation_Eligible_Flag"]
@@ -1602,8 +1607,11 @@ class MedTekSimulation:
         movement_class: str | None = None,
         transport_mode: str | None = None,
         order_id: str | None = None,
+        customer_release_links_v1: list[dict[str, Any]] | None = None,
     ) -> None:
         self.logger.log(
+            **({"Customer_Release_Links_V1": customer_release_links_v1}
+               if customer_release_links_v1 is not None else {}),
             sim_day=self.env.now,
             Scenario=self.scenario,
             Event_Type=event_type,
@@ -2084,9 +2092,10 @@ class MedTekSimulation:
 
         if unfulfilled > 0:
             if self.backorder_allowed:
-                state.backorders += (
-                    unfulfilled
-                )
+                state.backorders = math.fsum([
+                    self._anonymous_backorders.get(key, 0.0), unfulfilled,
+                    *(record['Remaining_Qty'] for record in self.customer_backorder_queue.get(key, [])),
+                ])
 
             self._log_inventory_event(
                 event_type="STOCKOUT",
@@ -2197,6 +2206,24 @@ class MedTekSimulation:
     # Supplier -> Manila replenishment
     # ------------------------------------------------------------------
 
+    def _change_supplier_commitments(self, state, change):
+        """Sum actual placed/received supplier quantities without cancellation drift."""
+        if not hasattr(self, '_supplier_commitment_parts'):
+            self._supplier_commitment_parts = {}
+        key = (state.product_id, state.hub_id)
+        parts = self._supplier_commitment_parts.setdefault(key, [state.on_order])
+        before = math.fsum(parts)
+        if state.on_order != before:
+            raise SimulationInputError('SUPPLIER_COMMITMENT_LEDGER_MISMATCH')
+        after = math.fsum([*parts, change])
+        if after < 0:
+            raise SimulationInputError('NEGATIVE_SUPPLIER_COMMITMENT')
+        if change and (after == before or abs((after - before) - change)
+                       > 2 * max(math.ulp(before), math.ulp(after))):
+            raise SimulationInputError('SUPPLIER_COMMITMENT_CHANGE_UNREPRESENTABLE')
+        parts.append(change)
+        state.on_order = after
+
     def _place_supplier_replenishment(
         self,
         *,
@@ -2231,7 +2258,7 @@ class MedTekSimulation:
         )
 
         before = state.on_hand
-        state.on_order += quantity
+        self._change_supplier_commitments(state, quantity)
 
         self._log_inventory_event(
             event_type="REPLENISHMENT_ORDER",
@@ -2275,7 +2302,7 @@ class MedTekSimulation:
 
         before = state.on_hand
 
-        state.on_order -= quantity
+        self._change_supplier_commitments(state, -quantity)
         if state.on_order < -1e-9:
             raise RuntimeError(
                 "Negative Manila on-order invariant violated."
@@ -2552,9 +2579,7 @@ class MedTekSimulation:
 
         state = self.inventory[key]
 
-        state.on_order += float(
-            quantity
-        )
+        self._change_supplier_commitments(state, float(quantity))
 
         self._log_inventory_event(
             event_type="REPLENISHMENT_ORDER",
@@ -2604,9 +2629,7 @@ class MedTekSimulation:
         state = self.inventory[key]
         before = state.on_hand
 
-        state.on_order -= float(
-            quantity
-        )
+        self._change_supplier_commitments(state, -float(quantity))
 
         if state.on_order < -1e-7:
             raise RuntimeError(
@@ -3155,6 +3178,15 @@ class MedTekSimulation:
             )
         )
 
+        anonymous_ledger = getattr(self, '_anonymous_backorders', None)
+        if anonymous_ledger is not None:
+            expected_pending = math.fsum([
+                anonymous_ledger.get(queue_key, 0.0),
+                *(record['Remaining_Qty'] for record in queue),
+            ])
+            if state.backorders != expected_pending:
+                raise SimulationInputError('BACKORDER_LEDGER_MISMATCH: live pending differs from exact customer/opening ledger.')
+
         remaining_to_allocate = float(
             qty
         )
@@ -3207,6 +3239,30 @@ class MedTekSimulation:
                 )
             )
 
+            # Recompute the unallocated amount from this recovery's exact
+            # release list. Sequential subtraction can accumulate dozens of
+            # ULPs and change the final customer's physical allocation.
+            remaining_to_allocate = math.fsum([
+                qty, *(-release for _, release in delivery_releases)
+            ])
+
+        # A chain of FIFO subtractions can leave an IEEE-754 residual even
+        # when the exact customer-linked sum accounts for the entire release.
+        # Reconcile only within two ULPs of this particular recovery amount.
+        # Never create a customer for genuinely unlinked quantity, and never
+        # erase an unrepresentable or nontrivial positive movement.
+        linked_qty = math.fsum(release for _, release in delivery_releases)
+        rounding_budget = 2 * max(math.ulp(qty), math.ulp(linked_qty))
+        if (delivery_releases and remaining_to_allocate > 0.0
+                and abs(linked_qty - qty) <= rounding_budget):
+            # Repeated subtraction may drift by more than two ULPs even
+            # when the independently summed customer links reconcile within
+            # the existing two-ULP allowance. Require that independent
+            # reconciliation; never turn a genuinely unlinked amount into a
+            # customer delivery.
+            qty = linked_qty
+            remaining_to_allocate = 0.0
+
         # Initial_Backorder is currently zero in the approved builder. Keep
         # the arithmetic defensive if a future policy introduces anonymous
         # opening backorders that cannot be linked to a customer Order_ID.
@@ -3218,8 +3274,32 @@ class MedTekSimulation:
         self._advance_availability_clock(
             state
         )
+        stock_before_release = state.on_hand
+        backorders_before_release = state.backorders
         state.on_hand -= qty
         state.backorders -= qty
+
+        # An independently reconciled FIFO release may differ from the stored
+        # aggregate balance by 1-2 ULPs. Only discard negative *representation*
+        # residuals when customer links account for the release, and only
+        # within the existing two-ULP budget. Real shortages stay negative
+        # and are rejected by the terminal balance validation.
+        if (delivery_releases and anonymous_qty == 0.0
+                and abs(qty - linked_qty) <= rounding_budget):
+            for attribute, balance_before in (
+                ("on_hand", stock_before_release),
+                ("backorders", backorders_before_release),
+            ):
+                balance_after = getattr(state, attribute)
+                balance_budget = 2 * max(math.ulp(balance_before), math.ulp(qty))
+                if -balance_budget <= balance_after < 0.0:
+                    setattr(state, attribute, 0.0)
+
+        if anonymous_ledger is not None:
+            anonymous_ledger[queue_key] = max(anonymous_ledger.get(queue_key, 0.0) - anonymous_qty, 0.0)
+            state.backorders = math.fsum([
+                anonymous_ledger[queue_key], *(record['Remaining_Qty'] for record in queue)
+            ])
 
         if abs(
             state.on_hand
@@ -3233,6 +3313,10 @@ class MedTekSimulation:
 
         self._log_inventory_event(
             event_type="BACKORDER_FULFILLMENT",
+            customer_release_links_v1=[
+                {"Order_ID": str(record["Order_ID"]), "Quantity": released}
+                for record, released in delivery_releases
+            ],
             state=state,
             region=None,
             quantity=qty,
