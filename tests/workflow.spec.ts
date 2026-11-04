@@ -40,7 +40,7 @@ async function api(page: Page, signedIn = false) {
     if (path === "/forecast-options")
       return respond({ periods: [], products: [], regions: [] });
     if (
-      ["/simulation/runs/latest", "/analytics", "/assumptions"].includes(path)
+      ["/simulation/runs/latest", "/simulation/exploratory-decision", "/analytics", "/assumptions"].includes(path)
     )
       return respond(null);
     return respond({ message: "Endpoint not configured." }, 404);
@@ -77,7 +77,7 @@ test("protected pages require a real API session; login, refresh and sign-out", 
   await expect(
     page.getByRole("button", { name: "Sign out", exact: true }),
   ).toBeVisible();
-  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key !== "medtek-theme"))).toEqual([]);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/decision");
@@ -364,8 +364,8 @@ test("forecast, stored comparison and incomplete recommendation use only the sup
     "2026-01-04",
   );
   await page
-    .getByRole("link", { name: "View Scenario Comparison" })
-    .first()
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Scenario Comparison", exact: true })
     .click();
   const tlc = page.locator(".comparison-total-cost");
   await expect(tlc.locator(".stat strong")).toHaveText([

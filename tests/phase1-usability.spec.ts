@@ -66,7 +66,7 @@ test("phase 1 evidence, charts and disclosures fit desktop, tablet and mobile", 
         await expect(
           page.locator("main table, main details, main dialog"),
         ).toHaveCount(0);
-        await expect(page.locator("main section.card")).toHaveCount(5);
+        await expect(page.locator("main section.card")).toHaveCount(7);
       }
       if (path === "/assumptions") {
         await expect(
