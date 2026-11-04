@@ -175,7 +175,7 @@ test("distribution paths fit mobile and configuration wording is presentation-on
       page.locator(
         ".distribution-diagram.decentralized .distribution-node strong",
       ),
-    ).toHaveText(["Supplier", "Manila", "Regional Hubs", "Customer"]);
+    ).toHaveText(["Supplier", "Distribution Hubs", "Customer"]);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

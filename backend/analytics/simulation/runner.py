@@ -624,7 +624,8 @@ def run_one(
 # MAIN
 # ============================================================
 
-def main():
+def _legacy_main_disabled():
+    raise SimulationInputError("Fixed-path company execution is disabled; use a validated versioned context")
     parser = argparse.ArgumentParser(
         description=(
             "Run the MedTek SimPy centralized and/or "
@@ -1236,6 +1237,297 @@ def main():
         "- Resource utilization remains NOT_READY until a defensible "
         "capacity denominator is available."
     )
+
+
+
+
+# Governed output contexts are an additive boundary; preserve legacy callers.
+_legacy_run_one = run_one
+
+def _run_governed_one(
+    *,
+    context,
+    scenario: str,
+    demand: pd.DataFrame,
+    policy: pd.DataFrame,
+    hub_map: pd.DataFrame,
+    client_lead_time_rules: pd.DataFrame,
+    product_master: pd.DataFrame,
+    route_master: pd.DataFrame,
+    operating_cost_reference: pd.DataFrame,
+    assumption_register: pd.DataFrame,
+    inbound_cost_reference: pd.DataFrame,
+    two_go_rates: pd.DataFrame,
+    two_go_land_map: pd.DataFrame,
+    two_go_port_cluster_map: pd.DataFrame,
+    shipping_weights: pd.DataFrame,
+    allow_provisional_customer_transport: bool,
+    random_seed: int,
+    workload_hash: str,
+    supplier_routes: pd.DataFrame | None = None,
+) -> dict:
+    if context.workload_hash != workload_hash:
+        raise SimulationInputError("Run context workload mismatch")
+    out_dir = context.output(scenario)
+    engine = MedTekSimulation
+    extras = {}
+    if supplier_routes is not None:
+        from compliance.direct_engine import DirectHubSimulation
+        engine = DirectHubSimulation
+        extras['supplier_routes'] = supplier_routes
+    sim = engine(
+        **extras,
+        scenario=scenario,
+        demand=demand,
+        inventory_policy=policy,
+        hub_region_map=hub_map,
+        client_lead_time_rules=(
+            client_lead_time_rules
+        ),
+        allow_partial_fulfillment=True,
+        backorder_allowed=True,
+        random_seed=random_seed,
+    )
+
+    events, snapshot = sim.run()
+
+    event_path = (
+        out_dir
+        / "SIM_EVENT_LOG.csv"
+    )
+
+    inventory_path = (
+        out_dir
+        / "SIM_FINAL_INVENTORY_SNAPSHOT.csv"
+    )
+
+    events.to_csv(
+        event_path,
+        index=False,
+    )
+
+    snapshot.to_csv(
+        inventory_path,
+        index=False,
+    )
+
+    if supplier_routes is not None:
+        from types import SimpleNamespace
+        cost_result = SimpleNamespace(summary=pd.DataFrame([{
+            'Scenario':scenario,'TLC_Status':'NOT_READY','Total_Logistics_Cost':None,
+            'Known_Provisional_Logistics_Cost_Subtotal':None,'TLC_Blockers':'DIRECT_HUB_COST_EVIDENCE_REQUIRED',
+            'Supplier_Inbound_Status':'NOT_READY','Supplier_Inbound_Transportation_Cost':None,
+            'Scenario_Comparable_Status':'NOT_READY','Scenario_Comparable_Logistics_Cost':None}]),detail=pd.DataFrame())
+    else:
+        cost_result = build_cost_summary(
+            scenario=scenario,
+            events=events,
+            inventory_snapshot=snapshot,
+            product_master=product_master,
+            route_master=route_master,
+            operating_cost_reference=(
+                operating_cost_reference
+            ),
+            assumption_register=(
+                assumption_register
+            ),
+            inbound_cost_reference=(
+                inbound_cost_reference
+            ),
+            two_go_rates=two_go_rates,
+            two_go_land_map=two_go_land_map,
+            two_go_port_cluster_map=two_go_port_cluster_map,
+            shipping_weights=shipping_weights,
+            allow_provisional_customer_transport=(
+                allow_provisional_customer_transport
+            ),
+        )
+    cost_summary = (
+        cost_result.summary
+    )
+    cost_detail = (
+        cost_result.detail
+    )
+
+    cost_summary_path = (
+        out_dir
+        / "SIM_COST_SUMMARY.csv"
+    )
+
+    cost_detail_path = (
+        out_dir
+        / "SIM_COST_DETAIL.csv"
+    )
+
+    cost_summary.to_csv(
+        cost_summary_path,
+        index=False,
+    )
+
+    cost_detail.to_csv(
+        cost_detail_path,
+        index=False,
+    )
+
+    kpi_summary = build_kpi_summary(
+        events,
+        scenario=scenario,
+        inventory_snapshot=snapshot,
+        cost_summary=cost_summary,
+        resource_summary=None,
+    )
+
+    kpi_path = (
+        out_dir
+        / "SIM_KPI_SUMMARY.csv"
+    )
+
+    kpi_summary.to_csv(
+        kpi_path,
+        index=False,
+    )
+
+    requested_qty = _event_quantity(
+        events,
+        "DEMAND_ARRIVAL",
+        "Requested_Qty",
+    )
+
+    fulfilled_qty = _event_quantity(
+        events,
+        "FULFILLMENT",
+        "Fulfilled_Qty",
+    )
+
+    unfulfilled_qty = _event_quantity(
+        events,
+        "STOCKOUT",
+        "Unfulfilled_Qty",
+    )
+
+    return {
+        "Scenario": scenario,
+        "Simulation_Horizon_Days": float(sim.simulation_horizon_days),
+        "Completion_Event_Last_Day": (
+            float(pd.to_numeric(events["Simulation_Day"], errors="raise").max())
+            if not events.empty and "Simulation_Day" in events.columns else None
+        ),
+        "Random_Seed": int(random_seed),
+        "Demand_Workload_SHA256": workload_hash,
+        "Event_Rows": int(len(events)),
+        "Final_Inventory_Rows": int(
+            len(snapshot)
+        ),
+        "Demand_Events": _event_count(
+            events,
+            "DEMAND_ARRIVAL",
+        ),
+        "Requested_Qty": requested_qty,
+        "Fulfilled_Qty_Immediate": fulfilled_qty,
+        "Unfulfilled_Qty_At_Demand": unfulfilled_qty,
+        "Raw_Stockout_Records": _event_count(
+            events,
+            "STOCKOUT",
+        ),
+        "Fallback_Routing_Events": _event_count(
+            events,
+            "FALLBACK_ROUTING",
+        ),
+        "Inventory_Review_Events": _event_count(
+            events,
+            "INVENTORY_REVIEW",
+        ),
+        "Supplier_Replenishment_Orders": _event_count(
+            events,
+            "REPLENISHMENT_ORDER",
+        ),
+        "Supplier_Replenishment_Receipts": _event_count(
+            events,
+            "REPLENISHMENT_RECEIPT",
+        ),
+        "Stock_Transfer_Dispatches": _event_count(
+            events,
+            "STOCK_TRANSFER_DISPATCH",
+        ),
+        "Stock_Transfer_Receipts": _event_count(
+            events,
+            "STOCK_TRANSFER_RECEIPT",
+        ),
+        "Transfer_Backorder_Events": _event_count(
+            events,
+            "TRANSFER_BACKORDER",
+        ),
+        "Backorder_Fulfillment_Events": _event_count(
+            events,
+            "BACKORDER_FULFILLMENT",
+        ),
+        "Delivery_Completed_Events": _event_count(
+            events,
+            "DELIVERY_COMPLETED",
+        ),
+        "Customer_Delivery_Qty": _event_quantity(
+            events,
+            "DELIVERY_COMPLETED",
+            "Quantity",
+        ),
+        "KPI_Ready_Count": int(
+            kpi_summary[
+                "Status"
+            ].eq("READY").sum()
+        ),
+        "KPI_Not_Ready_Count": int(
+            kpi_summary[
+                "Status"
+            ].eq("NOT_READY").sum()
+        ),
+        "Event_Log": str(event_path),
+        "Final_Inventory": str(
+            inventory_path
+        ),
+        "Cost_Summary": str(
+            cost_summary_path
+        ),
+        "Cost_Detail": str(
+            cost_detail_path
+        ),
+        "TLC_Status": str(
+            cost_summary.iloc[0][
+                "TLC_Status"
+            ]
+        ),
+        "Known_Provisional_Logistics_Cost_Subtotal": (
+            pd.to_numeric(
+                pd.Series(
+                    [
+                        cost_summary.iloc[0][
+                            "Known_Provisional_Logistics_Cost_Subtotal"
+                        ]
+                    ]
+                ),
+                errors="coerce",
+            ).iloc[0]
+        ),
+        "KPI_Summary": str(
+            kpi_path
+        ),
+        "_EVENT_FRAME": events,
+        "_KPI_FRAME": kpi_summary,
+        "_COST_FRAME": cost_summary,
+        "_COST_DETAIL_FRAME": cost_detail,
+    }
+
+def run_one(*args, context=None, supplier_routes=None, **kwargs):
+    if context is None:
+        if supplier_routes is not None:
+            raise SimulationInputError("Direct governed routes require a versioned run context")
+        return _legacy_run_one(*args, **kwargs)
+    return _run_governed_one(context=context, supplier_routes=supplier_routes, **kwargs)
+
+
+def main():
+    """The public CLI may only enter the approval-bound isolated worker."""
+    from services.staging_worker import main as staging_main
+    return staging_main()
 
 
 if __name__ == "__main__":

@@ -5396,6 +5396,27 @@ def build_summary(
 # MAIN
 # ============================================================
 
+def assess_saved_forecast(*, forecast: pd.DataFrame, references: dict):
+    """Staging-only injection boundary. No path search, history load or writes.
+
+    Keep all source quantities as static conditional evidence. This does not
+    approve a scope, rebuild policies, or change existing numerical rules.
+    """
+    from services.staging_settings import StagingError
+    from services.scenario_coverage import assess_products, allocation_ledger
+    required = {"Product_ID", "Forecast_Week", "Forecast_Qty"}
+    if not required.issubset(forecast.columns):
+        raise StagingError("FORECAST_SCHEMA", "Saved forecast keys and quantity required.")
+    qty = pd.to_numeric(forecast["Forecast_Qty"], errors="coerce")
+    dates = pd.to_datetime(forecast["Forecast_Week"], errors="coerce")
+    if (forecast.duplicated(["Product_ID", "Forecast_Week"]).any()
+        or dates.isna().any() or not np.isfinite(qty).all() or not qty.ge(0).all()):
+        raise StagingError("FORECAST_VALUES", "Invalid saved forecast; no clipping or repair allowed.")
+    products = assess_products(forecast, references)
+    ledger, residual = allocation_ledger(forecast, references.get("shares", pd.DataFrame()), products)
+    return products, ledger, residual
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=(

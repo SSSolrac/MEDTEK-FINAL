@@ -83,3 +83,21 @@ backend/**/*_before_*.py
 # macOS
 .DS_Store
 backend/**/.DS_Store
+
+# Governed execution: private evidence, runtime state and test outputs never ship.
+.local/
+.private/
+experiment-package/
+seed/
+presentation-config.json
+backend/staging-config.json
+backend/evidence/
+backend/acceptance/
+backend/test-runs/
+evidence/
+research-evidence/
+*.db-*
+*.sqlite-*
+verification/*.log
+
+.pytest_cache/

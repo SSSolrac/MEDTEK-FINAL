@@ -96,6 +96,8 @@ def _ready(
     definition: str,
     notes: str = "",
 ) -> KPIResult:
+    if value is not None and (not np.isfinite(float(value)) or float(value) < 0 or (unit == "%" and float(value) > 100 + 1e-9)):
+        return _not_ready(kpi, unit, definition, "Nonfinite or out-of-domain metric evidence.")
     return KPIResult(
         kpi=kpi,
         value=(
@@ -1028,7 +1030,7 @@ def _complete_component_total(
         errors="coerce",
     )
 
-    if components.isna().any().any():
+    if components.isna().any().any() or not np.isfinite(components.to_numpy()).all() or (components < 0).any().any():
         return None
 
     return float(
@@ -1293,6 +1295,11 @@ def calculate_resource_utilization(
     if (
         busy_values.isna().any()
         or available_values.isna().any()
+        or not np.isfinite(busy_values.to_numpy()).all()
+        or not np.isfinite(available_values.to_numpy()).all()
+        or (busy_values < 0).any()
+        or (available_values < 0).any()
+        or (busy_values > available_values + 1e-9).any()
     ):
         return _not_ready(
             "Resource Utilization",

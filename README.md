@@ -132,3 +132,7 @@ Never commit:
 - credentials or API keys
 
 Keep this repository private.
+
+## Governed engineering review
+
+See [the source-only integration guide](docs/GOVERNED_ENGINEERING.md) for the explicit governed mode, private-evidence separation, tests and execution restrictions. The existing application remains the default; this integration does not authorize company simulation or production deployment.

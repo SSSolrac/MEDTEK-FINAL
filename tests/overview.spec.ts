@@ -126,7 +126,7 @@ for (const mode of [
           page.locator(".overview-stats .stat").nth(1),
         ).toContainText("3 products · 2 regions");
         await expect(
-          page.getByRole("heading", { name: "Forecasted Sales Trend (2027)" }),
+          page.getByRole("heading", { name: "Historical & Forecast Sales" }),
         ).toBeVisible();
         await expect(
           page.getByRole("img", { name: /Weekly Future Forecast/ }),
@@ -140,7 +140,7 @@ for (const mode of [
         page.getByText("Supplier → Manila → Customer", { exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByText("Supplier → Manila → Regional Hub → Customer", {
+        page.getByText("Supplier → Distribution Hubs (Manila and Regional) → Customer", {
           exact: true,
         }),
       ).toBeVisible();

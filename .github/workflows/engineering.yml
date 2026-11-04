@@ -1,0 +1,30 @@
+name: Source-only engineering verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  source-only:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      MEDTEK_STAGING_EXECUTION_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: node --test tests/*.test.mjs
+      - run: npm run build
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - run: python backend/tools/governed.py init
+      - run: python backend/tools/staging.py test
+      - run: python verification/test_whatif.py
+      - run: PYTHONPATH=backend python -m unittest discover -s verification -p test_integration_safety.py -v
+      # No company records or production credentials are needed or allowed.
+      - run: PYTHONPATH=backend python -m unittest discover -s verification -p test_prospective.py -v

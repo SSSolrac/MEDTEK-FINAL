@@ -1,0 +1,166 @@
+.integration-banner {
+  padding: 12px 24px;
+  background: #fff3cd;
+  color: #46390d;
+  border-bottom: 1px solid #e7d99f;
+  font-size: 13px;
+}
+.integration-selector {
+  padding: 12px 24px;
+  background: #fff;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+.integration-selector span {
+  font-size: 12px;
+  color: #546174;
+}
+.integration-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.integration-stats strong {
+  display: block;
+  font-size: 25px;
+  color: #183b63;
+  margin-top: 12px;
+}
+.integration-stats span {
+  font-size: 13px;
+}
+.integration-chart {
+  height: 320px;
+  width: 100%;
+  min-width: 0;
+}
+.integration-evidence {
+  padding: 16px 0;
+}
+.integration-evidence summary {
+  cursor: pointer;
+  color: #274e77;
+  font-weight: 600;
+}
+.integration-evidence pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f5f7fa;
+  padding: 15px;
+  font-size: 12px;
+  max-height: 420px;
+  overflow: auto;
+}
+.integration-table {
+  overflow: auto;
+}
+.integration-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.integration-table th,
+.integration-table td {
+  text-align: left;
+  padding: 12px;
+  border-bottom: 1px solid #e5eaf0;
+}
+.integration-filters {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.integration-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.integration-links {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.integration-note {
+  background: #edf4fb;
+  padding: 14px;
+}
+.integration-selector select,
+main select {
+  max-width: 360px;
+  padding: 8px;
+  border: 1px solid #c4ccd8;
+  border-radius: 6px;
+}
+main .card {
+  margin-bottom: 20px;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+@media (max-width: 800px) {
+  .integration-selector {
+    flex-wrap: wrap;
+  }
+  .integration-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .integration-filters select {
+    max-width: 220px;
+  }
+}
+
+.whatif-panel {
+  margin-top: 1rem;
+}
+.whatif-fieldset {
+  border: 1px solid var(--border, #dce3ec);
+  border-radius: 10px;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+.whatif-fieldset label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.6rem 0;
+}
+.whatif-fieldset input,
+.whatif-fieldset select {
+  padding: 0.5rem;
+  max-width: 100%;
+}
+.whatif-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.8rem;
+}
+.whatif-fieldset .whatif-ack {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+}
+.whatif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.whatif-panel code {
+  overflow-wrap: anywhere;
+}
+.whatif-panel pre {
+  overflow: auto;
+  max-height: 24rem;
+}
+
+.whatif-fieldset .whatif-ack input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  margin: 0;
+}
