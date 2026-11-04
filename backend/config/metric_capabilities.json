@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "metric_definition_version": "EXISTING_KPI_V1",
+  "headline": {
+    "TOTAL_LOGISTICS_COST": {"unit":"PHP", "required":"ALL_STRICT_COST_COMPONENTS_READY", "current_limitation":"MISSING_COST_INPUTS_NO_ZERO_SUBSTITUTION"},
+    "LEAD_TIME": {"unit":"days", "required":"LOGICAL_COMPLETED_CUSTOMER_ORDERS"},
+    "DELIVERY_SERVICE_LEVEL_OTIF": {"unit":"%", "required":"LOGICAL_ORDERS_AND_CUSTOMER_COMPLETION_EVENTS"},
+    "STOCKOUT_OCCURRENCE": {"unit":"events", "required":"LOGICAL_IMMEDIATE_FULFILLMENT_EVENTS"},
+    "ORDER_FULFILLMENT_RATE": {"unit":"%", "required":"IMMEDIATE_REQUESTED_AND_FULFILLED_QUANTITIES"},
+    "PRODUCT_AVAILABILITY": {"unit":"%", "required":"TRACKED_REQUIRED_PRODUCT_HUB_STATE_DURATIONS"},
+    "RESOURCE_UTILIZATION": {"unit":"%", "required":"DEFENSIBLE_BUSY_AND_AVAILABLE_CAPACITY_TIME", "current_limitation":"RESOURCE_MODEL_AND_DENOMINATOR_UNAVAILABLE"}
+  },
+  "supporting": {"STOCKOUT_EVENT_RATE":{"unit":"%", "weighted_criterion":true}},
+  "decision_policy":"ALL_SEVEN_WEIGHTED_CRITERIA_NO_REWEIGHTING_NO_COST_SUBSTITUTION",
+  "missing_values": null,
+  "official_selection_status":"PENDING"
+}

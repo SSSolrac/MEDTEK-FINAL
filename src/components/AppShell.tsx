@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, Link } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -51,7 +51,7 @@ const groups = [
     ],
   },
 ];
-export default function AppShell() {
+export default function AppShell({ integrated=false, header }: {integrated?: boolean; header?: ReactNode}) {
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     window.localStorage.getItem("medtek-theme") === "dark" ? "dark" : "light",
@@ -156,15 +156,14 @@ export default function AppShell() {
         </div>
       </aside>
       <div className="main-shell">
+        {header}
         <main id="main">
           {logoutError && (
             <p className="form-error" role="alert">
               {logoutError}
             </p>
           )}
-          <AnalysisProvider key={user?.id}>
-            <Outlet />
-          </AnalysisProvider>
+          {integrated ? <Outlet /> : <AnalysisProvider key={user?.id}><Outlet /></AnalysisProvider>}
         </main>
         <footer>
           MEDTEK PHILIPPINES INC.
