@@ -1,0 +1,37 @@
+[Unit]
+Description=MedTek authenticated read-only API
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=registry.example.invalid/medtek/api@sha256:REPLACE_WITH_REVIEWED_DIGEST
+ContainerName=medtek-api
+Network=medtek-services.network
+UserNS=keep-id:uid=10001,gid=10001
+EnvironmentFile=/etc/medtek/api.env
+Environment=PGPASSWORD_FILE=/run/secrets/pgpassword
+Environment=PGSSLMODE=verify-full
+Environment=PGSSLROOTCERT=/run/secrets/supabase-ca.crt
+Secret=medtek-pgpassword,target=pgpassword,uid=10001,gid=10001,mode=0400
+Volume=/srv/medtek/evidence/advisory.bin:/app/archive-cache/sha256/42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9:ro,Z
+Volume=/srv/medtek/evidence/SCENARIO_A_FORECAST.csv:/app/backend-test/.private/experiment-package/inputs/SCENARIO_A_FORECAST.csv:ro,Z
+Volume=/srv/medtek/evidence/Sales_SKU_Week_Scenarios.csv:/app/backend-test/data/scenarios/revised_sales/Sales_SKU_Week_Scenarios.csv:ro,Z
+ReadOnly=true
+ReadOnlyTmpfs=true
+NoNewPrivileges=true
+DropCapability=ALL
+Memory=3g
+CPUs=2
+HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
+HealthInterval=30s
+HealthTimeout=3s
+HealthRetries=3
+HealthStartPeriod=30s
+LogDriver=journald
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

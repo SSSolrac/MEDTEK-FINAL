@@ -1,0 +1,473 @@
+.main-shell:has(.simulation-dashboard) {
+  background: #f8f7f3;
+}
+.simulation-page.simulation-dashboard {
+  --scenario-centralized: #142d50;
+  --scenario-decentralized: #c49a31;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  color: var(--color-navy);
+}
+.simulation-dashboard .page-header {
+  margin: 0;
+  align-items: center;
+}
+.simulation-dashboard .page-header .eyebrow {
+  display: none;
+}
+.simulation-dashboard .page-header h1 {
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.7px;
+}
+.simulation-dashboard .card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: none;
+  margin: 0;
+  padding: 24px;
+}
+.simulation-dashboard .card-heading h2,
+.simulation-dashboard .simulation-overview-heading h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0;
+}
+.simulation-dashboard .simulation-overview {
+  border: 1px solid var(--color-border);
+}
+.simulation-dashboard .simulation-overview-heading {
+  margin-bottom: 12px;
+}
+.simulation-dashboard .simulation-overview-grid {
+  grid-template-columns: 1.1fr 1.4fr 0.8fr;
+  gap: 24px;
+  margin-bottom: 0;
+}
+.simulation-dashboard .simulation-overview-grid > div + div {
+  border-left: 1px solid var(--color-border);
+  padding-left: 24px;
+}
+.simulation-dashboard .simulation-overview-grid dt {
+  font-size: 12px;
+}
+.simulation-dashboard .simulation-overview-grid dd {
+  font-size: 22px;
+  line-height: 1.3;
+  margin: 7px 0;
+  font-variant-numeric: tabular-nums;
+}
+.simulation-dashboard .simulation-overview-grid small {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  display: block;
+  line-height: 1.5;
+}
+.simulation-dashboard .simulation-overview-actions {
+  margin-top: 20px;
+}
+.simulation-dashboard .run-state {
+  font-size: 12px;
+  padding: 5px 10px;
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+  border: 1px solid #dce6de;
+  border-radius: 5px;
+}
+.simulation-dashboard .simulation-results-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.simulation-dashboard .simulation-support-column {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.simulation-dashboard .simulation-table-wrap {
+  overflow-x: auto;
+}
+.simulation-dashboard .simulation-results-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  table-layout: fixed;
+}
+.simulation-dashboard .simulation-results-table th:first-child {
+  width: 43%;
+}
+.simulation-dashboard .simulation-results-table th,
+.simulation-dashboard .simulation-results-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.simulation-dashboard .simulation-results-table th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.simulation-dashboard .simulation-results-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-subtle);
+  white-space: nowrap;
+  padding-top: 11px;
+  padding-bottom: 11px;
+}
+.simulation-dashboard .simulation-results-table tbody th {
+  font-weight: 550;
+  line-height: 1.4;
+}
+.simulation-dashboard .simulation-results-table tbody td {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.simulation-dashboard .simulation-results-table small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-results-table tr:last-child > * {
+  border-bottom: 0;
+}
+.simulation-dashboard i.centralized,
+.simulation-dashboard i.decentralized {
+  display: inline-block;
+  height: 7px;
+  width: 7px;
+  border-radius: 2px;
+  background: var(--scenario-centralized);
+  margin-right: 6px;
+}
+.simulation-dashboard i.decentralized {
+  background: var(--scenario-decentralized);
+}
+.simulation-dashboard .simulation-missing-value {
+  font-size: 12px;
+  color: var(--color-warning-text);
+  font-weight: 500;
+}
+.simulation-dashboard .simulation-service-summary .card-heading p {
+  font-size: 12px;
+}
+.simulation-dashboard .simulation-service-chart {
+  height: 280px;
+  margin-top: 20px;
+}
+.simulation-dashboard .simulation-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  margin-top: 16px;
+}
+.simulation-dashboard .simulation-chart-missing {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  padding-left: 15px;
+}
+.simulation-dashboard .simulation-chart-note {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin: 14px 0 0;
+  line-height: 1.5;
+}
+.simulation-dashboard .simulation-run-details {
+  display: grid;
+  gap: 16px;
+}
+.simulation-dashboard .simulation-run-details .scenario-readiness {
+  background: var(--color-subtle);
+  border: 1px solid var(--color-border);
+  padding: 16px;
+  border-radius: 8px;
+}
+.simulation-dashboard .scenario-readiness strong {
+  font-size: 13px;
+}
+.simulation-dashboard .scenario-readiness p {
+  font-size: 12px;
+}
+.simulation-dashboard details > summary {
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.simulation-dashboard .simulation-run-evidence p {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+.simulation-dashboard .simulation-run-evidence h3 {
+  font-size: 15px;
+  margin-top: 22px;
+}
+.simulation-dashboard .simulation-evidence-grid {
+  margin: 20px 0;
+}
+.simulation-dashboard .simulation-evidence-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+.simulation-dashboard .simulation-raw-evidence {
+  margin: 20px 0;
+}
+.simulation-dashboard pre {
+  max-height: 420px;
+  overflow: auto;
+  font-size: 11px;
+  background: var(--color-subtle);
+  padding: 16px;
+}
+.simulation-dashboard :is(a, button, summary):focus-visible {
+  outline: 3px solid #b88816;
+  outline-offset: 4px;
+}
+@media (min-width: 1600px) {
+  .simulation-dashboard .simulation-results-table {
+    font-size: 14px;
+  }
+  .simulation-dashboard .simulation-results-table th,
+  .simulation-dashboard .simulation-results-table td {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+  .simulation-dashboard .simulation-service-chart {
+    height: 320px;
+  }
+}
+@media (max-width: 1150px) {
+  .simulation-dashboard .simulation-results-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .simulation-dashboard .simulation-service-chart {
+    height: 260px;
+  }
+}
+@media (max-width: 650px) {
+  .simulation-dashboard .card {
+    padding: 18px;
+  }
+  .simulation-dashboard .simulation-overview-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .simulation-dashboard .simulation-overview-grid > div + div {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .simulation-dashboard .simulation-results-table {
+    min-width: 540px;
+  }
+  .simulation-dashboard .simulation-evidence-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.simulation-dashboard .page-header h1 {
+  color: var(--color-navy);
+}
+.simulation-dashboard .page-header .primary {
+  background: #142d50;
+  color: #fff;
+  border-color: #142d50;
+}
+.simulation-dashboard .page-header .primary:hover {
+  background: #233f64;
+}
+.simulation-dashboard .run-state:is(.failed, .not-ready, .not-available) {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  border-color: #eadfbd;
+}
+
+.simulation-dashboard .simulation-research-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.simulation-dashboard .simulation-research-status small {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-overview {
+  padding: 18px 24px;
+}
+.simulation-dashboard .simulation-overview-grid {
+  grid-template-columns: 1fr 1.3fr 1fr;
+}
+.simulation-dashboard .simulation-overview-grid dd {
+  margin: 4px 0 0;
+}
+.simulation-dashboard .simulation-overview-grid small {
+  margin-top: 3px;
+}
+.simulation-dashboard .simulation-delta-label {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  margin: 0 0 14px;
+}
+@media (max-width: 650px) {
+  .simulation-dashboard .simulation-overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.simulation-dashboard .simulation-chart-frame {
+  position: relative;
+  min-width: 0;
+}
+.simulation-dashboard .simulation-chart-frame svg {
+  width: 100%;
+  display: block;
+  overflow: visible;
+}
+.simulation-dashboard .simulation-axis-tick {
+  font-size: 11px;
+  fill: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-axis-title {
+  font-size: 11px;
+  fill: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-metric-label {
+  font-size: 12px;
+  fill: var(--color-navy);
+}
+.simulation-dashboard .simulation-delta-value,
+.simulation-dashboard .simulation-point-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--color-navy);
+}
+.simulation-dashboard .simulation-missing-mark {
+  font-size: 12px;
+  fill: var(--color-warning-text);
+}
+.simulation-dashboard .simulation-tradeoff-caption {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  margin: 10px 0 0;
+}
+.simulation-dashboard .simulation-plot-tooltip {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  top: 100%;
+  padding: 10px 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  color: #142d50;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 4px 12px #142d5014;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.simulation-dashboard svg g[tabindex]:focus-visible {
+  outline: 2px solid #b88816;
+  outline-offset: 3px;
+}
+.simulation-dashboard .simulation-support-column > .card {
+  padding: 20px;
+}
+.simulation-dashboard .simulation-support-column .card-heading {
+  margin-bottom: 10px;
+}
+.simulation-dashboard .simulation-chart-frame svg {
+  max-height: 220px;
+}
+
+.simulation-dashboard .simulation-direction-label {
+  font-size: 9.5px;
+  fill: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-bar-heading {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--color-navy);
+}
+.simulation-dashboard .simulation-bar-scenario {
+  font-size: 11px;
+  fill: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-bar-value {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--color-navy);
+}
+@media (min-width: 1151px) {
+  .simulation-dashboard .simulation-support-column {
+    contain: size;
+    align-self: stretch;
+    min-height: 0;
+    grid-template-rows: 1fr 1.08fr;
+    gap: 12px;
+  }
+  .simulation-dashboard .simulation-support-column > .card {
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .simulation-dashboard .simulation-support-column .card-heading {
+    margin-bottom: 6px;
+  }
+  .simulation-dashboard .simulation-support-column .card-heading h2 {
+    font-size: 17px;
+  }
+  .simulation-dashboard .simulation-delta-label {
+    margin-bottom: 4px;
+    font-size: 11px;
+  }
+  .simulation-dashboard .simulation-chart-frame {
+    flex: 1;
+    min-height: 0;
+  }
+  .simulation-dashboard .simulation-chart-frame svg {
+    height: 100%;
+    max-height: none;
+  }
+  .simulation-dashboard .simulation-tradeoff-caption {
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+}
+
+.simulation-dashboard .simulation-service-direction {
+  display: flex;
+  justify-content: space-between;
+  margin-left: 32%;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-axis-tick,
+.simulation-dashboard .simulation-axis-title {
+  font-size: 12px;
+}
+.simulation-dashboard .simulation-metric-label,
+.simulation-dashboard .simulation-delta-value {
+  font-size: 14px;
+}
+.simulation-dashboard .simulation-bar-scenario,
+.simulation-dashboard .simulation-bar-value {
+  font-size: 12px;
+}

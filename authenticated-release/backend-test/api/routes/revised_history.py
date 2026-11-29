@@ -1,0 +1,147 @@
+"""Read-only annual summaries for the separately modeled sales history scenario."""
+
+import csv
+import hashlib
+import io
+import os
+import stat
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+
+
+router = APIRouter(prefix="/api", tags=["Revised Historical Scenario"])
+DEFAULT_SOURCE_FILE = (
+    Path(__file__).resolve().parents[2]
+    / "data"
+    / "scenarios"
+    / "revised_sales"
+    / "Sales_SKU_Week_Scenarios.csv"
+)
+SOURCE_FILE = Path(os.getenv("MEDTEK_REVISED_HISTORY_SOURCE", str(DEFAULT_SOURCE_FILE))).expanduser()
+EXPECTED_SOURCE_SIZE = 1_160_481
+EXPECTED_SOURCE_SHA256 = "13361abe83cb8980b189097cbe09439d08603fad1b22fdd07772c8f09043b738"
+REQUIRED_COLUMNS = {
+    "Scenario_year",
+    "Existing_2025_SKU",
+    "ISO_week",
+    "Eligible_source_base_quantity",
+}
+SCENARIO_YEARS = {2021, 2022, 2023, 2024}
+
+
+def _read_source(path: Path, expected_size: int | None, expected_sha256: str | None) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(path, flags)
+        with os.fdopen(descriptor, "rb") as source:
+            before = os.fstat(source.fileno())
+            if not stat.S_ISREG(before.st_mode):
+                raise ValueError("Revised historical scenario source is unavailable.")
+            payload = source.read((expected_size + 1) if expected_size is not None else -1)
+            after = os.fstat(source.fileno())
+        current = os.stat(path, follow_symlinks=False)
+    except OSError:
+        raise ValueError("Revised historical scenario source is unavailable.") from None
+    identity = lambda item: (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns, item.st_ctime_ns)
+    if (
+        not stat.S_ISREG(current.st_mode)
+        or identity(before) != identity(after)
+        or identity(before) != identity(current)
+        or Path(path).is_symlink()
+    ):
+        raise ValueError("Revised historical scenario source changed during verification.")
+    if expected_size is not None and len(payload) != expected_size:
+        raise ValueError("Revised historical scenario source integrity verification failed.")
+    if expected_sha256 is not None and hashlib.sha256(payload).hexdigest() != expected_sha256:
+        raise ValueError("Revised historical scenario source integrity verification failed.")
+    return payload
+
+
+def build_revised_history(
+    path: Path = SOURCE_FILE,
+    *,
+    expected_size: int | None = None,
+    expected_sha256: str | None = None,
+) -> dict:
+    """Aggregate the supplied weekly scenario records without deriving dates or regions."""
+    if not path.is_file():
+        raise ValueError("Revised historical scenario source file is unavailable.")
+    payload = _read_source(path, expected_size, expected_sha256)
+
+    totals = defaultdict(Decimal)
+    products = defaultdict(set)
+    weeks = defaultdict(set)
+    records = defaultdict(int)
+
+    try:
+        with io.TextIOWrapper(io.BytesIO(payload), encoding="utf-8-sig", newline="") as source:
+            reader = csv.DictReader(source)
+            if not reader.fieldnames or not REQUIRED_COLUMNS.issubset(reader.fieldnames):
+                raise ValueError("Revised historical scenario source schema is incomplete.")
+
+            for line_number, row in enumerate(reader, start=2):
+                try:
+                    year = int(row["Scenario_year"])
+                    week = int(row["ISO_week"])
+                    product = row["Existing_2025_SKU"].strip()
+                    quantity = Decimal(row["Eligible_source_base_quantity"])
+                except (AttributeError, TypeError, ValueError, InvalidOperation):
+                    raise ValueError(
+                        f"Revised historical scenario row {line_number} is invalid."
+                    ) from None
+
+                if year not in SCENARIO_YEARS or not 1 <= week <= 53 or not product:
+                    raise ValueError(
+                        f"Revised historical scenario row {line_number} has an invalid year, week, or product."
+                    )
+                if not quantity.is_finite() or quantity < 0:
+                    raise ValueError(
+                        f"Revised historical scenario row {line_number} has an invalid quantity."
+                    )
+
+                totals[year] += quantity
+                products[year].add(product)
+                weeks[year].add(week)
+                records[year] += 1
+    except OSError:
+        raise ValueError("Revised historical scenario source file cannot be read.") from None
+
+    if set(totals) != SCENARIO_YEARS:
+        raise ValueError("Revised historical scenario must include each year from 2021 through 2024.")
+
+    return {
+        "scenario": "REVISED_2025_BASED_SCENARIO",
+        "source_file": path.name,
+        "quantity_basis": "Eligible base-UOM quantity; units may differ by product.",
+        "years": [
+            {
+                "year": year,
+                "quantity": float(totals[year]),
+                "record_count": records[year],
+                "product_count": len(products[year]),
+                "week_count": len(weeks[year]),
+                "evidence_status": "MODELED_SCENARIO_NOT_OBSERVED_HISTORY",
+            }
+            for year in sorted(SCENARIO_YEARS)
+        ],
+        "limitations": [
+            "2021–2024 are modeled scenarios derived from 2025-based inputs, not observed historical sales.",
+            "The source contains ISO-week totals; this endpoint does not invent invoice dates, months, or regional allocations.",
+            "The unchanged 2025 reference is supplied separately from the original historical Data Mart.",
+        ],
+    }
+
+
+@router.get("/analytics/revised-scenario")
+def revised_historical_scenario():
+    try:
+        return build_revised_history(
+            SOURCE_FILE,
+            expected_size=EXPECTED_SOURCE_SIZE,
+            expected_sha256=EXPECTED_SOURCE_SHA256,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None

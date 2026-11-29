@@ -1,0 +1,45 @@
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.secret
+*.secrets
+
+# Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.tsbuildinfo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
+backend-test/test-runs/
+
+# Local database files and logs
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.log
+
+# Private evidence and local caches
+.private/
+archive-cache/
+private-evidence/
+private_evidence/
+backend-test/data/scenarios/revised_sales/Sales_SKU_Week_Scenarios.csv
+
+# Generated reports and temporary outputs
+*.tmp
+*.temp

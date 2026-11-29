@@ -2,6 +2,35 @@
 
 Decision Support System for MedTek Philippines Inc. integrating sales forecasting and logistics scenario simulation.
 
+## Authenticated release and team setup
+
+This repository preserves the existing root application and teammate work. The
+separately versioned `authenticated-release/` tree is the accepted authenticated
+Stage 10 release, with its own frontend, FastAPI backend, deployment templates,
+and tests. Start with [START_HERE.txt](START_HERE.txt); use the [Windows guide](SETUP_WINDOWS.md)
+or [macOS guide](SETUP_MACOS.md). Downloadable PDF guides are in
+[`output/pdf/`](output/pdf/). The accepted deployment ZIP remains a separate
+local handoff artifact and is not duplicated in Git.
+
+Quick links: [technical handoff](output/pdf/MedTek_Technical_Handoff_Report.pdf) ·
+[groupmate guide](output/pdf/MedTek_Groupmate_Installation_and_User_Guide.pdf) ·
+[Windows setup PDF](output/pdf/MedTek_Windows_Setup_Guide.pdf) ·
+[macOS setup PDF](output/pdf/MedTek_macOS_Setup_Guide.pdf) ·
+[team access](TEAM_ACCESS.md) · [portable deployment](PORTABLE_DEPLOYMENT.md).
+
+The full Markdown handoff includes the [groupmate user guide](docs/GROUPMATE_USER_GUIDE.md),
+[known limitations](docs/KNOWN_LIMITATIONS.md), [final acceptance](docs/FINAL_ACCEPTANCE_REPORT.md),
+[research integrity procedure](docs/RESEARCH_INTEGRITY.md),
+[security review](docs/PRODUCTION_SECURITY_REVIEW.md), and
+[troubleshooting guide](docs/TROUBLESHOOTING.md). The
+[integration layout](docs/INTEGRATION_LAYOUT.md) explains why the accepted
+release is kept alongside the original team app.
+
+The authenticated release uses the existing Supabase project and approved
+read-only database identity. It is not a public deployment approval. Production
+database security acceptance and staging signoff remain open. Do not enable
+staging, alter research data, or publish publicly based on this repository push.
+
 This repository contains both the React frontend and Python/FastAPI backend.
 
 Current distribution-model scope and isolated DSS endpoints: [Capstone distribution scope](backend/CAPSTONE_DISTRIBUTION_SCOPE.md).
@@ -104,16 +133,19 @@ Some outputs may remain PROVISIONAL or NOT_READY when required data or approved 
 
 ## Team Git Workflow
 
-Before starting work:
+The accepted authenticated release is integrated on `Main(FINAL)`. Before
+starting team work, confirm that branch explicitly:
 
-    git pull origin main
+    git fetch origin
+    git switch "Main(FINAL)"
+    git pull --ff-only origin "Main(FINAL)"
 
 After making tested changes:
 
     git status
     git add <specific-files>
     git commit -m "Describe the change"
-    git push origin main
+    git push origin HEAD:"refs/heads/Main(FINAL)"
 
 Avoid using git add . when local MedTek data is present unless staged files have been checked first.
 

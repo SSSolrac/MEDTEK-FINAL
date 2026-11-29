@@ -1,0 +1,6 @@
+[Unit]
+Description=Private MedTek web/API container network
+
+[Network]
+NetworkName=medtek-services
+Driver=bridge

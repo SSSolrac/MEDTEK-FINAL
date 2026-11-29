@@ -1,0 +1,395 @@
+"""Isolated, read-only PostgreSQL compatibility test API."""
+
+import os
+from pathlib import Path
+
+from fastapi import APIRouter, FastAPI, HTTPException
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import URL
+from sqlalchemy.orm import Session
+from research_evidence_integrity import sha256_file
+
+# Importing the original database module must never select
+# the official SQLite database.
+os.environ.pop("MEDTEK_DATABASE_PATH", None)
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+
+from database.database import get_db
+from api.routes.forecast import router as forecast_router
+from api.routes.simulation import router as simulation_router
+from api.routes.assumptions import router as assumptions_router
+from api.routes.analytics import router as analytics_router
+from api.routes.revised_history import router as revised_history_router
+from api.historical_datamart import HistoricalSalesDataMart, historical_datamart
+
+APPROVED = {
+    "/api/forecast-options",
+    "/api/forecasts",
+    "/api/simulation/runs/latest",
+    "/api/simulation/runs/{simulation_run_id}/evaluation",
+    "/api/assumptions",
+    "/api/analytics",
+    "/api/simulation/runs/{simulation_run_id}/kpis",
+    "/api/simulation/runs/{simulation_run_id}/costs",
+    "/api/simulation/runs/{simulation_run_id}/recommendation",
+}
+
+
+def _database_password(environ=None):
+    """Read a DB password from one explicit source without logging its value."""
+    environ = os.environ if environ is None else environ
+    direct = environ.get("PGPASSWORD", "")
+    password_file = environ.get("PGPASSWORD_FILE", "")
+    if direct and password_file:
+        raise RuntimeError("Set only one of PGPASSWORD or PGPASSWORD_FILE.")
+    if direct:
+        return direct
+    if not password_file:
+        raise RuntimeError("Set PGPASSWORD or PGPASSWORD_FILE.")
+
+    path = Path(password_file).expanduser()
+    try:
+        if path.is_symlink() or not path.is_file() or not os.access(path, os.R_OK):
+            raise RuntimeError("PGPASSWORD_FILE must be a readable regular file.")
+        raw = path.read_bytes()
+    except OSError:
+        raise RuntimeError("PGPASSWORD_FILE must be a readable regular file.") from None
+    if len(raw) > 65536:
+        raise RuntimeError("PGPASSWORD_FILE is larger than the supported limit.")
+    try:
+        password = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise RuntimeError("PGPASSWORD_FILE must contain UTF-8 text.") from None
+    if password.endswith("\n"):
+        password = password[:-1]
+        if password.endswith("\r"):
+            password = password[:-1]
+    if not password:
+        raise RuntimeError("PGPASSWORD_FILE is empty.")
+    return password
+
+
+def create_app():
+    required = (
+        "PGHOST",
+        "PGPORT",
+        "PGDATABASE",
+        "PGUSER",
+        "PGSSLROOTCERT",
+    )
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        raise RuntimeError(
+            "Missing required database configuration: " + ", ".join(missing)
+        )
+    if not os.environ.get("PGPASSWORD") and not os.environ.get("PGPASSWORD_FILE"):
+        raise RuntimeError("Missing required database configuration: PGPASSWORD or PGPASSWORD_FILE")
+    if os.environ.get("PGSSLMODE", "verify-full").strip().casefold() != "verify-full":
+        raise RuntimeError("PGSSLMODE must be verify-full.")
+
+    try:
+        port = int(os.environ["PGPORT"])
+    except ValueError:
+        raise RuntimeError("PGPORT must be an integer from 1 through 65535.") from None
+    if not 1 <= port <= 65535:
+        raise RuntimeError("PGPORT must be an integer from 1 through 65535.")
+
+    ca_file = Path(os.environ["PGSSLROOTCERT"]).expanduser().resolve()
+    if not ca_file.is_file() or not os.access(ca_file, os.R_OK):
+        raise RuntimeError("PGSSLROOTCERT must name a readable CA certificate file.")
+
+    url = URL.create(
+        "postgresql+psycopg",
+        username=os.environ["PGUSER"],
+        password=_database_password(),
+        host=os.environ["PGHOST"],
+        port=port,
+        database=os.environ["PGDATABASE"],
+    )
+
+    try:
+        engine = create_engine(
+            url,
+            # Supabase's restricted login has a five-connection cap shared
+            # with other local tools and backend instances. Reserve two
+            # slots for other authorized clients and never overflow the cap.
+            pool_size=3,
+            max_overflow=0,
+            pool_timeout=30,
+            pool_recycle=300,
+            connect_args={
+                "sslmode": "verify-full",
+                "sslrootcert": str(ca_file),
+                "connect_timeout": 10,
+                "options": (
+                    "-c default_transaction_read_only=on "
+                    "-c search_path=medtek_migration_v3"
+                ),
+            },
+            hide_parameters=True,
+            pool_pre_ping=True,
+        )
+    except Exception:
+        # Avoid including connection configuration in startup errors.
+        raise RuntimeError("Unable to initialize the PostgreSQL connection.") from None
+
+    # Apply protection at the beginning of every transaction.
+    @event.listens_for(engine, "begin")
+    def enforce_read_only(connection):
+        connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+
+    def postgres_session():
+        with Session(engine) as session:
+            try:
+                mode, schema = session.execute(
+                    text("""
+                        SELECT
+                            current_setting('transaction_read_only'),
+                            current_schema()
+                    """)
+                ).one()
+
+                if mode != "on" or schema != "medtek_migration_v3":
+                    raise RuntimeError(
+                        f"Unsafe database state: {mode}, {schema}"
+                    )
+
+                yield session
+            finally:
+                session.rollback()
+
+    app = FastAPI(
+        title="MedTek PostgreSQL Compatibility Test",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.state.db_engine = engine
+
+    app.dependency_overrides[get_db] = postgres_session
+    app.dependency_overrides[historical_datamart] = (
+        lambda: HistoricalSalesDataMart(engine)
+    )
+
+    found = set()
+
+    for router in (forecast_router, simulation_router, assumptions_router, analytics_router):
+        for route in router.routes:
+            if route.path not in APPROVED:
+                continue
+
+            if route.methods != {"GET"}:
+                raise RuntimeError(
+                    f"Unexpected methods: {route.path}"
+                )
+
+            if route.path in found:
+                raise RuntimeError(
+                    f"Duplicate endpoint: {route.path}"
+                )
+
+            app.add_api_route(
+                path=route.path,
+                endpoint=route.endpoint,
+                methods=["GET"],
+                response_model=route.response_model,
+                dependencies=route.dependencies,
+                name=route.name,
+            )
+
+            found.add(route.path)
+
+    if found != APPROVED:
+        raise RuntimeError(
+            f"Missing endpoints: {APPROVED - found}"
+        )
+
+    revised_history_routes = tuple(revised_history_router.routes)
+    if (
+        len(revised_history_routes) != 1
+        or revised_history_routes[0].path != "/api/analytics/revised-scenario"
+        or revised_history_routes[0].methods != {"GET"}
+    ):
+        raise RuntimeError("Unexpected revised-history route scope")
+    app.include_router(revised_history_router)
+
+
+
+    @app.get("/api/simulation/capstone/advisory")
+    def research_advisory_from_supabase():
+        """Serve integrity-checked archived research evidence without localhost proxy."""
+        import hashlib
+        import json
+        import re
+        from pathlib import Path
+
+        from fastapi.responses import Response
+        from services.capstone_results import conditional_advisory_response
+
+        advisory_id = (
+            "ebf1bb35def7334298e2e95bebd39ea577a016d58998f193b0cca8bbc48016e1"
+        )
+        artifact_id = (
+            "42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9"
+        )
+        forecast_package = (
+            "a1fcd897594e670effd063b27a28b80e5394d35e82302a420febd033c17b4982"
+        )
+        forecast_hash = (
+            "985d1acaa5c0bea581ef19599bd89ef548946f017781613581b8255f0103c8d9"
+        )
+        code_hash = (
+            "dcf954aac74f6061e17795cfe168e259256ef6bd342bec0385fd5404ae9796f1"
+        )
+        input_hash = (
+            "5535ab57b4e73e90dee82f19f08e7cd27497d65a97a8b70e8687717f7d202990"
+        )
+        response_hash = (
+            "84284bd38dc83ea12eb1ee71e15a8ed24428330906dbae74346abaf2daa00d7a"
+        )
+
+        root = Path(__file__).resolve().parents[1]
+        artifact_path = Path(os.environ.get(
+            "MEDTEK_ADVISORY_ARTIFACT_PATH",
+            str(root / "archive-cache/sha256" / artifact_id),
+        )).expanduser()
+        forecast_path = Path(os.environ.get(
+            "MEDTEK_ADVISORY_FORECAST_PATH",
+            str(root / "backend-test/.private/experiment-package/inputs/SCENARIO_A_FORECAST.csv"),
+        )).expanduser()
+
+        def canonical(value):
+            return json.dumps(
+                value,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+
+        try:
+            with engine.connect() as connection:
+                rows = connection.execute(
+                    text(
+                        "SELECT body FROM medtek_research_archive.documents "
+                        "WHERE kind = :kind AND id = :id"
+                    ),
+                    {
+                        "kind": "conditional_advisory",
+                        "id": advisory_id,
+                    },
+                ).all()
+
+                artifact_rows = connection.execute(
+                    text(
+                        "SELECT bytes FROM medtek_research_archive.artifacts "
+                        "WHERE id = :id"
+                    ),
+                    {"id": artifact_id},
+                ).all()
+
+            if len(rows) != 1 or len(artifact_rows) != 1:
+                raise ValueError("Required archived evidence is unavailable")
+
+            stored = rows[0][0]
+            record = json.loads(stored) if isinstance(stored, str) else stored
+
+            if not isinstance(record, dict):
+                raise ValueError("Invalid archived advisory")
+
+            if hashlib.sha256(canonical(record)).hexdigest() != advisory_id:
+                raise ValueError("Archived document identity mismatch")
+
+            expected = {
+                "schema": "SCENARIO_A_CONDITIONAL_ADVISORY_V1",
+                "scope": "COSTED476",
+                "origin": "VALIDATED_CAPSTONE_COMPARE_NOT_HISTORICAL_RESULTS",
+                "forecast_package_id": forecast_package,
+                "forecast_sha256": forecast_hash,
+                "code_sha256": code_hash,
+                "input_tables_artifact": artifact_id,
+                "input_tables_sha256": input_hash,
+            }
+
+            for field, value in expected.items():
+                if record.get(field) != value:
+                    raise ValueError("Archived advisory lineage mismatch")
+
+            if record.get("official") is not False:
+                raise ValueError("Unexpected official approval state")
+
+            if artifact_rows[0][0] != 577592908:
+                raise ValueError("Unexpected artifact registration")
+
+            if (
+                artifact_path.stat().st_size != 577592908
+                or sha256_file(artifact_path) != artifact_id
+                or forecast_path.stat().st_size != 7919391
+                or sha256_file(forecast_path) != forecast_hash
+            ):
+                raise ValueError("Local evidence integrity mismatch")
+
+            response = conditional_advisory_response(
+                dict(record, advisory_id=advisory_id)
+            )
+
+            if (
+                response.get("evaluation_scope") != "RESEARCH_SCENARIO_ONLY"
+                or response.get("official_approval_status") != "NOT_GRANTED"
+                or response.get("official") is not False
+            ):
+                raise ValueError("Research scope or approval mismatch")
+
+            payload = canonical(response)
+
+            if hashlib.sha256(payload).hexdigest() != response_hash:
+                raise ValueError("Research advisory response mismatch")
+
+            if len(payload) > 16 * 1024 * 1024:
+                raise ValueError("Research advisory response exceeds size limit")
+
+        except Exception as error:
+            # Never return confidential artifact contents or internal errors.
+            raise HTTPException(
+                status_code=503,
+                detail="Verified research advisory evidence unavailable.",
+            ) from error
+
+        return Response(
+            content=payload,
+            status_code=200,
+            media_type="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/__test/health")
+    def test_health():
+        with engine.connect() as connection:
+            mode, schema, count = connection.execute(
+                text("""
+                    SELECT
+                        current_setting('transaction_read_only'),
+                        current_schema(),
+                        (SELECT COUNT(*) FROM forecast_results)
+                """)
+            ).one()
+
+            if (
+                mode != "on"
+                or schema != "medtek_migration_v3"
+                or count != 38272
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Database safety verification failed.",
+                )
+
+            return {
+                "status": "READY",
+                "database": "postgres",
+                "schema": schema,
+                "read_only": True,
+                "forecast_records": count,
+            }
+
+    return app

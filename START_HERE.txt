@@ -1,0 +1,36 @@
+MEDTEK TEAM HANDOFF — START HERE
+================================
+
+1. Confirm that you have authorized access to this private repository and to
+   the existing MedTek Supabase project. Git access does not grant project,
+   database, application, or private-evidence access.
+2. Choose exactly one starting point:
+   - Windows: SETUP_WINDOWS.md
+   - macOS: SETUP_MACOS.md
+   - Platform-neutral container operations: PORTABLE_DEPLOYMENT.md
+3. Follow the guide in order. Keep local environment files, passwords, CA
+   certificates, UUID allowlists, and private research inputs outside Git.
+4. Do not run migrations, research experiments, legacy administrative scripts,
+   or staging workflows. Staging remains disabled pending original signoff.
+5. The local app uses only the approved read-only PostgreSQL role and TLS
+   verification. Its remaining PUBLIC temporary-object/large-object capability
+   is accepted only for controlled local development; production is gated.
+
+Repository map
+--------------
+The existing team application at the repository root is preserved. The
+separately versioned authenticated release is in authenticated-release/ and
+contains its own README, API, frontend, tests, and deploy/ directory. Do not
+copy authenticated-release files over the root application without a reviewed
+integration plan.
+
+Important acceptance state
+--------------------------
+The authenticated local Stage 10 release passed its recorded API parity,
+container, browser, session, evidence-integrity, and regression checks. The
+canonical endpoint hashes and limitations are in
+docs/FINAL_ACCEPTANCE_REPORT.md and
+authenticated-release/deploy/STAGE10_ACCEPTANCE_STATUS.md.
+
+No public deployment, hosting purchase, production privilege change, new
+Supabase project, migration, or research rerun is authorized by this handoff.

@@ -1,0 +1,29 @@
+{
+  "schema": "MEDTEK_PRIVATE_EVIDENCE_V1",
+  "files": [
+    {
+      "purpose": "capstone_advisory_artifact",
+      "filename": "42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9",
+      "bytes": 577592908,
+      "sha256": "42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9",
+      "mount_path": "/app/archive-cache/sha256/42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9",
+      "read_only": true
+    },
+    {
+      "purpose": "advisory_forecast_input",
+      "filename": "SCENARIO_A_FORECAST.csv",
+      "bytes": 7919391,
+      "sha256": "985d1acaa5c0bea581ef19599bd89ef548946f017781613581b8255f0103c8d9",
+      "mount_path": "/app/backend-test/.private/experiment-package/inputs/SCENARIO_A_FORECAST.csv",
+      "read_only": true
+    },
+    {
+      "purpose": "revised_history_scenario",
+      "filename": "Sales_SKU_Week_Scenarios.csv",
+      "bytes": 1160481,
+      "sha256": "13361abe83cb8980b189097cbe09439d08603fad1b22fdd07772c8f09043b738",
+      "mount_path": "/app/backend-test/data/scenarios/revised_sales/Sales_SKU_Week_Scenarios.csv",
+      "read_only": true
+    }
+  ]
+}

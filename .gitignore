@@ -7,6 +7,41 @@ playwright-report/
 *.tsbuildinfo
 tests/*.png
 
+# Authenticated MedTek release: credentials, local evidence, generated artifacts
+**/.env.auth
+**/.env.auth.*
+**/.env.local
+**/.env.production
+**/.private/
+**/private-evidence/
+**/private_evidence/
+**/archive-cache/
+**/node_modules/
+**/.venv/
+**/venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/playwright-report/
+**/test-results/
+**/dist/
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.db-*
+**/*.log
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.secret
+**/*.secrets
+**/coverage/
+**/.coverage
+**/htmlcov/
+authenticated-release/backend-test/data/scenarios/revised_sales/Sales_SKU_Week_Scenarios.csv
+
 # Backend local environment
 backend/.venv/
 backend/venv/

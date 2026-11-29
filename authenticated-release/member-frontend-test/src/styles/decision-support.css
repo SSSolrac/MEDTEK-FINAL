@@ -1,0 +1,306 @@
+.main-shell:has(.decision-dashboard) {
+  background: #f8f7f3;
+}
+.decision-support-page.decision-dashboard {
+  --scenario-centralized: #142d50;
+  --scenario-decentralized: #c49a31;
+  color: var(--color-navy);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.main-shell > main .decision-dashboard .page-header {
+  margin: 0;
+  align-items: center;
+}
+.decision-dashboard .page-header .eyebrow {
+  display: none;
+}
+.decision-dashboard .page-header h1 {
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.7px;
+  color: var(--color-navy);
+}
+.decision-dashboard .decision-results {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.decision-dashboard .card {
+  margin: 0;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+.decision-dashboard .card-heading h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0;
+  color: var(--color-navy);
+}
+.decision-dashboard .decision-summary {
+  padding: 18px 22px;
+}
+.decision-dashboard .decision-summary-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+}
+.decision-dashboard .decision-summary-heading h2 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.3;
+  color: var(--color-navy);
+}
+.decision-dashboard .decision-status {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  border: 1px solid var(--color-border);
+  background: var(--color-subtle);
+  border-radius: 5px;
+  padding: 6px 10px;
+  color: var(--color-text-secondary);
+}
+.decision-dashboard .decision-summary-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+}
+.decision-dashboard .decision-summary-context p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+.decision-dashboard .decision-approval {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  align-items: center;
+  color: var(--color-text-secondary);
+}
+.decision-dashboard .decision-approval strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-warning-text);
+}
+.decision-dashboard .decision-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.decision-dashboard .decision-rationale dl {
+  margin: 0 0 20px;
+}
+.decision-dashboard .decision-rationale dl > div {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.decision-dashboard .decision-rationale dl > div:first-child {
+  padding-top: 0;
+}
+.decision-dashboard .decision-rationale dt {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.decision-dashboard .decision-rationale dd {
+  margin: 0;
+  color: var(--color-navy);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.6;
+}
+.decision-dashboard .decision-rationale .text-link {
+  font-size: 12px;
+}
+.decision-dashboard .decision-conditions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.decision-dashboard .decision-conditions li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.decision-dashboard .decision-conditions li:first-child {
+  padding-top: 0;
+}
+.decision-dashboard .decision-conditions li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.decision-dashboard .decision-conditions li > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.decision-dashboard .decision-conditions strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.decision-dashboard .decision-conditions li span {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+.decision-dashboard .decision-conditions li p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  margin: 5px 0 0;
+}
+.decision-dashboard .research-evaluation-notice {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  background: var(--color-subtle);
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  margin: 0;
+}
+.decision-dashboard .research-evaluation-notice button {
+  margin-left: 10px;
+  font-size: 12px;
+}
+.decision-dashboard .decision-methodology > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.decision-dashboard .decision-methodology[open] > summary {
+  margin-bottom: 20px;
+}
+.decision-dashboard .decision-methodology :is(p, li, dt, dd) {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.decision-dashboard .decision-methodology :is(h2, h3) {
+  font-size: 16px;
+  margin: 20px 0 12px;
+}
+.decision-dashboard
+  .decision-methodology
+  :is(.table-scroll, .weighted-readiness-scroll) {
+  overflow-x: auto;
+}
+.decision-dashboard .decision-methodology table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.decision-dashboard .decision-methodology :is(th, td) {
+  text-align: right;
+  border-bottom: 1px solid var(--color-border);
+  padding: 10px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.decision-dashboard .decision-methodology th:first-child {
+  text-align: left;
+}
+.decision-dashboard .decision-methodology th {
+  background: var(--color-subtle);
+}
+.decision-dashboard .decision-methodology td {
+  white-space: nowrap;
+}
+.decision-dashboard .decision-evidence-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+.decision-dashboard .decision-evidence-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 20px;
+  font-size: 12px;
+}
+.decision-dashboard .decision-identifiers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+.decision-dashboard .decision-identifiers dt {
+  color: var(--color-text-secondary);
+}
+.decision-dashboard .decision-identifiers dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.decision-dashboard .decision-methodology details {
+  margin: 16px 0;
+}
+.decision-dashboard .decision-methodology details > summary {
+  font-size: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.decision-dashboard .decision-methodology .card {
+  margin-top: 20px;
+  padding: 16px;
+}
+.decision-dashboard .decision-methodology .decision-score-pair strong {
+  font-size: 18px;
+}
+.decision-dashboard .decision-methodology .data-methodology p {
+  overflow-wrap: anywhere;
+}
+.decision-dashboard .decision-recorded-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+.decision-dashboard .decision-recorded-scores dd {
+  margin: 4px 0 0;
+}
+.decision-dashboard :is(a, button, summary):focus-visible {
+  outline: 3px solid #b88816;
+  outline-offset: 3px;
+}
+@media (max-width: 850px) {
+  .decision-dashboard .decision-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .decision-dashboard .decision-summary-heading {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+  .decision-dashboard .decision-summary-heading h2 {
+    font-size: 22px;
+  }
+  .decision-dashboard .decision-identifiers {
+    grid-template-columns: 1fr;
+  }
+  .decision-dashboard .decision-methodology table {
+    min-width: 600px;
+  }
+}
+.decision-dashboard .research-evaluation-notice button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--color-navy);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

@@ -1,0 +1,445 @@
+.main-shell:has(.historical-dashboard) {
+  background: #f8f7f3;
+}
+.historical-analytics-page.historical-dashboard {
+  --scenario-centralized: #142d50;
+  --scenario-decentralized: #c49a31;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--color-navy);
+}
+.main-shell > main .historical-dashboard .page-header {
+  margin: 0;
+  align-items: center;
+}
+.historical-dashboard .page-header .eyebrow {
+  display: none;
+}
+.historical-dashboard .page-header h1 {
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.7px;
+  color: var(--color-navy);
+}
+.historical-dashboard .card {
+  padding: 22px;
+  margin: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.historical-dashboard .card-heading h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0;
+}
+.historical-dashboard .history-toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.historical-dashboard .history-toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.historical-dashboard .history-toolbar select {
+  width: auto;
+  min-height: 36px;
+  padding: 7px 30px 7px 10px;
+  font-size: 12px;
+  color: var(--color-navy);
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface);
+}
+.historical-dashboard .history-toolbar > p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  max-width: 440px;
+  margin: 0 0 8px auto;
+}
+.historical-dashboard .history-period {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  padding-bottom: 8px;
+}
+.historical-dashboard .history-period span {
+  color: var(--color-text-secondary);
+}
+.historical-dashboard .history-period strong {
+  font-weight: 500;
+}
+.historical-dashboard .history-view {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.historical-dashboard .history-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.historical-dashboard .history-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 18px 20px;
+  min-width: 0;
+}
+.historical-dashboard .history-metric > span {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.historical-dashboard .history-metric strong {
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.historical-dashboard .history-metric small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.historical-dashboard .history-chart-context,
+.historical-dashboard .history-coverage-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  margin: 0 0 14px;
+}
+.historical-dashboard .history-coverage-note {
+  margin: 14px 0 0;
+}
+.historical-dashboard .history-chart-legend {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  align-items: center;
+}
+.historical-dashboard .history-chart-legend i {
+  display: inline-block;
+  width: 18px;
+  height: 2.5px;
+  vertical-align: middle;
+  background: #142d50;
+  margin-right: 7px;
+}
+.historical-dashboard .history-chart-legend i.reference {
+  background: #71819c;
+}
+.historical-dashboard .history-chart-legend small {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.historical-dashboard .history-primary-chart {
+  height: 340px;
+  margin-top: 8px;
+}
+.historical-dashboard .historical-tooltip {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-navy);
+  box-shadow: 0 4px 12px #142d5014;
+  max-width: 360px;
+}
+.historical-dashboard .historical-tooltip dl {
+  margin: 8px 0 0;
+}
+.historical-dashboard .historical-tooltip dd {
+  margin: 3px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.historical-dashboard .historical-tooltip p {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  margin: 5px 0 0;
+}
+.historical-dashboard .history-ranking-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+.historical-dashboard .history-ranking-grid > .card {
+  display: flex;
+  flex-direction: column;
+}
+.historical-dashboard .history-ranking-grid .history-exact-values {
+  margin-top: auto;
+}
+.historical-dashboard .history-table-scroll {
+  overflow-x: auto;
+}
+.historical-dashboard table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.historical-dashboard :is(th, td) {
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.historical-dashboard th:first-child {
+  text-align: left;
+}
+.historical-dashboard thead th {
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--color-subtle);
+}
+.historical-dashboard tbody th {
+  font-weight: 550;
+}
+.historical-dashboard td {
+  white-space: nowrap;
+}
+.historical-dashboard .history-annual-breakdown td:nth-child(3) {
+  text-align: left;
+  white-space: normal;
+  color: var(--color-text-secondary);
+}
+.historical-dashboard .history-exact-values {
+  margin-top: 14px;
+}
+.historical-dashboard summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.historical-dashboard .history-exact-values[open] > summary {
+  margin-bottom: 14px;
+}
+.historical-dashboard .history-methodology[open] > summary {
+  margin-bottom: 18px;
+}
+.historical-dashboard .history-methodology :is(p, li, dt, dd, small) {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.historical-dashboard .history-methodology h3 {
+  font-size: 16px;
+  margin: 20px 0 10px;
+}
+.historical-dashboard .historical-revised-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.historical-dashboard .historical-revised-summary dd {
+  margin: 4px 0;
+}
+.historical-dashboard button.text-link {
+  border: 0;
+  background: transparent;
+  color: var(--color-navy);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-left: 12px;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.historical-dashboard :is(button, select, summary):focus-visible {
+  outline: 3px solid #b88816;
+  outline-offset: 3px;
+}
+@media (min-width: 1600px) {
+  .historical-dashboard .history-primary-chart {
+    height: 390px;
+  }
+  .historical-dashboard table {
+    font-size: 13px;
+  }
+}
+@media (max-width: 850px) {
+  .historical-dashboard .history-ranking-grid {
+    grid-template-columns: 1fr;
+  }
+  .historical-dashboard .history-metrics {
+    grid-template-columns: 1fr;
+  }
+  .historical-dashboard .history-toolbar > p {
+    margin-left: 0;
+  }
+  .historical-dashboard .historical-revised-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .historical-dashboard .history-toolbar {
+    align-items: start;
+  }
+  .historical-dashboard .history-toolbar label {
+    width: 100%;
+  }
+  .historical-dashboard .history-toolbar select {
+    width: 100%;
+  }
+  .historical-dashboard .history-annual-breakdown table {
+    min-width: 640px;
+  }
+  .historical-dashboard .history-chart-legend small {
+    margin-left: 0;
+  }
+}
+
+.historical-analytics-page.historical-dashboard .card {
+  margin: 0;
+}
+.historical-dashboard .history-toolbar {
+  padding: 12px 18px;
+}
+.historical-dashboard .history-toolbar label {
+  margin: 0;
+}
+
+/* Keep every displayed breakdown inside its source's supported scope. */
+.historical-dashboard .history-analysis-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.historical-dashboard .history-analysis-grid > .card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.historical-dashboard .history-analysis-grid .history-exact-values {
+  margin: 12px 0 0;
+}
+.historical-dashboard .history-analysis-grid .history-exact-values > summary {
+  margin: 0;
+}
+.historical-dashboard .history-analysis-grid .history-primary-chart {
+  height: 370px;
+}
+.historical-dashboard .history-analysis-grid .history-chart-legend {
+  margin-top: auto;
+}
+.historical-dashboard .history-source-qualification {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  margin: 0 0 10px;
+  max-width: 850px;
+}
+.historical-dashboard
+  .history-view[aria-label="Historical reference sales"]
+  .history-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.historical-dashboard .history-category-table tbody th {
+  text-align: left;
+}
+.historical-dashboard .history-toolbar > p {
+  max-width: 390px;
+}
+.historical-analytics-page.historical-dashboard {
+  gap: 16px;
+}
+.historical-dashboard .history-view {
+  gap: 16px;
+}
+@media (max-width: 1100px) {
+  .historical-dashboard .history-analysis-grid {
+    grid-template-columns: 1fr;
+  }
+  .historical-dashboard
+    .history-view[aria-label="Historical reference sales"]
+    .history-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .historical-dashboard
+    .history-view[aria-label="Historical reference sales"]
+    .history-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+.historical-dashboard .history-annual-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.historical-dashboard .history-annual-grid > .card {
+  padding: 18px;
+  min-width: 0;
+}
+.historical-dashboard .history-annual-grid .history-primary-chart {
+  height: 250px;
+}
+.historical-dashboard .history-annual-grid .history-chart-context {
+  margin-bottom: 6px;
+}
+.historical-dashboard .history-annual-grid .history-source-qualification {
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.historical-dashboard .history-annual-grid .card-heading h2 {
+  font-size: 18px;
+}
+.historical-dashboard
+  .history-annual-grid
+  .history-annual-breakdown
+  th:first-child {
+  width: 45px;
+}
+.historical-dashboard
+  .history-annual-grid
+  .history-annual-breakdown
+  :is(th, td) {
+  padding: 10px 5px;
+}
+.historical-dashboard
+  .history-view[aria-label="Modeled annual quantities"]
+  .history-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 1199px) {
+  .historical-dashboard .history-annual-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .historical-dashboard .history-annual-grid .history-annual-breakdown table {
+    min-width: 0;
+  }
+  .historical-dashboard
+    .history-view[aria-label="Modeled annual quantities"]
+    .history-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+.historical-dashboard
+  .history-annual-grid
+  .history-annual-breakdown
+  :is(th, td) {
+  text-align: right;
+}

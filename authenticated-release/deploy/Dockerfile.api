@@ -1,0 +1,27 @@
+FROM docker.io/library/python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/backend-test:/app/scripts
+
+WORKDIR /app
+
+COPY backend-test/requirements.runtime.txt /app/backend-test/requirements.runtime.txt
+RUN python -m pip install --no-cache-dir --requirement /app/backend-test/requirements.runtime.txt \
+    && python -m pip check
+
+COPY backend-test /app/backend-test
+COPY scripts/medtek_authenticated_postgres_api.py /app/scripts/
+COPY scripts/medtek_postgres_test_api.py /app/scripts/
+COPY scripts/research_evidence_integrity.py /app/scripts/
+COPY scripts/run_authenticated_api.py /app/scripts/
+
+RUN useradd --system --uid 10001 --create-home medtek \
+    && mkdir -p /app/archive-cache/sha256 /app/backend-test/.private/experiment-package/inputs /app/backend-test/data/scenarios/revised_sales \
+    && chown -R medtek:medtek /app
+
+USER 10001:10001
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.getenv('MEDTEK_API_PORT','8000')+'/readyz', timeout=3)"
+
+CMD ["python", "/app/scripts/run_authenticated_api.py"]

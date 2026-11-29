@@ -1,0 +1,249 @@
+.main-shell:has(.management-dashboard) {
+  background: #f8f7f3;
+}
+.data-management-page.management-dashboard {
+  color: var(--color-navy);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.main-shell > main .management-dashboard .page-header {
+  margin: 0;
+}
+.management-dashboard .page-header .eyebrow {
+  display: none;
+}
+.management-dashboard .page-header h1 {
+  font-size: 30px;
+  letter-spacing: -0.7px;
+}
+.management-dashboard .card {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: none;
+  margin: 0;
+  padding: 18px 20px;
+  min-width: 0;
+}
+.management-dashboard .card-heading h2 {
+  font-size: 18px;
+}
+.management-dashboard .management-mode {
+  margin: -5px 0 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.management-dashboard .management-datasets table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.management-dashboard .management-datasets :is(th, td) {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.management-dashboard .management-datasets thead th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.management-dashboard .management-datasets th:first-child {
+  width: 35%;
+}
+.management-dashboard .management-datasets th:last-child {
+  width: 20%;
+}
+.management-dashboard .management-datasets tbody th {
+  font-weight: 500;
+}
+.management-dashboard .management-datasets small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+.management-dashboard .management-datasets details {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+.management-dashboard .management-datasets details summary {
+  margin: 0;
+  font-size: 11px;
+  cursor: pointer;
+}
+.management-dashboard .management-datasets details p {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.management-dashboard .management-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  align-items: center;
+  margin-top: 16px;
+  font-size: 12px;
+}
+.management-dashboard .management-review-actions a {
+  color: var(--color-navy);
+  text-underline-offset: 3px;
+}
+.management-dashboard .management-review-actions button {
+  font-size: 12px;
+  min-height: 34px;
+}
+.management-dashboard .management-scope-note {
+  margin: 12px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.management-dashboard .management-local-tools > summary {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  cursor: pointer;
+}
+.management-dashboard .management-local-tools[open] > summary {
+  margin-bottom: 16px;
+}
+.management-dashboard .management-local-tools .card {
+  margin-top: 16px;
+  padding: 16px;
+}
+.management-dashboard .management-local-tools :is(p, li, dt, dd) {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.management-dashboard .management-local-tools details > summary {
+  font-size: 13px;
+}
+.management-dashboard .text-link {
+  display: block;
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  color: var(--color-navy);
+  text-decoration: underline;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.management-dashboard :is(a, button, summary, input, select):focus-visible {
+  outline: 3px solid #bd942b;
+  outline-offset: 3px;
+}
+@media (max-width: 650px) {
+  .management-dashboard .card {
+    padding: 14px;
+  }
+  .management-dashboard .management-datasets :is(th, td) {
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+  .management-dashboard .management-review-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.management-dashboard .management-source-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: baseline;
+}
+.management-dashboard .management-source-cell details {
+  margin: 0;
+}
+.management-dashboard .management-source-cell details[open] {
+  grid-column: 1 / -1;
+}
+.management-dashboard .management-datasets :is(th, td) {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.management-dashboard .management-datasets .management-source-cell summary {
+  color: #596c83;
+  font-size: 11px;
+}
+@media (max-width: 650px) {
+  .management-dashboard .management-source-cell {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+.management-dashboard .management-history-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: none;
+  color: var(--color-navy);
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.management-dashboard .management-history-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.management-dashboard .management-history-detail > td {
+  padding: 10px 12px 16px;
+  background: var(--color-subtle);
+}
+.management-dashboard .management-datasets details dl {
+  margin: 8px 0;
+  font-size: 11px;
+}
+.management-dashboard .management-datasets details dd {
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+
+.management-dashboard .management-year-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.management-dashboard .management-year-list li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 5px 18px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+}
+.management-dashboard .management-year-list li:last-child {
+  border: 0;
+}
+.management-dashboard .management-year-list small {
+  margin: 0;
+}
+.management-dashboard .management-year-list span {
+  overflow-wrap: anywhere;
+}
+.management-dashboard .management-year-exception {
+  grid-column: 2 / -1;
+  color: var(--color-warning-text);
+  font-size: 11px;
+}
+@media (max-width: 700px) {
+  .management-dashboard .management-year-list li {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .management-dashboard .management-year-list small {
+    grid-column: 2;
+  }
+}

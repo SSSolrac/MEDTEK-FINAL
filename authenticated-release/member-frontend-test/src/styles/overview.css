@@ -1,0 +1,356 @@
+/* Only the current Overview opts into this dashboard presentation. */
+.overview-dashboard {
+  --overview-navy: #26375d;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 4px 0 20px;
+}
+.overview-dashboard .page-header {
+  margin: 0 !important;
+  min-height: 44px;
+}
+.overview-dashboard .page-header .eyebrow {
+  display: none;
+}
+.overview-dashboard .page-header h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -1px;
+  color: var(--color-navy);
+}
+.overview-dashboard .overview-summary {
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.overview-dashboard .overview-summary .stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 22px 24px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-width: 0;
+}
+.overview-dashboard .overview-summary .stat + .stat {
+  border-left: 1px solid var(--color-border);
+}
+.overview-dashboard .overview-summary .stat-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--color-text-secondary);
+}
+.overview-dashboard .overview-summary .stat strong {
+  font-size: 26px;
+  letter-spacing: -0.7px;
+  line-height: 1.15;
+  font-weight: 650;
+  color: var(--color-navy);
+  white-space: nowrap;
+}
+.overview-dashboard .overview-summary .stat > span {
+  font-size: 11px;
+  line-height: 1.5;
+}
+.overview-dashboard .overview-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 20px;
+  align-items: start;
+}
+.overview-dashboard .card {
+  border-radius: 12px;
+  box-shadow: none;
+  margin: 0;
+}
+.overview-dashboard .overview-trend {
+  padding: 24px 24px 18px;
+  min-width: 0;
+}
+.overview-dashboard .card-heading {
+  margin-bottom: 16px;
+}
+.overview-dashboard .card-heading h2 {
+  color: var(--color-navy);
+  font-size: 18px;
+  letter-spacing: -0.3px;
+}
+.overview-dashboard .card-heading p {
+  font-size: 11px;
+  margin: 4px 0 0;
+}
+.overview-chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.overview-chart-toolbar > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.overview-dashboard .overview-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-navy);
+  font-size: 12px;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.overview-dashboard .overview-text-link:hover {
+  text-decoration: underline;
+}
+.overview-dashboard :is(a, button):focus-visible {
+  outline: 3px solid #a88920;
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+.overview-dashboard .overview-sales-chart {
+  height: clamp(300px, 34vh, 430px);
+  margin: 0;
+  min-width: 0;
+}
+.overview-chart-legend {
+  display: flex;
+  gap: 22px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  padding: 0 0 10px;
+}
+.overview-chart-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.overview-dashboard .overview-chart-notes {
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+  margin-top: 8px;
+}
+.overview-dashboard .overview-chart-notes p {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.65;
+  margin: 0;
+}
+.overview-dashboard .overview-chart-notes p + p {
+  margin-top: 3px;
+}
+.overview-dashboard .overview-evidence {
+  padding: 24px 20px 20px;
+}
+.overview-dashboard .overview-evidence .card-heading {
+  margin-bottom: 6px;
+}
+.overview-evidence-list {
+  display: flex;
+  flex-direction: column;
+}
+.overview-evidence-item {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.overview-evidence-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.overview-evidence-title > svg {
+  color: var(--color-text-secondary);
+}
+.overview-evidence-title h3 {
+  font-size: 12px;
+  margin: 0;
+  color: var(--color-navy);
+}
+.overview-dashboard .overview-readiness-status {
+  margin-left: auto;
+  padding: 3px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.overview-evidence-item > p {
+  font-size: 12px;
+  margin: 10px 0 0;
+  color: var(--color-text-primary);
+  line-height: 1.6;
+}
+.overview-evidence-item > .overview-evidence-note,
+.overview-dashboard .overview-evidence-note {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+.overview-evidence-item > .overview-approval-note {
+  font-size: 11px;
+  padding: 8px 10px;
+  border-left: 2px solid #e3bf2a;
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+.overview-dashboard .overview-research-scope {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  margin: 14px 0;
+}
+.overview-evidence-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 18px;
+}
+.overview-dashboard .overview-configurations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 24px;
+  align-items: center;
+  padding: 20px 24px;
+}
+.overview-dashboard .overview-configurations .card-heading {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.overview-configuration-table {
+  min-width: 0;
+}
+.overview-configuration-table > div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+}
+.overview-configuration-table > div + div {
+  border-top: 1px solid var(--color-border);
+}
+.overview-configuration-table strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--color-navy);
+  font-size: 12px;
+  font-weight: 600;
+}
+.overview-scenario-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #26375d;
+  flex-shrink: 0;
+}
+.overview-scenario-dot.decentralized {
+  background: #b29423;
+}
+.overview-configuration-table p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+.overview-configuration-table p > svg {
+  color: #9ca5b6;
+}
+.overview-dashboard .overview-configurations > .primary {
+  min-height: 40px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+@media (min-width: 1600px) {
+  .overview-dashboard .overview-content-grid {
+    grid-template-columns: minmax(0, 1fr) 330px;
+  }
+}
+@media (max-width: 1150px) {
+  .overview-dashboard .overview-content-grid {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 16px;
+  }
+  .overview-dashboard .overview-trend {
+    padding: 20px 16px 16px;
+  }
+  .overview-dashboard .overview-configurations {
+    grid-template-columns: 1fr;
+  }
+  .overview-dashboard .overview-configurations > .primary {
+    justify-self: start;
+  }
+}
+@media (max-width: 850px) {
+  .overview-dashboard .overview-content-grid {
+    grid-template-columns: 1fr;
+  }
+  .overview-dashboard .overview-summary {
+    grid-template-columns: 1fr;
+  }
+  .overview-dashboard .overview-summary .stat + .stat {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .overview-configuration-table > div {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .overview-chart-toolbar {
+    flex-wrap: wrap;
+  }
+  .overview-dashboard .overview-summary .stat strong {
+    font-size: 26px;
+  }
+}
+
+/* Parent styling is conditional on this Overview, including its warm canvas. */
+.main-shell:has(.overview-dashboard) {
+  background: #faf9f5;
+}
+.overview-dashboard .overview-summary .stat-label,
+.overview-dashboard .overview-summary .stat strong,
+.overview-dashboard .overview-summary .stat > span {
+  margin: 0;
+}
+.overview-dashboard .overview-configurations > .primary {
+  background: #26375d;
+  border-color: #26375d;
+  color: #fffefa;
+}
+.overview-dashboard .overview-configurations > .primary:hover {
+  background: #1b2b4a;
+  border-color: #1b2b4a;
+}
+.overview-dashboard .overview-evidence-item {
+  padding: 14px 0;
+}
+[data-theme="dark"] .main-shell:has(.overview-dashboard) {
+  background: var(--color-background);
+}
+
+.overview-dashboard .overview-summary .stat {
+  background: var(--color-surface);
+}
+.overview-dashboard .overview-chart-legend {
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.overview-dashboard .quantity-axis-note {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--color-text-secondary);
+}
