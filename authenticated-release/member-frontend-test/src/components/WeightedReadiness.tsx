@@ -32,8 +32,7 @@ export function WeightedReadiness({ comparison }: { comparison: Comparison }) {
   return (
     <Card title="Seven-KPI Weighted Evaluation Status">
       <p className="weighted-readiness-note">
-        Criteria, weights, and missing-evidence policy below come from the backend scoring rule.
-        Scores remain unavailable until the backend reports complete evidence and approved normalization scales.
+        Scoring requires complete evidence and approved normalization scales.
       </p>
       <div className="weighted-readiness-scroll">
         <table className="weighted-readiness-table">
@@ -48,7 +47,7 @@ export function WeightedReadiness({ comparison }: { comparison: Comparison }) {
           </thead>
           <tbody>
             {(evaluation?.scoringRule.items ?? []).length === 0 ? (
-              <tr><td colSpan={4}>The backend has not returned a scoring rule.</td></tr>
+              <tr><td colSpan={4}>Scoring rule unavailable.</td></tr>
             ) : (evaluation?.scoringRule.items ?? []).map((definition) => {
               const code = definition.code;
               return (

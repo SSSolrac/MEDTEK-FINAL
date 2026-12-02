@@ -82,7 +82,7 @@ export default function WhatIfPanel({
         const id = sessionStorage.getItem(lastKey);
         if (!id)
           throw Error(
-            "No engineering run has been saved in this browser session.",
+            "No sample run is available in this session.",
           );
         const loaded = await whatif.load(id);
         setRun(loaded);
@@ -112,7 +112,7 @@ export default function WhatIfPanel({
       }
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Engineering operation failed.",
+        e instanceof Error ? e.message : "The sample simulation could not be completed.",
       );
     } finally {
       setBusy(false);
@@ -125,58 +125,55 @@ export default function WhatIfPanel({
           ? "What-If conditional insights"
           : "What-If logistics simulation"
       }
-      subtitle="Engineering fixtures are separate from forecast-workload results."
+      subtitle="Uses sample data. Saved forecasts are unchanged."
     >
       <p>
-        The selected forecast remains evidence-only. This sandbox uses two
-        disposable PC-unit products, not the 549 MedTek candidates. No official
-        activation or operational recommendation occurs.
+        This preview uses two sample products.
       </p>
       <button
         className="secondary"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {open ? "Close engineering sandbox" : "Open engineering sandbox"}
+        {open ? "Close sample simulation" : "Open sample simulation"}
       </button>
       {open && (
         <div className="whatif-panel" data-testid="whatif-panel">
           <p className="integration-banner">
             <strong>
-              ENGINEERING FIXTURE — NOT MEDTEK OPERATIONAL RESULTS
+              Sample Simulation
             </strong>
-            . Capacity is report-only; changing it changes utilization, not
-            queue delays. All stocks, routes, costs and promises below are
-            declared assumptions.
+            . Capacity affects utilization only. Queue delays are unchanged.
+            Inventory, routes, costs, and delivery commitments are assumptions.
           </p>
           {error && (
             <div role="alert">
               {error}{" "}
               {!profile && (
                 <button onClick={() => setLoadAttempt((v) => v + 1)}>
-                  Retry sandbox connection
+                  Retry loading the sample simulation
                 </button>
               )}
             </div>
           )}
           {(!cap || !profile) && !error && (
-            <p role="status">Loading assumption contract…</p>
+            <p role="status">Loading model assumptions…</p>
           )}
           {cap && profile && (
             <>
               <p>
-                Engineering execution:{" "}
+                Sample simulation:{" "}
                 {cap.engineering_enabled
-                  ? "explicit opt-in available"
+                  ? "available with confirmation"
                   : "DISABLED"}
                 . Forecast execution:{" "}
                 {cap.forecast_execution_enabled
                   ? "requires its separate authorization"
                   : "DISABLED"}
-                . Official deployment: unavailable.
+                .
               </p>
               <fieldset disabled={busy} className="whatif-fieldset">
-                <legend>Versioned assumption profile</legend>
+                <legend>Model Assumptions</legend>
                 <label>
                   Profile name{" "}
                   <input
@@ -267,9 +264,8 @@ export default function WhatIfPanel({
                     Parameter sources, units and approval requirements
                   </summary>
                   <p>
-                    These profile inputs do not approve capstone execution.
-                    VERIFIED/REFERENCE_BASED source-byte checks do not
-                    authenticate operational meaning.
+                    Verified sources establish provenance. Running the forecast
+                    workload requires separate authorization.
                   </p>
                   <pre>{JSON.stringify(profile, null, 2)}</pre>
                 </details>
@@ -279,8 +275,7 @@ export default function WhatIfPanel({
                     checked={ack}
                     onChange={(e) => setAck(e.target.checked)}
                   />{" "}
-                  I acknowledge this executes engineering fixtures only, not the
-                  selected forecast workload.
+                  I confirm that this run uses sample data only.
                 </label>
                 <div className="whatif-actions">
                   <button
@@ -288,14 +283,14 @@ export default function WhatIfPanel({
                     disabled={!ack || !cap.engineering_enabled}
                     onClick={() => execute("run")}
                   >
-                    Run engineering network pair
+                    Compare Sample Networks
                   </button>
                   <button
                     className="secondary"
                     disabled={!ack}
                     onClick={() => execute("load")}
                   >
-                    Load last engineering run
+                    Load Last Sample Run
                   </button>
                 </div>
                 <details>
@@ -339,26 +334,26 @@ export default function WhatIfPanel({
                     disabled={!ack || !cap.engineering_enabled}
                     onClick={() => execute("sensitivity")}
                   >
-                    Run engineering sensitivity
+                    Run Sample Sensitivity
                   </button>
                 </details>
               </fieldset>
               {busy && (
                 <p role="status">
-                  Executing disposable numerical engineering cases…
+                  Running sample scenarios…
                 </p>
               )}
             </>
           )}
           {run && (
             <div data-testid="whatif-results">
-              <h3>Engineering fixture results</h3>
+              <h3>Sample Simulation Results</h3>
               <p>
-                {run.evidence_origin} · Seed {run.seed} · Run{" "}
+                Sample data · Seed {run.seed} · Run{" "}
                 <code>{run.run_id}</code>
               </p>
               <p>
-                Fixture source: {amount(run.accounting.source_quantity)} PC;
+                Sample quantity: {amount(run.accounting.source_quantity)} PC;
                 admitted: {amount(run.accounting.admitted_quantity)} PC;
                 separately retained exclusions:{" "}
                 {amount(run.accounting.excluded_quantity)} PC.
@@ -432,13 +427,13 @@ export default function WhatIfPanel({
                 href={`/api/staging/v1/whatif/runs/${run.run_id}/export`}
                 download
               >
-                Export engineering run details (JSON)
+                Download Sample Run Details
               </a>
             </div>
           )}
           {run && sensitivity && (
             <div data-testid="whatif-sensitivity">
-              <h3>Matched engineering sensitivity</h3>
+              <h3>Sample Sensitivity Results</h3>
               <p>{sensitivity.interpretation}</p>
               <Table
                 rows={sensitivity.variants.flatMap((v) =>

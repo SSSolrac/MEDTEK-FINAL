@@ -33,7 +33,7 @@ const groups = [
     label: "SIMULATION",
     items: [
       { to: "/models", label: "Distribution Models", icon: Network },
-      { to: "/simulation", label: "Simulation", icon: Play },
+      { to: "/simulation", label: "Logistics Simulation", icon: Play },
     ],
   },
   {
@@ -47,7 +47,6 @@ const groups = [
     label: "SUPPORT",
     items: [
       { to: "/historical", label: "Historical Analytics", icon: History },
-      { to: "/assumptions", label: "Data & Assumptions", icon: Database },
       { to: "/data-management", label: "Data Management", icon: Database },
     ],
   },
@@ -97,7 +96,7 @@ export default function AppShell({ integrated=false, header }: {integrated?: boo
           {groups.map((g) => (
             <div className="nav-group" key={g.label}>
               <div className="nav-label">{g.label}</div>
-              {g.items.map(({ to, label, icon: Icon }) => (
+              {g.items.filter(({ to }) => !integrated || to !== "/data-management").map(({ to, label, icon: Icon }) => (
                 <NavLink
                   end={to === "/"}
                   aria-label={label}

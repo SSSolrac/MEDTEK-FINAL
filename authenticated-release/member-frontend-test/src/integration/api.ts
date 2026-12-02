@@ -115,12 +115,12 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     });
   } catch (e) {
     throw new Error(
-      "Backend connection failed or timed out. Retry when the local service is available.",
+      "Could not reach the planning service. Try again.",
     );
   }
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw new Error(
-      "Backend returned a non-JSON response. Check the API proxy.",
+      "The planning service returned an unreadable response.",
     );
   const data = await response.json();
   if (!response.ok) {

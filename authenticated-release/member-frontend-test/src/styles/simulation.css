@@ -79,7 +79,7 @@
 .simulation-dashboard .simulation-results-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
-  gap: 20px;
+  gap: 16px;
   align-items: start;
 }
 .simulation-dashboard .simulation-support-column {
@@ -128,12 +128,14 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.simulation-dashboard .simulation-results-table small {
-  display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--color-text-secondary);
+.simulation-dashboard .simulation-measurement-basis {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .simulation-dashboard .simulation-results-table tr:last-child > * {
   border-bottom: 0;
@@ -252,6 +254,10 @@
   .simulation-dashboard .simulation-results-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+  .simulation-dashboard .simulation-support-column {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    align-items: start;
+  }
   .simulation-dashboard .simulation-service-chart {
     height: 260px;
   }
@@ -292,16 +298,6 @@
   border-color: #eadfbd;
 }
 
-.simulation-dashboard .simulation-research-status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.simulation-dashboard .simulation-research-status small {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-}
 .simulation-dashboard .simulation-overview {
   padding: 18px 24px;
 }
@@ -328,10 +324,12 @@
 
 .simulation-dashboard .simulation-chart-frame {
   position: relative;
-  min-width: 0;
+  width: min(100%, 360px);
+  margin-inline: auto;
 }
 .simulation-dashboard .simulation-chart-frame svg {
   width: 100%;
+  height: auto;
   display: block;
   overflow: visible;
 }
@@ -390,10 +388,6 @@
 .simulation-dashboard .simulation-support-column .card-heading {
   margin-bottom: 10px;
 }
-.simulation-dashboard .simulation-chart-frame svg {
-  max-height: 220px;
-}
-
 .simulation-dashboard .simulation-direction-label {
   font-size: 9.5px;
   fill: var(--color-text-secondary);
@@ -412,52 +406,17 @@
   font-weight: 600;
   fill: var(--color-navy);
 }
-@media (min-width: 1151px) {
-  .simulation-dashboard .simulation-support-column {
-    contain: size;
-    align-self: stretch;
-    min-height: 0;
-    grid-template-rows: 1fr 1.08fr;
-    gap: 12px;
-  }
-  .simulation-dashboard .simulation-support-column > .card {
-    padding: 14px 18px;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .simulation-dashboard .simulation-support-column .card-heading {
-    margin-bottom: 6px;
-  }
-  .simulation-dashboard .simulation-support-column .card-heading h2 {
-    font-size: 17px;
-  }
-  .simulation-dashboard .simulation-delta-label {
-    margin-bottom: 4px;
-    font-size: 11px;
-  }
-  .simulation-dashboard .simulation-chart-frame {
-    flex: 1;
-    min-height: 0;
-  }
-  .simulation-dashboard .simulation-chart-frame svg {
-    height: 100%;
-    max-height: none;
-  }
-  .simulation-dashboard .simulation-tradeoff-caption {
-    margin-top: 6px;
-    font-size: 11px;
-    line-height: 1.45;
-  }
-}
-
 .simulation-dashboard .simulation-service-direction {
   display: flex;
   justify-content: space-between;
-  margin-left: 32%;
+  width: min(100%, 360px);
+  margin-inline: auto;
   gap: 8px;
   font-size: 10px;
   color: var(--color-text-secondary);
+}
+.simulation-dashboard .simulation-service-direction > :first-child {
+  margin-inline-start: 32%;
 }
 .simulation-dashboard .simulation-axis-tick,
 .simulation-dashboard .simulation-axis-title {
@@ -470,4 +429,153 @@
 .simulation-dashboard .simulation-bar-scenario,
 .simulation-dashboard .simulation-bar-value {
   font-size: 12px;
+}
+
+.simulation-page.simulation-dashboard {
+  gap: 16px;
+}
+.simulation-page.simulation-dashboard .card.simulation-summary {
+  padding: 0 16px;
+}
+.simulation-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.simulation-summary dl > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: 3px 12px;
+  padding: 17px 12px;
+}
+.simulation-summary dl > div + div {
+  border-left: 1px solid var(--color-border);
+}
+.simulation-summary svg {
+  grid-row: span 2;
+}
+.simulation-summary svg,
+.simulation-summary dt {
+  color: var(--color-text-secondary);
+}
+.simulation-summary dt {
+  font-size: 12px;
+}
+.simulation-summary dd {
+  grid-column: 2;
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.simulation-dashboard .simulation-overview-actions {
+  margin-top: 0;
+}
+.simulation-dashboard .simulation-kpis-panel.card {
+  padding: 16px 18px;
+}
+.simulation-dashboard .simulation-results-table :is(th, td) {
+  padding-block: 7px;
+}
+.simulation-dashboard .simulation-results-table thead th:nth-child(2) {
+  color: var(--color-navy);
+}
+.simulation-dashboard .simulation-results-table thead th:nth-child(3) {
+  color: var(--ui-gold-ink, #93701c);
+}
+.simulation-dashboard .simulation-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.simulation-export {
+  position: relative;
+  margin: 0;
+}
+.simulation-export > summary {
+  margin: 0;
+  list-style: none;
+}
+.simulation-export > summary::-webkit-details-marker {
+  display: none;
+}
+.simulation-export-options {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 4px);
+  inset-inline-end: 0;
+  min-width: 178px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-surface);
+  box-shadow: 0 5px 14px #142d5020;
+}
+.simulation-export-options button {
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 12px;
+  text-align: left;
+}
+.simulation-export-options button:is(:hover, :focus-visible) {
+  background: var(--color-background);
+}
+@media (max-width: 650px) {
+  .simulation-summary dl {
+    grid-template-columns: 1fr;
+  }
+  .simulation-summary dl > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .simulation-summary dl > div {
+    padding: 12px 0;
+  }
+  .simulation-export-options {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+}
+
+@media (min-width: 1151px) {
+  .simulation-dashboard .simulation-results-layout:has(.simulation-support-column > .card) > .simulation-kpis-panel {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+  }
+  .simulation-dashboard .simulation-kpis-panel > .simulation-table-wrap {
+    flex: 1;
+  }
+  .simulation-dashboard .simulation-kpis-panel > .simulation-table-wrap > .simulation-results-table {
+    height: 100%;
+  }
+  .simulation-dashboard .simulation-results-table thead tr {
+    height: 1px;
+  }
+}
+
+.simulation-dashboard .simulation-stockout-breakdown {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+.simulation-stockout-breakdown > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-navy);
+}
+.simulation-stockout-breakdown > :is(.simulation-table-wrap, p) {
+  margin: 8px 0 0;
+}
+.simulation-stockout-breakdown > p {
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }

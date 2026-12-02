@@ -29,7 +29,7 @@ export function researchComparison(data: ResearchAdvisoryResponse): Comparison {
     evidence: Object.fromEntries([["Centralized", c], ["Decentralized", d]].map(([name, s]) => [name, {
       value: amount(s as typeof c, code), status: "READY", rawStatus: "RESEARCH_SCENARIO_ONLY",
       calculationBasis: "Authenticated archived paired execution; COSTED476; 364 days.",
-      notes: code === "RESOURCE_UTILIZATION" ? "Modeled rotating staff roster; report-only activity capacity, not observed company staffing." : "Research scenario result; not company approval.",
+      notes: code === "RESOURCE_UTILIZATION" ? "Modeled rotating staff roster; report-only activity capacity, not observed company staffing." : "Modeled simulation result.",
     }])) as KPI["evidence"],
   }));
   const diagnostics=data.result.Decision_Evidence?.Order_Diagnostics;
@@ -52,6 +52,6 @@ export function researchComparison(data: ResearchAdvisoryResponse): Comparison {
 export function downloadResearchEvidence(data: ResearchAdvisoryResponse) {
   validateResearchAdvisory(data);
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
-  const anchor=document.createElement("a");anchor.href=url;anchor.download=`medtek-research-evaluation-${data.advisory_id}.json`;
+  const anchor=document.createElement("a");anchor.href=url;anchor.download=`medtek-weighted-kpi-evaluation-${data.advisory_id}.json`;
   anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

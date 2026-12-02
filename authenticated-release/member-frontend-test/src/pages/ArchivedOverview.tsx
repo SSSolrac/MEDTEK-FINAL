@@ -1,5 +1,5 @@
 import { forecastService } from "../services/api";
-import { isAvailable } from "../utils/format";
+import { isAvailable, twoDecimalQuantity } from "../utils/format";
 import { ArrowRight, CircleCheck, CircleHelp } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -52,19 +52,19 @@ export default function ArchivedOverview() {
   const forecastUnavailable = f.loading ? "Loading" : "Not Available";
   const statuses = [
     {
-      label: "Forecast",
+      label: "Sales Forecast",
       status: storedStatus(run?.linkedForecast?.status),
       detail: "Stored forecast",
     },
     {
-      label: "Simulation",
+      label: "Logistics Simulation",
       status: storedStatus(run?.rawStatus),
       detail: "Stored simulation run",
     },
     {
-      label: "Recommendation",
+      label: "Scenario Evaluation",
       status: recommendationStatus,
-      detail: "Final recommendation readiness",
+      detail: recommendation?.scenario ? `${recommendation.scenario} recommended` : "Recommendation unavailable",
     },
   ];
   return (
@@ -94,9 +94,11 @@ export default function ArchivedOverview() {
 
       <div className="stats overview-stats">
         <Stat
-          label="Forecasted Sales"
+          label="Forecast Quantity"
           value={
-            forecast ? salesQuantity(forecast.demand) : forecastUnavailable
+            forecast && isAvailable(forecast.demand)
+              ? twoDecimalQuantity(forecast.demand)
+              : forecastUnavailable
           }
           note={
             forecast
@@ -123,12 +125,12 @@ export default function ArchivedOverview() {
           }
         />
         <Stat
-          label="Recommendation Readiness"
-          value={recommendationStatus}
+          label="Recommended Distribution"
+          value={recommendation?.scenario ?? recommendationStatus}
           note={
             recommendation?.ready
-              ? `Final recommendation: ${recommendation.scenario}`
-              : "Requires final recommendation evidence"
+              ? "Based on Weighted KPI Evaluation"
+              : undefined
           }
         />
       </div>
@@ -185,7 +187,7 @@ export default function ArchivedOverview() {
             <NextLink to="/forecast">View forecast</NextLink>
           </div>
         </Card>
-        <Card title="Analysis Readiness" className="overview-readiness">
+        <Card title="Analysis Summary" className="overview-readiness">
           <div className="overview-readiness-grid">
             {statuses.map(({ label, status, detail }) => (
               <div className="overview-readiness-item" key={label}>

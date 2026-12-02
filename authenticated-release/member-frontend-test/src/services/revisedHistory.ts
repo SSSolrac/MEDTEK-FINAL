@@ -30,7 +30,7 @@ export async function getRevisedHistoricalScenario(): Promise<RevisedHistoricalS
     });
   } catch {
     throw new Error(
-      "The historical data service is unavailable. Check the unified read-only backend connection, then retry.",
+      "Historical data is unavailable. Try again.",
     );
   }
   if (!response.ok) {

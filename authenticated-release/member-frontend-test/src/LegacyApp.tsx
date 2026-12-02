@@ -1,4 +1,4 @@
-import { Route, Routes, Link } from "react-router-dom";
+import { Route, Routes, Link, Navigate } from "react-router-dom";
 import AuthPage from "./pages/Auth";
 import { RequireAuth } from "./services/auth";
 import AppShell from "./components/AppShell";
@@ -9,7 +9,6 @@ import Simulation from "./pages/Simulation";
 import ScenarioComparison from "./pages/ScenarioComparison";
 import DecisionSupport from "./pages/DecisionSupport";
 import HistoricalAnalytics from "./pages/HistoricalAnalytics";
-import DataAssumptions from "./pages/DataAssumptions";
 import DataManagement from "./pages/DataManagement";
 export default function App() {
   return (
@@ -27,7 +26,7 @@ export default function App() {
           <Route path="comparison" element={<ScenarioComparison />} />
           <Route path="decision" element={<DecisionSupport />} />
           <Route path="historical" element={<HistoricalAnalytics />} />
-          <Route path="assumptions" element={<DataAssumptions />} />
+          <Route path="assumptions" element={<Navigate to="/data-management" replace />} />
           <Route path="data-management" element={<DataManagement />} />
           <Route
             path="*"

@@ -6,12 +6,10 @@ export function DecisionSummary({
   recommendation,
   status,
   scope,
-  approval,
 }: {
   recommendation: string;
   status: string;
   scope: string;
-  approval?: string;
 }) {
   return (
     <Card className="decision-summary">
@@ -23,12 +21,6 @@ export function DecisionSummary({
       </div>
       <div className="decision-summary-context">
         <p>{scope}</p>
-        {approval && (
-          <div className="decision-approval">
-            <span>Company approval</span>
-            <strong>{approval}</strong>
-          </div>
-        )}
       </div>
     </Card>
   );
@@ -43,7 +35,7 @@ export function DecisionRationale({
   strongest?: boolean;
 }) {
   return (
-    <Card title="Decision rationale" className="decision-rationale">
+    <Card title="Decision Rationale" className="decision-rationale">
       <dl>
         <div>
           <dt>
@@ -69,7 +61,7 @@ export type DecisionCondition = {
 };
 export function DecisionConditions({ items }: { items: DecisionCondition[] }) {
   return (
-    <Card title="Decision conditions" className="decision-conditions">
+    <Card title="Decision Conditions" className="decision-conditions">
       <ul>
         {items.map((item) => (
           <li key={item.label}>
@@ -87,12 +79,9 @@ export function DecisionConditions({ items }: { items: DecisionCondition[] }) {
 export function DecisionEvidence({ children }: { children: ReactNode }) {
   return (
     <details className="card decision-methodology">
-      <summary>Methodology &amp; evidence</summary>
+      <summary>Methodology &amp; Evidence</summary>
       {children}
       <div className="decision-evidence-links">
-        <Link className="text-link" to="/assumptions">
-          Data &amp; Assumptions <ArrowRight size={14} />
-        </Link>
         <Link className="text-link" to="/simulation">
           Inspect simulation evidence <ArrowRight size={14} />
         </Link>

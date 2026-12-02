@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { downloadResearchEvidence } from "../services/researchEvaluation";
 import { Link } from "react-router-dom";
 import { ArrowRight, Download } from "lucide-react";
 import {
@@ -10,16 +9,16 @@ import {
   PartialEvidenceNotice,
 } from "../components/ui";
 import { useAnalysisContext } from "../services/state";
-import { exportReport } from "../utils/report";
+import { exportEvaluationCsv } from "../components/comparison/evaluationCsv";
+import { whole } from "../utils/format";
 import { scenarios } from "../utils/logistics";
 import { storedPeriod } from "../utils/storedRun";
-import { finalRecommendationReadiness } from "../utils/recommendation";
 import {
   evaluationPresentation,
   criterionDirection,
   scoreNumber,
+  scoreMagnitude,
   weightingProfileLabel,
-  missingEvidenceLabel,
   scoreGapExplanation,
   type CriterionValue,
 } from "../components/comparison/evaluationPresentation";
@@ -28,9 +27,9 @@ import "../styles/scenario-comparison.css";
 
 type Measure = "contribution" | "normalized" | "raw";
 const measureLabels = {
-  contribution: "Weighted contributions",
-  normalized: "Normalized scores · / 100",
-  raw: "Raw KPI values · original units",
+  contribution: "Weighted Contributions",
+  normalized: "Normalized Scores · / 100",
+  raw: "Raw KPI Values · Original Units",
 };
 function displayValue(value: CriterionValue, measure: Measure) {
   const n = value[measure];
@@ -63,6 +62,12 @@ export default function ScenarioComparison() {
       ? "contribution"
       : "raw");
   const driver = view ? scoreGapExplanation(view) : null;
+  const weights =
+    view?.rows.flatMap(({ weight }) => (weight === null ? [] : [weight])) ?? [];
+  const totalWeight =
+    weights.length && weights.length === view?.rows.length
+      ? weights.reduce((total, weight) => total + weight, 0)
+      : null;
   const provisional =
     view?.status.includes("PROVISIONAL") ||
     view?.rows.some((row) =>
@@ -84,15 +89,14 @@ export default function ScenarioComparison() {
         eyebrow=""
         title="Scenario Comparison"
         action={
-          c && (
+          c &&
+          view && (
             <button
               className="secondary"
-              onClick={() =>
-                research ? downloadResearchEvidence(research) : exportReport(c)
-              }
+              onClick={() => exportEvaluationCsv(c, view, research)}
             >
               <Download size={16} />
-              {research ? "Download research evaluation" : "Export Report"}
+              Export Evaluation (CSV)
             </button>
           )
         }
@@ -110,19 +114,19 @@ export default function ScenarioComparison() {
           <Card className="comparison-result">
             <div className="comparison-result-heading">
               <h2>{result}</h2>
-              <span className="comparison-result-status">
-                {research
-                  ? "Research only"
-                  : provisional
+              {!research && (
+                <span className="comparison-result-status">
+                  {provisional
                     ? "Provisional"
                     : view.ranked
                       ? "Stored evaluation"
                       : "Incomplete evidence"}
-              </span>
+                </span>
+              )}
             </div>
             <p className="comparison-result-context">
               {research
-                ? `${research.products} modeled products${view.horizonDays === null ? "" : ` · ${view.horizonDays} days`} · Fixed paired workload · ${weightingProfileLabel(view.profile, true)} · Company approval not granted.`
+                ? `${whole(research.products)} Evaluated Products${view.horizonDays === null ? "" : ` · ${view.horizonDays} Days`} · Matched Workload`
                 : `Stored run · ${storedPeriod(c.storedRun)} · ${view.profile ? weightingProfileLabel(view.profile, false) : "Weights not supplied"}${view.ranked ? "" : " · No final ranking."}`}
             </p>
             <div className="comparison-score-grid">
@@ -146,7 +150,7 @@ export default function ScenarioComparison() {
                 </div>
               ))}
               <div>
-                <span>Score gap</span>
+                <span>Score Gap</span>
                 <strong
                   title={
                     view.gap === null
@@ -156,7 +160,7 @@ export default function ScenarioComparison() {
                 >
                   {view.gap === null
                     ? "—"
-                    : `${scoreNumber(Math.abs(view.gap))} points`}
+                    : `${scoreMagnitude(view.gap)} points`}
                 </strong>
                 {(view.gap === null || view.gap === 0) && (
                   <small>
@@ -179,7 +183,7 @@ export default function ScenarioComparison() {
           >
             <Card className="comparison-criteria-panel">
               <div className="card-heading comparison-criteria-header">
-                <h2>Weighted criteria</h2>
+                <h2>Weighted Criteria</h2>
                 <select
                   id="comparison-measure"
                   aria-label="Criteria display mode"
@@ -215,14 +219,11 @@ export default function ScenarioComparison() {
                       view.rows.map((row) => (
                         <tr key={row.code}>
                           <th scope="row">
-                            {row.label}
+                            {row.code === "STOCKOUT_EVENT_RATE"
+                              ? "Stockout Rate"
+                              : row.label}
                             <small>
                               {criterionDirection(row.direction)}
-                              {row.code === "STOCKOUT_EVENT_RATE"
-                                ? " · Tolerance-adjusted"
-                                : row.code === "RESOURCE_UTILIZATION"
-                                  ? " · Modeled capacity"
-                                  : ""}
                               {row.values[0][measure] !== null &&
                                 row.values[0][measure] ===
                                   row.values[1][measure] &&
@@ -267,6 +268,25 @@ export default function ScenarioComparison() {
                       </tr>
                     )}
                   </tbody>
+                  {measure === "contribution" && view.rows.length > 0 && (
+                    <tfoot>
+                      <tr>
+                        <th scope="row">Total</th>
+                        <td>
+                          {totalWeight === null
+                            ? "Not supplied"
+                            : `${scoreNumber(totalWeight, Number.isInteger(totalWeight) ? 0 : 3)}%`}
+                        </td>
+                        {view.scores.map((score, index) => (
+                          <td key={scenarios[index]}>
+                            {score === null
+                              ? "Not available"
+                              : scoreNumber(score)}
+                          </td>
+                        ))}
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
               {measure !== "contribution" && (
@@ -287,120 +307,9 @@ export default function ScenarioComparison() {
               <ContributionChart rows={view.rows} caption={driver} />
             )}
           </div>
-          <details className="card comparison-methodology">
-            <summary>Evaluation methodology &amp; evidence</summary>
-            <p>
-              Scores, weights, normalization and contributions are supplied by
-              the evaluation. Raw KPI direction is shown per criterion; no
-              scores are recalculated in this page.
-            </p>
-            <dl>
-              <div>
-                <dt>Weighting profile</dt>
-                <dd>{view.profile ?? "Not supplied"}</dd>
-              </div>
-              <div>
-                <dt>Missing-evidence policy</dt>
-                <dd title={view.missingPolicy ?? undefined}>
-                  {missingEvidenceLabel(view.missingPolicy)}
-                </dd>
-              </div>
-              <div>
-                <dt>Evidence ID</dt>
-                <dd>
-                  {research?.advisory_id ??
-                    c.evaluation?.evaluationId ??
-                    c.storedRun?.simulationRunId ??
-                    "Not supplied"}
-                </dd>
-              </div>
-            </dl>
-            {!research &&
-              finalRecommendationReadiness(c).blockers.length > 0 && (
-                <ul>
-                  {finalRecommendationReadiness(c).blockers.map((blocker) => (
-                    <li key={blocker}>{blocker}</li>
-                  ))}
-                </ul>
-              )}
-            <div className="comparison-methodology-scroll">
-              <table className="comparison-methodology-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Criterion</th>
-                    <th scope="col">Scenario</th>
-                    <th scope="col">Raw KPI</th>
-                    <th scope="col">Normalized / 100</th>
-                    <th scope="col">Weighted contribution (points)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.rows.flatMap((row) =>
-                    row.values.map((value, index) => (
-                      <tr key={`${row.code}:${scenarios[index]}`}>
-                        {index === 0 && (
-                          <th scope="rowgroup" rowSpan={2}>
-                            {row.label}
-                            <small>{criterionDirection(row.direction)}</small>
-                            {row.values.some((v) => v.blocker) && (
-                              <details>
-                                <summary>Readiness notes</summary>
-                                {row.values.map(
-                                  (v, i) =>
-                                    v.blocker && (
-                                      <p key={scenarios[i]}>
-                                        {scenarios[i]}: {v.blocker}
-                                      </p>
-                                    ),
-                                )}
-                              </details>
-                            )}
-                          </th>
-                        )}
-                        <th scope="row">
-                          {scenarios[index]}
-                          {value.status !== "READY" && (
-                            <small>
-                              {value.status.includes("PROVISIONAL")
-                                ? "Provisional"
-                                : "Not ready"}
-                            </small>
-                          )}
-                        </th>
-                        {(["raw", "normalized", "contribution"] as const).map(
-                          (key) => (
-                            <td
-                              key={key}
-                              title={
-                                value[key] === null
-                                  ? "Not supplied"
-                                  : String(value[key])
-                              }
-                            >
-                              {value[key] === null
-                                ? "Not available"
-                                : key === "raw"
-                                  ? displayValue(value, "raw")
-                                  : scoreNumber(value[key]!)}
-                            </td>
-                          ),
-                        )}
-                      </tr>
-                    )),
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <Link className="text-link" to="/simulation">
-              Inspect simulation run evidence <ArrowRight size={14} />
-            </Link>
-          </details>
           <div className="comparison-actions">
-            <Link className="text-link" to="/assumptions">
-              Data &amp; Assumptions <ArrowRight size={14} />
-            </Link>
             <Link className="primary" to="/decision">
-              Review recommendation <ArrowRight size={16} />
+              Review Recommendation <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
         </>

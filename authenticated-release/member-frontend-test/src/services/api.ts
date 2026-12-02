@@ -184,6 +184,9 @@ export interface ResearchAdvisoryResponse {
         {
           Stockout_Logical_Count: number;
           Stockout_Logical_Rate: number;
+          Raw_Stockout_Logical_Rate?: number;
+          Tolerance_Adjusted_Stockout_Count?: number;
+          Stockout_Logical_Rate_Tolerance?: number;
           Logical_Order_Denominator: number;
         }
       >;
@@ -377,7 +380,7 @@ async function simulationRequest<T>(
       });
     } catch {
       throw new Error(
-        "Simulation service unavailable. Make sure the MedTek backend is running.",
+        "Could not reach the MedTek service. Try again.",
       );
     }
 

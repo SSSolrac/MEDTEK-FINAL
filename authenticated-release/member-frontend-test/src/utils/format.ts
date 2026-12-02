@@ -15,6 +15,12 @@ export const decimal = (n: number) =>
     maximumFractionDigits: 1,
   });
 
+export const twoDecimalQuantity = (n: number) =>
+  n.toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
 export const peso = (n: number) =>
   new Intl.NumberFormat("en-PH", {
     style: "currency",

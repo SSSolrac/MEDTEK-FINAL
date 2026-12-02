@@ -139,7 +139,7 @@ export function Stat({
 }: {
   label: string;
   value: ReactNode;
-  note: string;
+  note?: string;
   icon?: ReactNode;
 }) {
   return (
@@ -151,7 +151,7 @@ export function Stat({
       )}
       <div className="stat-label">{label}</div>
       <strong>{content}</strong>
-      <span>{note}</span>
+      {note && <span>{note}</span>}
     </div>
   );
 }

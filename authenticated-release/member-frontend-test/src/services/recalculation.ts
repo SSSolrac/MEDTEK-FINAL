@@ -115,7 +115,7 @@ async function send(
     });
   } catch {
     throw new RecalculationError(
-      "The backend response could not be confirmed. Refresh status before continuing; the request may have reached the server.",
+      "Request status is unconfirmed. Refresh status before continuing.",
       options.method === "POST",
     );
   }
@@ -147,7 +147,7 @@ async function json<T>(path: string, options?: RequestInit): Promise<T> {
     return (await response.json()) as T;
   } catch {
     throw new RecalculationError(
-      "Unable to read the backend response. Refresh status before continuing.",
+      "The workspace response was unreadable. Refresh status before continuing.",
       options?.method === "POST",
     );
   }
@@ -163,7 +163,7 @@ function readWorkspace(
     (token && data.run_token !== token)
   ) {
     throw new RecalculationError(
-      "The backend did not supply a matching workspace status.",
+      "Workspace status is unavailable.",
       true,
     );
   }
@@ -231,7 +231,7 @@ export const recalculationService = {
       typeof result.original_filename !== "string"
     )
       throw new RecalculationError(
-        "The backend did not confirm the uploaded source.",
+        "The upload could not be confirmed.",
         true,
       );
     return result;
@@ -243,11 +243,11 @@ export const recalculationService = {
       `${workspacePath(token)}/artifacts/${artifact}`,
     );
     if (response.headers.get("content-type")?.includes("text/html"))
-      throw new RecalculationError("The backend did not return a result file.");
+      throw new RecalculationError("The result file is unavailable.");
     const blob = await response.blob();
     if (!blob.size)
       throw new RecalculationError(
-        "The backend returned an empty result file.",
+        "The result file is empty.",
       );
     return blob;
   },

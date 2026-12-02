@@ -7,17 +7,19 @@ import {
   ClipboardCheck,
   Layers3,
   PackageCheck,
+  Package,
+  UserRound,
+  Warehouse,
 } from "lucide-react";
 import ArchivedOverview from "./ArchivedOverview";
 import { Link, useSearchParams } from "react-router-dom";
-import { Card, PageHeader, State, Stat, salesQuantity } from "../components/ui";
+import { Card, PageHeader, State, Stat } from "../components/ui";
 import { useAnalysisContext, useResource } from "../services/state";
 import { finalRecommendationReadiness } from "../utils/recommendation";
-import { storedPeriod } from "../utils/storedRun";
 import { ForecastChart } from "../components/charts";
 import "../styles/overview.css";
 import { forecastService } from "../services/api";
-import { isAvailable } from "../utils/format";
+import { isAvailable, twoDecimalQuantity } from "../utils/format";
 
 function CurrentOverview() {
   const {
@@ -34,19 +36,6 @@ function CurrentOverview() {
     ? finalRecommendationReadiness(comparison)
     : null;
   const research = researchAdvisory?.data;
-  const recommendationStatus = research
-    ? "READY"
-    : comparisonLoading
-      ? "Loading"
-      : comparisonError || !recommendation
-        ? "Not Available"
-        : recommendation.status;
-  const storedStatus = (status?: string | null) =>
-    comparisonLoading
-      ? "Loading"
-      : comparisonError
-        ? "Not Available"
-        : status || "Not Available";
   const history = useResource(
     () =>
       forecast
@@ -89,56 +78,74 @@ function CurrentOverview() {
     ? "Loading"
     : savedForecast.error || !forecast
       ? "Unavailable"
-      : "Ready";
+      : "Available";
   const recommendationName = research
     ? research.final_recommendation.distribution_model === "CENTRALIZED"
       ? "Centralized"
       : "Decentralized"
     : recommendation?.scenario;
-  const statusClass = (status: string) => {
-    const normalized = status.toUpperCase();
-    if (normalized.includes("PROVISIONAL")) return "is-provisional";
-    if (normalized === "READY" || normalized === "COMPLETED") return "is-ready";
-    if (
-      normalized.includes("NOT_READY") ||
-      normalized === "NOT READY" ||
-      normalized === "FAILED" ||
-      normalized === "ERROR"
-    )
-      return "is-not-ready";
-    return "is-unavailable";
-  };
-  const simulationStatus = storedStatus(comparison?.storedRun?.rawStatus);
+  const recommendationStatus = recommendationName
+    ? "Available"
+    : researchAdvisory?.loading || comparisonLoading
+      ? "Loading"
+      : "Unavailable";
+  const evaluationStatus =
+    research || comparison?.evaluation?.evaluationStatus === "READY"
+      ? "Available"
+      : recommendationStatus;
+  const storedRun = comparison?.storedRun;
+  const scenarioCount = research
+    ? Object.keys(research.scenario_evidence).length
+    : storedRun &&
+      new Set(storedRun.scenarios.map(({ scenario }) => scenario)).size;
+  const simulationAvailable =
+    research ||
+    storedRun?.status === "READY" ||
+    storedRun?.rawStatus?.trim().toUpperCase() === "COMPLETED";
+  const simulationStatus = simulationAvailable
+    ? "Available"
+    : researchAdvisory?.loading || comparisonLoading
+      ? "Loading"
+      : comparisonError || !storedRun
+        ? "Unavailable"
+        : storedRun.status === "PROVISIONAL"
+          ? "Provisional"
+          : "Not Ready";
   const statuses = [
     {
-      label: "Sales forecast",
+      label: "Sales Forecast",
       status: forecastStatus,
       icon: ChartNoAxesCombined,
       detail: forecast
-        ? `${forecast.filters.period} · ${forecast.horizon} forecast weeks`
-        : "Forecast not available",
+        ? `${forecast.filters.period} · ${forecast.products} products · ${forecast.horizon} weeks`
+        : null,
     },
     {
-      label: "Stored simulation",
+      label: "Logistics Simulation",
       status: simulationStatus,
       icon: Layers3,
-      detail: `Period: ${storedPeriod(comparison?.storedRun)}`,
-      note: comparison?.storedRun
-        ? "Stored run uses a separate workload."
-        : "Stored workload metadata unavailable.",
+      detail: [
+        research
+          ? `${research.products} evaluated products`
+          : storedRun
+            ? "Product coverage unavailable"
+            : null,
+        scenarioCount === undefined
+          ? null
+          : `${scenarioCount} distribution ${scenarioCount === 1 ? "scenario" : "scenarios"}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     },
     {
-      label: "Recommendation",
-      status: recommendationStatus,
+      label: "Scenario Evaluation",
+      status: evaluationStatus,
       icon: ClipboardCheck,
       detail: recommendationName
-        ? `${recommendationName} preferred`
-        : "Insufficient recommendation evidence",
-      note: research
-        ? "Research only · company approval not granted."
-        : recommendation?.ready
-          ? undefined
-          : "Requires final recommendation evidence.",
+        ? `${recommendationName} recommended`
+        : evaluationStatus === "Available"
+          ? "No recommendation available"
+          : null,
     },
   ];
 
@@ -147,39 +154,39 @@ function CurrentOverview() {
       <PageHeader eyebrow="" title="Overview" />
       <div className="stats overview-stats overview-summary">
         <Stat
-          label="Forecast quantity"
+          label="Forecast Quantity"
           icon={<ChartNoAxesCombined size={19} strokeWidth={1.7} />}
           value={
-            forecast ? salesQuantity(forecast.demand) : forecastUnavailable
+            forecast
+              ? isAvailable(forecast.demand)
+                ? twoDecimalQuantity(forecast.demand)
+                : "Not Available"
+              : forecastUnavailable
           }
           note={
             forecast
-              ? `${forecast.filters.period} · base-UOM quantities; units vary by product`
-              : savedForecast.error || "Forecast unavailable"
+              ? `${forecast.filters.period} · Mixed base units`
+              : "Forecast unavailable"
           }
         />
         <Stat
-          label="Forecast coverage"
+          label="Forecast Coverage"
           icon={<PackageCheck size={19} strokeWidth={1.7} />}
           value={
             forecast ? `${forecast.products} products` : forecastUnavailable
           }
           note={
             forecast
-              ? `${forecast.horizon} weeks · saved forecast coverage`
+              ? `${forecast.horizon} ${forecast.horizon === 1 ? "Week" : "Weeks"} · ${forecast.filters.period}`
               : "Forecast coverage unavailable"
           }
         />
         <Stat
-          label="Recommendation readiness"
+          label="Recommended Distribution"
           icon={<ClipboardCheck size={19} strokeWidth={1.7} />}
-          value={research ? "Research only" : recommendationStatus}
+          value={recommendationName ?? recommendationStatus}
           note={
-            research
-              ? "Weighted evaluation ready"
-              : recommendation?.ready
-                ? "Recommendation evidence available"
-                : "Requires final recommendation evidence"
+            recommendationName ? "Based on Weighted KPI Evaluation" : undefined
           }
         />
       </div>
@@ -259,96 +266,79 @@ function CurrentOverview() {
           )}
         </Card>
         <Card
-          title="Analysis Readiness"
+          title="Analysis Summary"
           className="overview-readiness overview-evidence"
         >
           <div className="overview-evidence-list">
-            {statuses.map(({ label, status, icon: Icon, detail, note }) => (
+            {statuses.map(({ label, status, icon: Icon, detail }) => (
               <div className="overview-evidence-item" key={label}>
                 <div className="overview-evidence-title">
                   <Icon size={16} aria-hidden="true" />
                   <h3>{label}</h3>
                   <strong
-                    className={`overview-readiness-status ${statusClass(status)}`}
+                    className={`overview-readiness-status ${status === "Available" ? "is-ready" : status === "Provisional" ? "is-provisional" : status === "Not Ready" ? "is-not-ready" : "is-unavailable"}`}
                   >
-                    {status
-                      .replaceAll("_", " ")
-                      .toLowerCase()
-                      .replace(/^./, (letter) => letter.toUpperCase())}
+                    {status}
                   </strong>
                 </div>
-                <p>{detail}</p>
-                {note && (
-                  <p
-                    className={
-                      label === "Recommendation" && research
-                        ? "overview-approval-note"
-                        : "overview-evidence-note"
-                    }
-                  >
-                    {note}
-                  </p>
-                )}
+                {detail && <p>{detail}</p>}
               </div>
             ))}
           </div>
-          {comparisonError && (
-            <p className="overview-evidence-note" role="status">
-              {comparisonError}
-            </p>
-          )}
-          {research && (
-            <p className="overview-research-scope">
-              Research simulation available · {research.products} physical
-              products.
-            </p>
-          )}
           <div className="overview-evidence-actions">
             <Link className="overview-text-link" to="/simulation">
-              View simulation <ArrowRight size={14} />
+              View Simulation <ArrowRight size={14} />
             </Link>
             <Link className="overview-text-link" to="/decision">
-              View recommendation evidence <ArrowRight size={14} />
+              View Recommendation <ArrowRight size={14} />
             </Link>
           </div>
         </Card>
       </div>
-      <Card
-        title="Distribution Configurations"
-        className="overview-configurations"
-      >
-        <div
-          className="overview-configuration-table"
-          role="table"
-          aria-label="Distribution configurations"
-        >
-          <div role="row">
-            <strong role="cell">
-              <i className="overview-scenario-dot centralized" />
-              Centralized
-            </strong>
-            <p role="cell">
-              Supplier <ArrowRight size={14} aria-label="to" />
-              Manila <ArrowRight size={14} aria-label="to" />
-              Customer
-            </p>
-          </div>
-          <div role="row">
-            <strong role="cell">
-              <i className="overview-scenario-dot decentralized" />
-              Decentralized
-            </strong>
-            <p role="cell">
-              Supplier <ArrowRight size={14} aria-label="to" />
-              <span>Manila &amp; regional hubs</span>
-              <ArrowRight size={14} aria-label="to" />
-              Customer
-            </p>
-          </div>
+      <Card className="overview-configurations">
+        <div className="card-heading overview-configurations-heading">
+          <h2>Distribution Configurations</h2>
+          <Link className="primary" to="/comparison">
+            View Scenario Comparison <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         </div>
-        <Link className="primary" to="/comparison">
-          View scenario comparison <ArrowRight size={16} />
-        </Link>
+        <div className="overview-flow-grid">
+          {[
+            { name: "Centralized", hub: "Manila Hub" },
+            { name: "Decentralized", hub: "Manila & Regional Hubs" },
+          ].map(({ name, hub }) => (
+            <section
+              className={`overview-flow ${name.toLowerCase()}`}
+              key={name}
+            >
+              <h3>{name}</h3>
+              <ol className="overview-flow-nodes" role="list">
+                <li>
+                  <Package size={20} strokeWidth={1.6} aria-hidden="true" />
+                  <span>Supplier</span>
+                  <ArrowRight
+                    className="overview-flow-arrow"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                </li>
+                <li>
+                  <Warehouse size={20} strokeWidth={1.6} aria-hidden="true" />
+                  <span>{hub}</span>
+                  <ArrowRight
+                    className="overview-flow-arrow"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                </li>
+                <li>
+                  <UserRound size={20} strokeWidth={1.6} aria-hidden="true" />
+                  <span>Customer</span>
+                </li>
+              </ol>
+            </section>
+          ))}
+        </div>
       </Card>
     </div>
   );
@@ -359,8 +349,8 @@ export default function Overview() {
   return params.get("source") === "legacy" ? (
     <>
       <p role="note">
-        Archived workload overview; the research evaluation is shown on the main
-        Overview.
+        Archived workload overview. See the main Overview for the current
+        evaluation.
       </p>
       <ArchivedOverview />
     </>

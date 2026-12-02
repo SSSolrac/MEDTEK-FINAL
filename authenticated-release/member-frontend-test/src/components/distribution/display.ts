@@ -13,3 +13,19 @@ export function hubName(
     ? (cityNames[value.trim().toUpperCase()] ?? value)
     : missing;
 }
+
+const regionNames = new Map([
+  ["NCR", "NCR"],
+  ["CENTRAL LUZON", "Central Luzon"],
+  ["NORTH LUZON", "North Luzon"],
+  ["SOUTH LUZON", "South Luzon"],
+  ["NORTH VISAYAS", "North Visayas"],
+  ["SOUTH VISAYAS", "South Visayas"],
+  ["MINDANAO", "Mindanao"],
+]);
+
+export function regionName(value: string | null | undefined) {
+  return value?.trim()
+    ? (regionNames.get(value.trim().toUpperCase()) ?? value)
+    : "Not Available";
+}

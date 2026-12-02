@@ -1,98 +1,153 @@
-import type { ReactNode } from "react";
 import type { ResearchAdvisoryResponse } from "../../services/api";
+import { researchComparison } from "../../services/researchEvaluation";
+import { evaluationPresentation } from "../comparison/evaluationPresentation";
 import {
-  researchComparison,
-  downloadResearchEvidence,
-} from "../../services/researchEvaluation";
-import { Download } from "lucide-react";
-import {
-  DecisionSummary,
-  DecisionRationale,
-  DecisionConditions,
-  DecisionEvidence,
-} from "./DecisionLayout";
-import { comparisonRationale } from "./presentation";
-export function ResearchDecision({
-  data,
-  evidence,
-}: {
-  data: ResearchAdvisoryResponse;
-  evidence: ReactNode;
-}) {
+  DecisionDashboard,
+  preferredLabel,
+  type StabilityCase,
+} from "./DecisionDashboard";
+
+const labels = {
+  SUPPLIER_INBOUND: "Supplier Inbound Freight",
+  CUSTOMER_DELIVERY: "Customer Delivery Freight",
+  STOCK_TRANSFER: "Stock Transfer",
+  INVENTORY_HOLDING: "Inventory Holding",
+  FACILITY_WAREHOUSE: "Facility and Warehouse",
+  LOGISTICS_LABOUR: "Logistics Payroll",
+  OTHER_LOGISTICS: "Other Facility Allowance",
+};
+
+export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
   const comparison = researchComparison(data);
-  const rationale = comparisonRationale(comparison, data);
-  const recommendation =
-    data.final_recommendation.distribution_model === "CENTRALIZED"
-      ? "Centralized"
-      : "Decentralized";
-  const cases = [
-    ...(data.research_sensitivity?.joint_assumption_corners ?? []),
-    ...(data.research_sensitivity?.one_at_a_time ?? []),
-  ];
-  const reverses = cases.some(
-    (c) =>
-      c.score.winner !== data.final_recommendation.distribution_model &&
-      c.score.winner !== "TIE",
+  const view = evaluationPresentation(comparison, data);
+  const recommendation = preferredLabel(
+    data.final_recommendation.distribution_model,
   );
-  const run = data.result.Scenario_Costs.CENTRALIZED[0];
-  const horizon = (run as typeof run & { Simulation_Horizon_Days?: number })
-    .Simulation_Horizon_Days;
+  const sensitivity = data.research_sensitivity;
+  const joint = sensitivity?.joint_assumption_corners ?? [];
+  const cases: StabilityCase[] = joint.map(({ score }, index) => ({
+    label:
+      ["Combined Low", "Combined High"][index] ??
+      `Combined Condition ${index + 1}`,
+    scores: [score.centralized, score.decentralized],
+    preferred: score.winner,
+  }));
+  const costs = [
+    data.result.Scenario_Costs.CENTRALIZED[0],
+    data.result.Scenario_Costs.PROPOSED_DECENTRALIZED_SUPPLIER_DIRECT_TO_HUB[0],
+  ];
+  const components = Object.entries(labels).map(([key, label]) => ({
+    label,
+    values: costs.map(
+      (cost) =>
+        cost?.Conditional_Cost_Components[key] ??
+        (key === "STOCK_TRANSFER" && cost ? ("Not applicable" as const) : null),
+    ),
+  }));
+  const individual = sensitivity?.one_at_a_time ?? [];
+  const reversals = individual.filter(({ score }) => {
+    const model = preferredLabel(score.winner);
+    return (
+      (model === "Centralized" || model === "Decentralized") &&
+      model !== recommendation
+    );
+  }).length;
+
+  function exportDecision() {
+    const rows = [
+      [
+        "Section",
+        "Item",
+        "Centralized",
+        "Decentralized",
+        "Unit",
+        "Preferred Model",
+      ],
+      [
+        "Recommendation",
+        "Baseline",
+        ...view.scores,
+        "Score / 100",
+        recommendation,
+      ],
+      ...components.map(({ label, values }) => [
+        "Simulated Cost",
+        label,
+        ...values,
+        "PHP",
+        null,
+      ]),
+      [
+        "Simulated Cost",
+        "Total Logistics Cost",
+        ...costs.map((cost) => cost?.Conditional_Total_Logistics_Cost),
+        "PHP",
+        null,
+      ],
+      ...cases.map(({ label, scores, preferred }) => [
+        "Combined Sensitivity",
+        label,
+        ...scores,
+        "Score / 100",
+        preferredLabel(preferred),
+      ]),
+      ...joint.map((entry, index) => [
+        "Combined Cost",
+        cases[index].label,
+        entry.centralized_TLC_php,
+        entry.decentralized_TLC_php,
+        "PHP",
+        null,
+      ]),
+      ...individual.map(({ name, score }) => [
+        "Individual Sensitivity",
+        name,
+        score.centralized,
+        score.decentralized,
+        "Score / 100",
+        preferredLabel(score.winner),
+      ]),
+    ];
+    const csv = rows
+      .map((row) =>
+        row
+          .map((value) => {
+            if (value == null) return "";
+            const text =
+              typeof value === "string" && /^\s*[=+@-]/.test(value)
+                ? "'" + value
+                : String(value);
+            return /[",\r\n]/.test(text)
+              ? '"' + text.replaceAll('"', '""') + '"'
+              : text;
+          })
+          .join(","),
+      )
+      .join("\r\n");
+    const url = URL.createObjectURL(
+      new Blob(["\uFEFF", csv, "\r\n"], { type: "text/csv;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "medtek-decision-summary.csv";
+    try {
+      link.click();
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
   return (
-    <div className="decision-results research-decision-results">
-      <DecisionSummary
-        recommendation={`${recommendation} Recommended`}
-        status="Ready · Research only"
-        scope={`${data.products} modeled products${typeof horizon === "number" ? ` · ${horizon} days` : ""} · Fixed paired workload`}
-        approval={
-          data.official_approval_status === "NOT_GRANTED"
-            ? "Not granted"
-            : data.official_approval_status
-        }
-      />
-      <div className="decision-main-grid">
-        <DecisionRationale {...rationale} />
-        <DecisionConditions
-          items={[
-            {
-              label: "Company approval",
-              status: "Not granted",
-              detail: "The research result does not authorize adoption.",
-            },
-            {
-              label: "Cost and capacity assumptions",
-              status: "Review required",
-              detail:
-                "Modeled proxies; not observed company costs or staffing.",
-            },
-            {
-              label: "Sensitivity",
-              status: cases.length
-                ? reverses
-                  ? "Preference can reverse"
-                  : "Supplied cases available"
-                : "Not supplied",
-              detail: reverses
-                ? "Combined or individual assumption changes can alter the preference."
-                : "Review the documented assumption range before adoption.",
-            },
-          ]}
-        />
-      </div>
-      <DecisionEvidence>
-        <div className="decision-evidence-toolbar">
-          <span>
-            Research evaluation · {data.scope} · {data.evaluation_status}
-          </span>
-          <button
-            className="secondary"
-            onClick={() => downloadResearchEvidence(data)}
-          >
-            <Download size={14} />
-            Download research evaluation
-          </button>
-        </div>
-        {evidence}
-      </DecisionEvidence>
-    </div>
+    <DecisionDashboard
+      comparison={comparison}
+      recommendation={recommendation}
+      products={data.products}
+      horizon={view.horizonDays}
+      scores={view.scores}
+      cases={cases}
+      components={components}
+      individualReversals={reversals}
+      onExport={exportDecision}
+    />
   );
 }

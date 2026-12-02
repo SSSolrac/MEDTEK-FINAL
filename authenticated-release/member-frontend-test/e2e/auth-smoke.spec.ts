@@ -233,7 +233,7 @@ test("unavailable staging sources fail closed with an accurate status", async ({
     ]);
   });
   const expected =
-    "Staging unavailable: the verified package is marked PENDING and has not passed authenticated release acceptance.";
+    "The revised forecast package is pending review.";
   expect(errors).toEqual([expected, expected]);
 });
 
@@ -296,19 +296,20 @@ test("Overview renders saved forecast values while revised staging is pending", 
 
   await page.goto("/");
 
-  await expect(page.getByText("Forecast quantity")).toBeVisible();
-  await expect(page.getByText("1,234", { exact: true })).toBeVisible();
+  await expect(page.getByText("Forecast Quantity")).toBeVisible();
+  await expect(page.getByText("1,234.00", { exact: true })).toBeVisible();
   await expect(page.getByText("17 products", { exact: true })).toBeVisible();
   await expect(page.getByText("Forecast period: 2026")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Analysis Summary" })).toBeVisible();
+  await expect(page.locator(".stat").filter({ hasText: "Recommended Distribution" })).toContainText("Unavailable");
   await expect(page.getByText(/staging unavailable/i)).toHaveCount(0);
 
   await page.getByRole("link", { name: /View forecast/i }).click();
   await expect(page).toHaveURL(/\/forecast$/);
-  await expect(
-    page.getByText(/separate revised-staging package remains unavailable/i),
-  ).toBeVisible();
-  await expect(page.getByText("Forecasted Sales").first()).toBeVisible();
-  await expect(page.getByText("1,234", { exact: true })).toBeVisible();
+  await expect(page.getByText("Forecast Quantity").first()).toBeVisible();
+  await expect(page.getByText("1,234.00", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Forecast Period")).toHaveCount(0);
+  await expect(page.locator(".page-header .saved-forecast-period")).toHaveText("2026 Forecast");
 });
 
 test("Decision Support skips the exploratory fallback when verified research is ready", async ({
@@ -389,7 +390,7 @@ test("Decision Support skips the exploratory fallback when verified research is 
     }),
   );
   await page.route("**/api/forecasts?*", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) }),
+    route.fulfill({ status: 200, contentType: "application/json", body: "null" }),
   );
   await page.route("**/api/simulation/runs/latest", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "null" }),
@@ -401,8 +402,15 @@ test("Decision Support skips the exploratory fallback when verified research is 
     exploratoryRequests += 1;
     await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
   });
+  await page.goto("/");
+  const recommendation = page.locator(".stat").filter({ hasText: "Recommended Distribution" });
+  await expect(recommendation).toContainText("Centralized");
+  await expect(recommendation).toContainText("Based on Weighted KPI Evaluation");
+  await expect(page.getByText("476 evaluated products · 2 distribution scenarios")).toBeVisible();
+
   await page.goto("/decision");
-  await expect(page.getByText("Centralized Recommended")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recommended Distribution Model" })).toBeVisible();
+  await expect(page.locator(".decision-model")).toHaveText("Centralized");
   expect(exploratoryRequests).toBe(0);
 });
 
@@ -450,7 +458,7 @@ test("Decision Support clearly disables exploratory results when saved advisory 
 
   await page.goto("/decision");
   await expect(
-    page.getByText(/exploratory comparison is not included in this authenticated release/i),
+    page.getByText("Weighted KPI evaluation unavailable."),
   ).toBeVisible();
   expect(exploratoryRequests).toBe(0);
 });

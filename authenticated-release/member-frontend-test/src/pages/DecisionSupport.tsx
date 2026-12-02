@@ -1,7 +1,7 @@
-import { Card, NoResults, PageHeader, State } from "../components/ui";
+import { NoResults, PageHeader, State } from "../components/ui";
 import { useAnalysisContext, useResource } from "../services/state";
 import { simulationService } from "../services/api";
-import ScenarioAResearchRecommendation from "../components/ScenarioAResearchRecommendation";
+import { ResearchDecision } from "../components/decision/ResearchDecision";
 import { StoredDecision } from "../components/decision/StoredDecision";
 import "../styles/decision-support.css";
 
@@ -19,31 +19,25 @@ export default function DecisionSupport() {
     <div className="decision-support-page decision-dashboard">
       <PageHeader eyebrow="" title="Decision Support" />
       {researchAdvisory.data ? (
-        <ScenarioAResearchRecommendation data={researchAdvisory.data} />
+        <ResearchDecision data={researchAdvisory.data} />
       ) : researchAdvisory.loading ? (
         <State loading />
       ) : (
         <>
-          <p className="research-evaluation-notice" role="status">
-            Research evaluation unavailable. The exploratory comparison is not
-            included in this authenticated release; only saved research results
-            are shown.
-            {researchAdvisory.error && (
-              <button
-                type="button"
-                className="text-link"
-                onClick={researchAdvisory.retry}
-              >
-                Retry research evaluation
-              </button>
-            )}
-          </p>
-          <Card title="Exploratory comparison unavailable">
-            <p>
-              This proposal is not served by the approved saved-research API.
-              It is not calculated or presented as a MedTek result.
+          {!comparisonLoading && (!comparison || researchAdvisory.error) && (
+            <p className="research-evaluation-notice" role="status">
+              {!comparison && "Weighted KPI evaluation unavailable."}
+              {researchAdvisory.error && (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={researchAdvisory.retry}
+                >
+                  Retry evaluation
+                </button>
+              )}
             </p>
-          </Card>
+          )}
           {comparisonLoading || comparisonError ? (
             <State
               loading={comparisonLoading}

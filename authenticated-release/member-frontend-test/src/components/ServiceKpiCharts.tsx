@@ -20,7 +20,7 @@ const percentageMetrics = [
   { key: "productAvailability", label: "Product Availability ↑" },
   { key: "stockoutEventRate", label: "Stockout Event Rate ↓" },
 ];
-const leadTimeMetrics = [{ key: "leadTime", label: "Lead time ↓" }];
+const leadTimeMetrics = [{ key: "leadTime", label: "Lead Time ↓" }];
 
 const twoDecimals = (amount: number) =>
   amount.toLocaleString("en-PH", {
@@ -286,7 +286,7 @@ export function ServiceKpiCharts({ comparison }: { comparison: Comparison }) {
 export function LeadTimeChart({ comparison }: { comparison: Comparison }) {
   return (
     <Card
-      title="Lead time · days"
+      title="Lead Time · Days"
       subtitle="↓ Lower is better"
       className="comparison-lead-card"
     >
@@ -338,7 +338,7 @@ export function SimulationServiceChart({
   );
   return (
     <Card
-      title="Service performance"
+      title="Service Performance"
       subtitle="Service and capacity · %"
       className="simulation-service-summary"
     >

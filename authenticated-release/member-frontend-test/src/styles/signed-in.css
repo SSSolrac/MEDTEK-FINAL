@@ -121,7 +121,6 @@
     .comparison-dashboard,
     .decision-dashboard,
     .historical-dashboard,
-    .data-assumptions-page,
     .management-dashboard
   ) {
   padding-top: 0;
@@ -165,8 +164,7 @@
   :is(
     .simulation-overview,
     .comparison-result,
-    .decision-summary,
-    .assumptions-context
+    .decision-summary
   ) {
   padding: 16px 20px;
 }
@@ -345,11 +343,6 @@
 }
 .app .main-shell > main .overview-scenario-dot.decentralized {
   background: #c49a31;
-}
-.app .main-shell > main .simulation-research-status .run-state {
-  background: var(--ui-subtle);
-  color: var(--ui-heading);
-  border-color: var(--ui-border);
 }
 .app footer {
   border-color: var(--ui-border);

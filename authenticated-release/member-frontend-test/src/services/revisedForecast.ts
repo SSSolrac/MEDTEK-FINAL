@@ -176,7 +176,7 @@ function packageDecline(pkg: UnknownRecord, key: RevisedScenarioKey): number {
 }
 
 function assertPackage(pkg: UnknownRecord, key: RevisedScenarioKey) {
-  const label = key === "baseline" ? "Research forecast" : "Archived forecast evidence";
+  const label = key === "baseline" ? "Baseline Forecast" : "Archived forecast evidence";
   const stats = asRecord(pkg.statistics);
   const id = text(pkg.package_id);
   const expectedProducts = numeric(stats?.products);

@@ -19,6 +19,7 @@ import {
   historicalCount,
   historicalQuantity,
   monthLabel,
+  productCategoryLabel,
 } from "../../utils/historicalPresentation";
 import { isAvailable } from "../../utils/format";
 import {
@@ -78,7 +79,7 @@ function SalesTooltip({
       </strong>
       <dl>
         <div>
-          <dt>Sales quantity · base UOM</dt>
+          <dt>Sales Quantity · Mixed Base Units</dt>
           <dd>
             {isAvailable(value)
               ? `${row.year ? value.toLocaleString("en-PH", { maximumFractionDigits: 2 }) : exactQuantity(value)} units`
@@ -88,7 +89,7 @@ function SalesTooltip({
       </dl>
       <p>
         {row.year === 2025
-          ? "2025 reference · cleaned calendar-month sales, separate from modeled SKU-week quantities."
+          ? "2025 historical reference"
           : (row.kind ??
             row.evidence ??
             "Historical sales · reference records")}
@@ -119,13 +120,13 @@ export function AnnualSalesChart({ rows }: { rows: RevisedAnnualRow[] }) {
   const points = annualDisplayRows(rows);
   return (
     <>
-      <div className="history-chart-legend">
-        {axis.cropped && (
+      {axis.cropped && (
+        <div className="history-chart-legend">
           <small>
             Y-axis starts at {quantityTick(axis.domain[0], axis.step)}
           </small>
-        )}
-      </div>
+        </div>
+      )}
       <div
         className="chart history-primary-chart"
         role="img"
@@ -177,7 +178,7 @@ export function AnnualSalesChart({ rows }: { rows: RevisedAnnualRow[] }) {
             <Tooltip content={<SalesTooltip />} />
             <Line
               dataKey="quantity"
-              name="Annual sales quantity"
+              name="Annual Sales Quantity"
               type="linear"
               stroke="var(--color-navy)"
               strokeWidth={forecastChartStyle.weight}
@@ -204,7 +205,7 @@ export function ReferenceSalesChart({ data }: { data: Historical }) {
       <div className="history-chart-legend">
         <span>
           <i className="reference" />
-          Historical sales
+          Historical Sales
         </span>
         {axis.cropped && (
           <small>
@@ -255,7 +256,7 @@ export function ReferenceSalesChart({ data }: { data: Historical }) {
             <Tooltip content={<SalesTooltip />} />
             <Line
               dataKey="sales"
-              name="Historical sales"
+              name="Historical Sales"
               type="linear"
               stroke={forecastChartStyle.historical}
               strokeWidth={forecastChartStyle.weight}
@@ -276,18 +277,18 @@ function RankingTooltip({
 }: {
   active?: boolean;
   payload?: readonly {
-    payload: { name: string; units: number | null; recordCount: number };
+    payload: { label: string; units: number | null; recordCount: number };
   }[];
 }) {
   const row = payload?.[0]?.payload;
   if (!active || !row) return null;
   return (
     <div className="historical-tooltip">
-      <strong>{row.name}</strong>
+      <strong>{row.label}</strong>
       <p>
         {row.units === null
           ? "Not available"
-          : `${exactQuantity(row.units)} base-UOM units`}
+          : `${exactQuantity(row.units)} mixed base units`}
       </p>
       <p>
         {historicalCount(row.recordCount)} eligible records · full reference
@@ -338,10 +339,11 @@ export function ReferenceRanking({
     .map((row) => ({
       ...row,
       units: isAvailable(row.units) ? row.units : null,
-      label:
-        region && row.name.toUpperCase() === "INTERCO"
+      label: region
+        ? row.name.toUpperCase() === "INTERCO"
           ? "INTERCO (non-geographic)"
-          : row.name,
+          : row.name
+        : productCategoryLabel(row.name),
     }))
     .sort((a, b) => (b.units ?? -Infinity) - (a.units ?? -Infinity));
   const maximum = Math.max(0, ...sorted.map((r) => r.units ?? 0));
@@ -377,7 +379,7 @@ export function ReferenceRanking({
               tickFormatter={(n) => quantityTick(n, maximum / 4 || 1)}
               minTickGap={24}
               label={{
-                value: "Base-UOM quantity",
+                value: "Quantity · mixed base units",
                 position: "insideBottom",
                 offset: -4,
                 fontSize: 11,
@@ -418,14 +420,14 @@ export function ReferenceRanking({
         </ResponsiveContainer>
       </div>
       <details className="history-exact-values">
-        <summary>Exact values &amp; record counts</summary>
+        <summary>Exact Values &amp; Record Counts</summary>
         <div className="history-table-scroll">
           <table>
             <thead>
               <tr>
-                <th>{region ? "Customer region" : "Product category"}</th>
+                <th>{region ? "Customer Region" : "Product Category"}</th>
                 <th>Quantity</th>
-                <th>Eligible records</th>
+                <th>Eligible Records</th>
               </tr>
             </thead>
             <tbody>

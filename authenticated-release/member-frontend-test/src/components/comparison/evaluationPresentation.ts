@@ -211,59 +211,53 @@ export function weightingProfileLabel(
     research &&
     profile === "SCENARIO_A_COSTED476_FIXED_REFERENCE_PROPOSAL_V1_USER_RESEARCH"
   )
-    return "Fixed research weights";
-  if (profile === "MANUSCRIPT_WEIGHTED_V1") return "Manuscript weights";
-  return research ? "Research weights" : "Current evaluation weights";
+    return "Evaluation weights";
+  if (profile === "MANUSCRIPT_WEIGHTED_V1") return "Evaluation weights";
+  return research ? "Evaluation weights" : "Current evaluation weights";
 }
 export const missingEvidenceLabel = (policy: string | null) =>
   policy === "REQUIRE_ALL_SEVEN_NO_REWEIGHTING"
     ? "All seven KPIs required; weights are not redistributed."
     : (policy ?? "Not supplied");
 
-/** Describe a unique leading contribution only when the supplied scores reconcile. */
+// Match the three-decimal display without rounding a nonzero gap to a tie.
+export const scoreMagnitude = (difference: number) =>
+  Math.abs(difference) < 0.0005 && difference !== 0
+    ? "<0.001"
+    : scoreNumber(Math.abs(difference));
+
+export const contributionDifference = (row: ComparisonCriterion) =>
+  row.values[1].contribution! - row.values[0].contribution!;
+
 export function scoreGapExplanation(
   view: Pick<
     ReturnType<typeof evaluationPresentation>,
     "ranked" | "gap" | "contributionsReady" | "rows"
   >,
 ) {
-  if (
-    !view.ranked ||
-    !view.contributionsReady ||
-    view.gap === null ||
-    view.gap === 0 ||
-    !view.rows.length
-  )
+  if (!view.ranked || !view.contributionsReady || view.gap === null)
     return null;
-  if (
-    view.rows.some((row) =>
-      row.values.some(
-        (value) => value.contribution === null || value.status !== "READY",
-      ),
-    )
-  )
-    return null;
+
   const deltas = view.rows.map((row) => ({
     row,
-    delta: row.values[1].contribution! - row.values[0].contribution!,
+    delta: contributionDifference(row),
   }));
   const total = deltas.reduce((sum, item) => sum + item.delta, 0);
-  // Each displayed contribution difference and the gap round to three decimals.
-  if (Math.abs(total - view.gap) > 0.0005 * (deltas.length + 1)) return null;
-  const ordered = [...deltas].sort(
-    (a, b) => Math.abs(b.delta) - Math.abs(a.delta),
-  );
-  const largest = ordered[0];
-  if (
-    largest.delta * view.gap <= 0 ||
-    (ordered[1] && Math.abs(largest.delta) === Math.abs(ordered[1].delta))
-  )
-    return null;
-  const label =
-    largest.row.code === "TOTAL_LOGISTICS_COST"
-      ? "Logistics cost"
-      : largest.row.label;
-  const lead =
-    Math.abs(view.gap) < 0.0005 ? "<0.001" : scoreNumber(Math.abs(view.gap));
-  return `${label} was the largest driver of ${view.gap < 0 ? "Centralized" : "Decentralized"}’s ${lead}-point lead.`;
+  // Stored contributions and totals are independently persisted to 10 decimal places.
+  if (Math.abs(total - view.gap) > (deltas.length + 1) * 1e-10) return null;
+
+  const maximum = Math.max(...deltas.map(({ delta }) => Math.abs(delta)));
+  if (maximum === 0) return null;
+  const largest = deltas.filter(({ delta }) => Math.abs(delta) === maximum);
+  const label = ({ row }: (typeof largest)[number]) =>
+    row.code === "TOTAL_LOGISTICS_COST" ? "Logistics cost" : row.label;
+  if (largest.length > 1) {
+    return `${largest.map(label).join(", ")} share the largest absolute difference.`;
+  }
+  const driver = largest[0];
+  const criterion = label(driver);
+  const lead = view.gap < 0 ? "Centralized" : "Decentralized";
+  if (view.gap === 0)
+    return `${criterion} has the largest difference in an overall tie.`;
+  return `${criterion} ${driver.delta * view.gap > 0 ? "drives" : "offsets"} ${lead}’s ${scoreMagnitude(view.gap)}-point lead.`;
 }

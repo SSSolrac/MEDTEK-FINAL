@@ -1,132 +1,168 @@
-import type { Comparison, KPI, Scenario } from "../types";
+import type { Comparison, KPI } from "../types";
+import type { ResearchAdvisoryResponse } from "../services/api";
 import { analyticalNumber, isAvailable } from "../utils/format";
-import {
-  scenarioMetric,
-  scenarios,
-  totalLogisticsCost,
-} from "../utils/logistics";
+import { scenarios } from "../utils/logistics";
+import { simulationDisplayRows } from "../utils/simulationPresentation";
 
-const groups = [
-  { label: "Total Logistics Cost", key: "cost", unit: "PHP" },
-  { label: "Delivery Service Level / OTIF", key: "service", unit: "%" },
-  { label: "Delivery Lead Time", key: "leadTime", unit: "days" },
-  { label: "Stockout Occurrence", key: "stockoutOccurrence", unit: "count" },
-  { label: "Order Fulfillment Rate", key: "orderFulfillmentRate", unit: "%" },
-  { label: "Product Availability", key: "productAvailability", unit: "%" },
-  { label: "Resource Utilization", key: "resourceUtilization", unit: "%" },
-];
-const displayOrder = [
-  "service",
-  "orderFulfillmentRate",
-  "productAvailability",
-  "stockoutOccurrence",
-  "leadTime",
-  "resourceUtilization",
-  "cost",
-];
 const twoDecimals = (n: number) =>
   new Intl.NumberFormat("en-PH", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n);
-const metricFor = (comparison: Comparison, key: string, scenario: Scenario) =>
-  key === "cost"
-    ? totalLogisticsCost(comparison, scenario)
-    : scenarioMetric(
-        comparison.kpis.find((kpi) => kpi.key === key),
-        scenario,
-      );
 const formatted = (amount: number, unit: KPI["unit"]) =>
   unit === "peso"
     ? `₱${twoDecimals(amount)}`
     : `${unit === "percent" || unit === "days" ? twoDecimals(amount) : analyticalNumber(amount)}${unit === "percent" ? "%" : unit === "days" ? " days" : ""}`;
 
 export function SimulationKpis({ comparison }: { comparison: Comparison }) {
-  const research = comparison.id.startsWith("research-advisory:");
-  const keys = displayOrder.flatMap((key) =>
-    key === "stockoutOccurrence" &&
-    comparison.kpis.some((k) => k.key === "stockoutEventRate")
-      ? ["stockoutEventRate", key]
-      : [key],
-  );
+  const { primary } = simulationDisplayRows(comparison);
   return (
     <div className="simulation-table-wrap">
       <table className="simulation-results-table">
         <thead>
           <tr>
             <th scope="col">Metric</th>
-            {scenarios.map((s) => (
-              <th scope="col" key={s}>
-                <i className={s.toLowerCase()} />
-                {s}
+            {scenarios.map((scenario) => (
+              <th scope="col" key={scenario}>
+                <i className={scenario.toLowerCase()} aria-hidden="true" />
+                {scenario}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {keys.map((key) => {
-            const kpi = comparison.kpis.find((k) => k.key === key);
-            const unit = kpi?.unit ?? (key === "cost" ? "peso" : "count");
-            const label =
-              key === "stockoutEventRate"
-                ? "Stockout event rate"
-                : key === "stockoutOccurrence" &&
-                    keys.includes("stockoutEventRate")
-                  ? research
-                    ? "Raw stockout residuals"
-                    : "Stockout Occurrence"
-                  : groups.find((g) => g.key === key)!.label;
-            const note =
-              key === "stockoutEventRate"
-                ? "Tolerance-adjusted"
-                : key === "stockoutOccurrence" &&
-                    keys.includes("stockoutEventRate")
-                  ? research
-                    ? "Diagnostic count · not the adjusted rate"
-                    : "Raw count · not the adjusted rate"
-                  : key === "resourceUtilization"
-                    ? "Modeled capacity"
-                    : unit === "count"
-                      ? "Count"
-                      : null;
-            return (
-              <tr key={key} aria-label={label}>
-                <th scope="row">
-                  {label}
-                  {note && <small>{note}</small>}
+          {primary.map(({ key, label, unit, basis, values }) => (
+            <tr key={key}>
+              <th scope="row">
+                {label}
+                {basis && (
+                  <span className="simulation-measurement-basis">
+                    . {basis}.
+                  </span>
+                )}
+              </th>
+              {values.map(({ amount, status }, index) => {
+                const display =
+                  amount === null ? null : formatted(amount, unit);
+                return (
+                  <td key={scenarios[index]} title={display ?? undefined}>
+                    {display ?? (
+                      <span className="simulation-missing-value">
+                        {status === "PROVISIONAL"
+                          ? "Provisional"
+                          : status === "NOT_READY"
+                            ? "Not ready"
+                            : "Not available"}
+                      </span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type OrderDiagnostics = NonNullable<
+  ResearchAdvisoryResponse["result"]["Decision_Evidence"]
+>["Order_Diagnostics"];
+
+export function StockoutRateBreakdown({
+  diagnostics,
+}: {
+  diagnostics?: OrderDiagnostics;
+}) {
+  const evidence = [
+    diagnostics?.CENTRALIZED,
+    diagnostics?.PROPOSED_DECENTRALIZED_SUPPLIER_DIRECT_TO_HUB,
+  ];
+  if (!evidence.some(Boolean)) return null;
+
+  const rows = [
+    {
+      label: "Total Orders",
+      key: "Logical_Order_Denominator",
+      unit: "count",
+    },
+    {
+      label: "Raw Stockout Flags",
+      key: "Stockout_Logical_Count",
+      unit: "count",
+    },
+    {
+      label: "Raw Stockout Rate",
+      key: "Raw_Stockout_Logical_Rate",
+      unit: "percent",
+    },
+    {
+      label: "Orders Above Tolerance",
+      key: "Tolerance_Adjusted_Stockout_Count",
+      unit: "count",
+    },
+    {
+      label: "Adjusted Stockout Rate",
+      key: "Stockout_Logical_Rate",
+      unit: "percent",
+    },
+  ] as const;
+  const tolerance = evidence.map(
+    (entry) => entry?.Stockout_Logical_Rate_Tolerance,
+  );
+  const sharedTolerance =
+    isAvailable(tolerance[0]) && tolerance[0] === tolerance[1]
+      ? tolerance[0]
+      : null;
+
+  return (
+    <details className="simulation-stockout-breakdown">
+      <summary>Stockout Rate Breakdown</summary>
+      <div className="simulation-table-wrap">
+        <table
+          className="simulation-results-table"
+          aria-label="Stockout Rate Breakdown"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Measure</th>
+              {scenarios.map((scenario) => (
+                <th key={scenario} scope="col">
+                  {scenario}
                 </th>
-                {scenarios.map((scenario) => {
-                  const metric = metricFor(comparison, key, scenario);
-                  const ready =
-                    metric.status === "READY" && isAvailable(metric.amount);
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ label, key, unit }) => (
+              <tr key={key}>
+                <th scope="row">{label}</th>
+                {evidence.map((entry, index) => {
+                  const value = entry?.[key];
                   return (
-                    <td
-                      key={scenario}
-                      title={
-                        ready
-                          ? String(metric.amount)
-                          : (metric.status ?? "Not supplied")
-                      }
-                    >
-                      {ready ? (
-                        formatted(metric.amount as number, unit)
-                      ) : (
-                        <span className="simulation-missing-value">
-                          {metric.status === "PROVISIONAL"
-                            ? "Provisional"
-                            : metric.status === "NOT_READY"
-                              ? "Not ready"
-                              : "Not available"}
-                        </span>
-                      )}
+                    <td key={scenarios[index]}>
+                      {isAvailable(value)
+                        ? formatted(value, unit)
+                        : "Not available"}
                     </td>
                   );
                 })}
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sharedTolerance !== null && (
+        <p>
+          Stockout threshold:{" "}
+          {sharedTolerance.toLocaleString("en-PH", {
+            useGrouping: false,
+            maximumSignificantDigits: 21,
+          })}{" "}
+          base units per order.
+        </p>
+      )}
+    </details>
   );
 }

@@ -88,7 +88,7 @@ export function ReferenceWeightChart({ comparison }: { comparison: Comparison })
       {referenceWeights.length ? <div
         className="chart"
         role="img"
-        aria-label="Backend scoring rule KPI weights"
+        aria-label="Evaluation weights by KPI"
         style={{ height: 280 }}
       >
         <ResponsiveContainer width="100%" height="100%">
@@ -122,9 +122,9 @@ export function ReferenceWeightChart({ comparison }: { comparison: Comparison })
             <Tooltip formatter={(n) => `${n}%`} />
           </PieChart>
         </ResponsiveContainer>
-      </div> : <p className="decision-unavailable">Backend scoring weights are unavailable.</p>}
+      </div> : <p className="decision-unavailable">Evaluation weights are unavailable.</p>}
       <p className="weight-reference-caption">
-        {comparison.evaluation?.scoringRule.provenance ?? "Backend scoring rule"}
+        {comparison.evaluation?.scoringRule.provenance ?? "Evaluation scoring rule"}
       </p>
       <ul className="decision-accessible-values weight-reference-legend">
         {referenceWeights.map((item) => (
@@ -196,7 +196,7 @@ export function CostServiceEvaluation({
       <div
         className="chart"
         role="img"
-        aria-label="Backend weighted KPI contributions by scenario"
+        aria-label="Weighted KPI contributions by scenario"
         style={{ height: 390 }}
       >
         <ResponsiveContainer width="100%" height="100%">

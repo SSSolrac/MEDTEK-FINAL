@@ -18,8 +18,6 @@ const number = (n: number, digits = 2) =>
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
-const exact = (n: number) =>
-  n.toLocaleString("en-PH", { maximumSignificantDigits: 21 });
 const readyValue = (metric: { status?: string; amount: unknown }) =>
   metric.status === "READY" && isAvailable(metric.amount)
     ? metric.amount
@@ -112,7 +110,7 @@ export function SimulationServiceComparison({
   return (
     <>
       <Card
-        title="Service comparison"
+        title="Service Comparison"
         className="simulation-service-differences"
       >
         <p className="simulation-delta-label">OTIF (on time, in full)</p>
@@ -152,7 +150,7 @@ export function SimulationServiceComparison({
               const description =
                 delta === null
                   ? `${label}: difference unavailable; both scenario values are required.`
-                  : `${label}: ${exact(values[0]!)}% Centralized; ${exact(values[1]!)}% Decentralized; difference ${exact(delta)} percentage points.`;
+                  : `${label}: ${number(values[0]!)}% Centralized; ${number(values[1]!)}% Decentralized; difference ${number(delta)} percentage points.`;
               return (
                 <g
                   key={label}
@@ -255,7 +253,7 @@ export function SimulationServiceComparison({
           )}
         </div>
       </Card>
-      <Card title="Cost and delivery speed" className="simulation-cost-lead">
+      <Card title="Cost & Delivery Speed" className="simulation-cost-lead">
         <div className="simulation-chart-frame">
           <svg
             viewBox="0 0 360 194"
@@ -307,7 +305,7 @@ export function SimulationServiceComparison({
                     const description =
                       value === null
                         ? `${scenario}: ${label} unavailable.`
-                        : `${scenario}: ${label} ${unit === "days" ? exact(value) + " days" : "₱" + exact(value)}.`;
+                        : `${scenario}: ${label} ${unit === "days" ? number(value) + " days" : "₱" + number(value)}.`;
                     return (
                       <g
                         key={scenario}

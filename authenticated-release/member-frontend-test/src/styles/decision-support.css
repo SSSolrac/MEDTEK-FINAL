@@ -1,5 +1,5 @@
 .main-shell:has(.decision-dashboard) {
-  background: #f8f7f3;
+  background: var(--color-background);
 }
 .decision-support-page.decision-dashboard {
   --scenario-centralized: #142d50;
@@ -79,18 +79,6 @@
   font-size: 12px;
   color: var(--color-text-secondary);
   line-height: 1.5;
-}
-.decision-dashboard .decision-approval {
-  display: flex;
-  gap: 10px;
-  font-size: 12px;
-  align-items: center;
-  color: var(--color-text-secondary);
-}
-.decision-dashboard .decision-approval strong {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-warning-text);
 }
 .decision-dashboard .decision-main-grid {
   display: grid;
@@ -303,4 +291,242 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.decision-dashboard .decision-final {
+  gap: 16px;
+}
+.app .main-shell > main .decision-final .card {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 18px;
+}
+.app .main-shell > main:has(> .decision-dashboard) {
+  padding-block: 16px;
+}
+.app .main-shell:has(> main > .decision-dashboard) > footer {
+  padding-block: 8px;
+}
+.app .main-shell > main .decision-final .card-heading {
+  margin-bottom: 7px;
+}
+.decision-dashboard .decision-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  align-items: center;
+  gap: 20px;
+}
+.decision-hero h2,
+.decision-hero p,
+.decision-final .decision-muted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.decision-model {
+  display: block;
+  margin: 2px 0 5px;
+  font-size: clamp(21px, 2.5vw, 32px);
+  line-height: 1.2;
+}
+.decision-hero-scores,
+.decision-metrics dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.decision-hero-scores > div {
+  padding-left: 14px;
+  border-left: 1px solid var(--color-border);
+}
+.decision-final dt,
+.decision-final small {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.decision-final dd {
+  margin: 3px 0 0;
+  color: var(--color-navy);
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.decision-dashboard .decision-final .decision-main-grid {
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  align-items: stretch;
+  gap: 16px;
+}
+.decision-final .decision-metrics {
+  display: flex;
+  flex-direction: column;
+}
+.decision-metrics dl {
+  flex: 1;
+  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-block: 12px;
+}
+.decision-metrics dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-navy);
+}
+.decision-metrics dl > div:nth-child(2) svg {
+  color: var(--ui-gold-ink, #93701c);
+}
+.decision-stability-table {
+  padding-top: 3px;
+  overflow-x: auto;
+}
+.decision-stability-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.app .main-shell > main .decision-stability-table :is(th, td) {
+  padding: 7px;
+  text-align: right;
+  border-bottom: 1px solid var(--color-border);
+}
+.app .main-shell > main .decision-stability-table tr > :first-child {
+  text-align: left;
+}
+.decision-stability-table + .decision-muted {
+  margin-top: 8px;
+}
+.decision-chart-meta,
+.decision-legend,
+.decision-final-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.decision-chart-meta {
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.decision-legend > span::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  background: var(--decision-series);
+}
+.decision-final [data-scenario="0"] {
+  --decision-series: var(--scenario-centralized);
+}
+.decision-final [data-scenario="1"] {
+  --decision-series: var(--scenario-decentralized);
+}
+[data-theme="dark"] .decision-dashboard .decision-final [data-scenario="0"] {
+  --decision-series: #789bc7;
+}
+.decision-cost-plot {
+  --decision-component-width: clamp(98px, 23%, 180px);
+  --decision-plot-gap: 10px;
+  --decision-label-gutter: 56px;
+  position: relative;
+  display: grid;
+  gap: 5px;
+}
+.decision-cost-row {
+  display: grid;
+  grid-template-columns: var(--decision-component-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--decision-plot-gap);
+  font-size: 12px;
+}
+.decision-cost-grid {
+  position: absolute;
+  inset: 0 var(--decision-label-gutter) 20px calc(var(--decision-component-width) + var(--decision-plot-gap));
+  pointer-events: none;
+}
+.decision-cost-grid i {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px dashed var(--color-border);
+}
+.decision-cost-grid i:first-child {
+  border-left-style: solid;
+}
+.decision-cost-bars {
+  display: grid;
+  gap: 2px;
+  margin-right: var(--decision-label-gutter);
+}
+.decision-cost-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 15px;
+}
+.decision-cost-bar i {
+  display: block;
+  width: var(--bar-end);
+  height: 8px;
+  background: var(--decision-series);
+}
+.decision-cost-zero::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--decision-series);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+.decision-cost-status {
+  padding-left: 5px;
+}
+.decision-cost-tooltip {
+  display: none;
+  position: fixed;
+  z-index: 5;
+  max-width: min(190px, calc(100vw - 12px));
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-navy);
+  pointer-events: none;
+}
+.decision-cost-bar:is(:hover, :focus-visible) .decision-cost-tooltip {
+  display: grid;
+}
+.decision-cost-axis {
+  position: relative;
+  height: 15px;
+  margin-left: calc(var(--decision-component-width) + var(--decision-plot-gap));
+  margin-right: var(--decision-label-gutter);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.decision-cost-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.decision-final-actions {
+  justify-content: flex-end;
+}
+.decision-cost-bar:focus-visible {
+  outline: 2px solid var(--color-navy);
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .decision-dashboard .decision-final .decision-main-grid,
+  .decision-dashboard .decision-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

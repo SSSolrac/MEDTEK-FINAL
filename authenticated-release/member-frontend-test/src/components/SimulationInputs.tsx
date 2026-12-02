@@ -65,7 +65,7 @@ export function SimulationInputs({ runId }: { runId?: number }) {
                   <h3>{scenario}</h3>
                   <dl>
                     <div>
-                      <dt>Inventory policy</dt>
+                      <dt>Inventory policy reference</dt>
                       <dd>{suppliedValue(policy?.value ?? null)}</dd>
                     </div>
                     <div>
@@ -84,11 +84,13 @@ export function SimulationInputs({ runId }: { runId?: number }) {
           </div>
         </>
       )}
-      <div className="card-bottom">
-        <Link className="text-link" to="/assumptions">
-          Review Data &amp; Assumptions
-        </Link>
-      </div>
+      {runId != null && (
+        <div className="card-bottom">
+          <Link className="text-link" to="/data-management">
+            Evidence Downloads
+          </Link>
+        </div>
+      )}
     </details>
   );
 }

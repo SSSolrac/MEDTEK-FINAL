@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, Navigate } from "react-router-dom";
 import {
   ResponsiveContainer,
   LineChart,
@@ -17,6 +17,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
+import { productCategoryLabel } from "../utils/historicalPresentation";
 import AuthPage from "../pages/Auth";
 import { RequireAuth } from "../services/auth";
 import AppShell from "../components/AppShell";
@@ -92,7 +93,7 @@ function useScenario() {
   return c;
 }
 function packageTitle(_pkg: Package, role?: string) {
-  return role === "Sensitivity" ? "Archived sensitivity evidence" : "Validated research forecast";
+  return role === "Sensitivity" ? "Archived sensitivity evidence" : "Saved Forecast";
 }
 function Shell() {
   const r = useLoad(() => api<Config>("/ui/config"), []);
@@ -107,14 +108,10 @@ function Shell() {
             header={
               <>
                 <div className="integration-banner">
-                  <strong>Isolated integration preview</strong> · Official
-                  selection: {config.official_selection_status} ·
-                  Forecast-workload execution disabled · Preview access is not
-                  production authentication.
+                  <strong>Planning Preview</strong> · Forecast-workload execution disabled
                 </div>
                 <div className="integration-selector">
-                  <strong>Validated research forecast</strong>
-                  <span>Saved evidence only; no official company activation.</span>
+                  <strong>Saved Forecast</strong>
                 </div>
               </>
             }
@@ -161,7 +158,7 @@ function Evidence({
   return (
     <details className="integration-evidence">
       <summary>{title}</summary>
-      <p>Source evidence identifies observed and modeled history. Forecasts are estimates; simulations use recorded workloads and assumed costs. Research validation does not grant company approval.</p>
+      <p>Source evidence identifies observed and modeled history. Forecasts are estimates; simulations use recorded workloads and assumed costs.</p>
       <pre>{JSON.stringify(data, null, 2)}</pre>
     </details>
   );
@@ -345,7 +342,7 @@ function Historical() {
   const r = useLoad(
     () => year
       ? api<History>(`/ui/historical?${qs}`)
-      : Promise.reject(new Error("The backend did not return supported historical years.")),
+      : Promise.reject(new Error("Historical years are unavailable.")),
     [year, filters],
   );
   const d = r.data;
@@ -353,7 +350,6 @@ function Historical() {
     <>
       <Header
         title="Historical Analytics"
-        description="Historical years and available evidence are supplied by the backend."
       />
       <label>
         Year{" "}
@@ -385,7 +381,7 @@ function Historical() {
             <div className="integration-filters">
               {(["product", "region", "category"] as const).map((k) => (
                 <label key={k}>
-                  {k}
+                  {{ product: "Product", region: "Region", category: "Category" }[k]}
                   <select
                     aria-label={`Historical ${k}`}
                     disabled={
@@ -398,7 +394,7 @@ function Historical() {
                       setFilters({ ...filters, [k]: e.target.value })
                     }
                   >
-                    <option value="">All {k}</option>
+                    <option value="">{{ product: "All Products", region: "All Regions", category: "All Categories" }[k]}</option>
                     {d.options[
                       k === "category"
                         ? "categories"
@@ -406,13 +402,15 @@ function Historical() {
                           ? "products"
                           : "regions"
                     ].map((x) => (
-                      <option key={x}>{x}</option>
+                      <option key={x} value={x}>
+                        {k === "category" ? productCategoryLabel(x) : x}
+                      </option>
                     ))}
                   </select>
                 </label>
               ))}
             </div>
-            <Card title="Monthly trend">
+            <Card title="Monthly Trend">
               <Plot
                 data={d.monthly.map((x) => ({
                   period: x.label,
@@ -422,7 +420,7 @@ function Historical() {
               />
               <Table rows={d.monthly} columns={["label", "quantity"]} />
             </Card>
-            <Card title="Regional analysis">
+            <Card title="Regional Analysis">
               <p>
                 INTERCO and UNKNOWN_REGION remain separate; no redistribution.
               </p>
@@ -435,9 +433,15 @@ function Historical() {
                 </p>
               )}
             </Card>
-            <Card title="Product-category summary">
+            <Card title="Product Category Summary">
               {d.categories ? (
-                <Table rows={d.categories} columns={["label", "quantity"]} />
+                <Table
+                  rows={d.categories.map((row) => ({
+                    ...row,
+                    label: productCategoryLabel(row.label),
+                  }))}
+                  columns={["label", "quantity"]}
+                />
               ) : (
                 <p>Unavailable for this historical source.</p>
               )}
@@ -541,7 +545,7 @@ function SimulationPage({
         }
         description="Saved results and readiness for this forecast."
       />
-      <Card title="Approved network designs">
+      <Card title="Reference Network Configurations">
         <p>Centralized: Supplier → Manila warehouse → Customers.</p>
         <p>
           Decentralized: Supplier → Manila / Cebu / Cagayan de Oro / Davao
@@ -803,8 +807,7 @@ function ForecastComparison({ config }: { config: Config }) {
         </Load>
       ) : (
         <p>
-          Sensitivity display disabled. The backend artifact remains registered;
-          visibility does not grant or revoke API authorization.
+          Sensitivity results are unavailable in this view.
         </p>
       )}
     </Card>
@@ -863,14 +866,12 @@ function AutomationPage() {
               {err && <p role="alert">{err}</p>}
               {validation !== undefined && (
                 <Evidence
-                  title="Real validation result — no numerical run"
+                  title="Validation Results"
                   data={validation}
                 />
               )}
               <p>
-                Validation only: no ingestion publication, forecast fit,
-                numerical simulation or approval bypass. Scheduled run and
-                recovery adapters are operator-only.
+                Validation checks inputs only. Scheduled runs and recovery require operator access.
               </p>
               <p>{r.data.forecast_refresh}</p>
               <p>{r.data.simulation_refresh}</p>
@@ -902,7 +903,7 @@ export default function IntegratedApp() {
           <Route path="models" element={<SimulationPage models />} />
           <Route path="comparison" element={<SimulationPage comparison />} />
           <Route path="decision" element={<SimulationPage decision />} />
-          <Route path="assumptions" element={<AutomationPage />} />
+          <Route path="assumptions" element={<Navigate to="/automation" replace />} />
           <Route path="automation" element={<AutomationPage />} />
           <Route
             path="*"

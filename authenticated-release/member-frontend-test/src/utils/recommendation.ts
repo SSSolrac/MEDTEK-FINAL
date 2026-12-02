@@ -50,7 +50,7 @@ export function recommendationBlockers(
   const blockers: string[] = [];
   if (!evaluation || evaluation.evaluationStatus !== "READY") {
     blockers.push(
-      "Normalized KPI scores, weighted contributions, and overall scores require READY backend weighted evaluation." +
+      "Scores require a complete weighted KPI evaluation." +
         (comparison.loadErrors?.evaluation
           ? ` Weighted evaluation request: ${comparison.loadErrors.evaluation}`
           : ""),
@@ -58,14 +58,14 @@ export function recommendationBlockers(
     blockers.push(...(evaluation?.blockers ?? []));
   }
   if (rec?.scoringRuleVersion && evaluation?.scoringRuleVersion && rec.scoringRuleVersion !== evaluation.scoringRuleVersion)
-    blockers.push("The recommendation and weighted evaluation reference different backend scoring rule versions.");
+    blockers.push("The recommendation and evaluation use different scoring rule versions.");
   if (rec?.evaluationStatus === "NOT_READY" && evaluation?.evaluationStatus === "READY")
-    blockers.push("The backend recommendation still reports weighted evaluation as NOT_READY.");
+    blockers.push("The recommendation is pending evaluation readiness.");
   if (!rec && !evaluation?.recommendedScenario)
     blockers.push("Recommendation evidence is not available.");
   if (rec && (rec.status !== "READY" || !rec.scenario))
     blockers.push(
-      "A final recommended scenario has not been explicitly supplied as READY by the backend.",
+      "A final recommendation is unavailable.",
     );
   if (comparison.loadErrors?.recommendation)
     blockers.push(

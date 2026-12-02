@@ -1,8 +1,7 @@
-/* Distribution Models presentation only. No allocation or evidence rules here. */
 .distribution-models-dashboard {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   padding: 4px 0 20px;
 }
 .distribution-models-dashboard .page-header {
@@ -18,322 +17,261 @@
   letter-spacing: -1px;
   color: var(--color-navy);
 }
-.distribution-models-dashboard .card {
+.distribution-models-page.distribution-models-dashboard .card:is(.distribution-model, .distribution-coverage) {
+  padding: 16px 18px;
   margin: 0;
-  border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: var(--color-surface);
-  box-shadow: none;
 }
-.distribution-models-dashboard .distribution-model-grid {
+.distribution-models-dashboard :is(.distribution-model-grid, .distribution-coverage-grid) {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
   align-items: stretch;
+  gap: 14px;
 }
-.distribution-models-dashboard .distribution-model {
-  padding: 22px 24px;
+.distribution-models-dashboard :is(.distribution-model, .distribution-coverage-group) {
+  --allocation-accent: var(--color-navy);
+  --allocation-fill: #26375d;
   min-width: 0;
 }
+.distribution-models-dashboard :is(.distribution-model, .distribution-coverage-group).decentralized {
+  --allocation-accent: #93701c;
+  --allocation-fill: #b29423;
+}
+[data-theme="dark"] .distribution-models-dashboard :is(.distribution-model, .distribution-coverage-group).decentralized {
+  --allocation-accent: #c49a31;
+}
+[data-theme="dark"] .distribution-models-dashboard :is(.distribution-model, .distribution-coverage-group).centralized {
+  --allocation-fill: #91a8d0;
+}
 .distribution-models-dashboard .distribution-model-heading {
-  margin: 0 0 20px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
 }
 .distribution-models-dashboard .distribution-model-heading h2 {
   min-height: 0;
+}
+.distribution-models-dashboard .distribution-model-heading h2,
+.distribution-models-dashboard .distribution-coverage-group h3 {
   margin: 0;
-  color: var(--color-navy);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.3px;
+  color: var(--allocation-accent);
+  font-size: 15px;
+  font-weight: 650;
+}
+.distribution-models-dashboard .distribution-model-heading > span,
+.distribution-evidence-label {
+  font-size: 11px;
+  color: var(--color-text-secondary);
 }
 .distribution-models-dashboard .distribution-diagram {
   display: block;
   min-height: 0;
-  padding: 0;
+  padding: 8px;
   border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--allocation-fill) 5%, var(--color-surface));
 }
-.distribution-models-dashboard .distribution-node-chain {
+.distribution-models-dashboard .distribution-diagram .distribution-node-chain {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr);
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
-  gap: 0;
 }
 .distribution-models-dashboard .distribution-node {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 4px;
   min-width: 0;
 }
 .distribution-models-dashboard .distribution-model .distribution-node > span {
-  display: inline-flex;
-  width: 64px;
-  height: 64px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-subtle);
-  color: var(--color-navy);
-}
-.distribution-models-dashboard
-  .distribution-model
-  .distribution-node.is-hub
-  > span {
-  background: #faf6e6;
-  border-color: #d5bc60;
-  color: #26375d;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--allocation-accent);
 }
 .distribution-models-dashboard .distribution-node strong {
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  min-height: 38px;
+  min-height: 0;
   margin: 0;
+  color: var(--color-text-primary);
   font-size: 12px;
   font-weight: 550;
-  line-height: 1.6;
-  color: var(--color-navy);
+  line-height: 1.3;
   text-align: center;
 }
 .distribution-models-dashboard .distribution-model .distribution-connector {
-  width: 24px;
-  height: 22px;
-  margin-top: 21px;
-  color: #9da8ba;
+  margin-top: 7px;
+  color: var(--allocation-accent);
+  opacity: 0.65;
 }
-.distribution-models-dashboard .distribution-availability {
-  margin: 12px 0 0;
-  font-size: 11px;
-  color: var(--color-text-secondary);
-}
-.distribution-models-dashboard .distribution-coverage {
-  padding: 24px;
-}
-.distribution-models-dashboard .distribution-allocation-heading {
+.distribution-allocation-heading {
   display: flex;
-  flex-direction: row;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
-  margin: 0 0 12px;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 12px;
 }
 .distribution-models-dashboard .distribution-allocation-heading h2 {
-  font-size: 18px;
-  font-weight: 600;
+  margin: 0 0 3px;
   color: var(--color-navy);
-  letter-spacing: -0.3px;
-  margin: 0;
+  font-size: 18px;
 }
-.distribution-models-dashboard
-  .distribution-allocation-heading
-  .distribution-region-selector {
+.distribution-models-dashboard .distribution-region-selector {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
-  width: auto;
-  margin: 0;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-}
-.distribution-models-dashboard .distribution-region-selector select {
-  width: 220px;
-  height: 38px;
-  padding: 8px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 7px;
-  background: var(--color-surface);
-  color: var(--color-navy);
-  font-size: 12px;
-  font-weight: 550;
-}
-.distribution-models-dashboard .distribution-comparison-label {
-  margin: 0 0 20px;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-}
-.distribution-models-dashboard .distribution-coverage-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 48px;
-  align-items: stretch;
-}
-.distribution-models-dashboard .distribution-coverage-group {
-  position: relative;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.distribution-models-dashboard
-  .distribution-coverage-group
-  + .distribution-coverage-group::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -24px;
-  width: 1px;
-  background: var(--color-border);
-}
-.distribution-models-dashboard .distribution-coverage-group h3 {
-  display: flex;
   gap: 8px;
   margin: 0;
-  color: var(--color-navy);
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--color-text-secondary);
+  font-size: 12px;
 }
-.distribution-models-dashboard .distribution-scenario-dot {
-  width: 6px;
-  height: 6px;
+.distribution-models-dashboard .distribution-coverage .distribution-region-selector select {
+  width: auto;
+  min-width: 132px;
+  height: 34px;
+  min-height: 34px;
+  padding-block: 4px;
+  font-size: 12px;
 }
-.distribution-models-dashboard .distribution-allocation-bar {
-  height: 5px;
-  margin: 14px 0 12px;
-  border-radius: 3px;
+.distribution-models-dashboard .distribution-coverage-group {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.distribution-models-dashboard .distribution-coverage-group h3 {
+  font-weight: 700;
 }
 .distribution-models-dashboard .distribution-assignment-table {
-  table-layout: fixed;
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 12px;
 }
-.distribution-primary-column {
-  width: 42%;
-}
-.distribution-share-column {
-  width: 26%;
-}
-.distribution-fallback-column {
-  width: 32%;
-}
 .distribution-models-dashboard .distribution-assignment-table :is(th, td) {
-  padding: 12px 8px;
+  padding: 7px 6px;
   border-bottom: 1px solid var(--color-border);
-  vertical-align: top;
-  line-height: 1.5;
-}
-.distribution-models-dashboard .distribution-assignment-table thead th {
   background: transparent;
-  color: var(--color-text-secondary);
-  font-weight: 500;
-  font-size: 10px;
-  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
 }
-.distribution-models-dashboard
-  .distribution-assignment-table
-  :is(th, td):first-child {
+.distribution-models-dashboard .distribution-assignment-table :is(th, td):first-child {
   padding-left: 0;
 }
-.distribution-models-dashboard
-  .distribution-assignment-table
-  :is(th, td):last-child {
+.distribution-models-dashboard .distribution-assignment-table :is(th, td):last-child {
   padding-right: 0;
-  padding-left: 16px;
 }
-.distribution-models-dashboard .distribution-assignment-table tbody th {
-  color: var(--color-navy);
-  font-weight: 550;
-  overflow-wrap: anywhere;
+.distribution-models-dashboard .distribution-assignment-table tbody tr:last-child > * {
+  border-bottom: 0;
 }
-.distribution-models-dashboard
-  .distribution-assignment-table
-  thead
-  th:nth-child(2),
-.distribution-models-dashboard .distribution-share-value {
-  text-align: right;
+.distribution-models-dashboard .distribution-assignment-table thead th {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: normal;
+}
+.distribution-share-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
   font-variant-numeric: tabular-nums;
 }
-.distribution-models-dashboard .distribution-share-value {
-  overflow-wrap: anywhere;
-  color: var(--color-navy);
-  font-weight: 600;
+.distribution-share-track {
+  flex: 1 1 28px;
+  height: 4px;
+  max-width: 72px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-border);
 }
-.distribution-models-dashboard .distribution-fallback-value {
-  color: var(--color-text-secondary);
-  overflow-wrap: anywhere;
+.distribution-share-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--allocation-fill);
 }
-.distribution-models-dashboard .distribution-allocation-key {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  margin: 0 6px 2px 0;
-  vertical-align: middle;
-}
-.distribution-models-dashboard .distribution-allocation-notice {
-  color: var(--color-warning-text);
+.distribution-allocation-notice {
+  margin: 5px 0 0;
   font-size: 11px;
-  margin: 14px 0;
 }
-.distribution-models-dashboard .distribution-provenance {
-  padding: 0;
-}
-.distribution-models-dashboard .distribution-provenance > summary {
-  padding: 20px 24px;
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--color-navy);
-  cursor: pointer;
-}
-.distribution-models-dashboard .distribution-detail-grid {
-  padding: 0 24px 24px;
-  margin: 0;
-  gap: 32px;
-}
-.distribution-models-dashboard .distribution-detail-grid h3 {
-  margin: 0 0 16px;
-  font-size: 14px;
-}
-.distribution-models-dashboard .distribution-detail-grid dl {
-  margin: 0;
-}
-.distribution-models-dashboard .distribution-detail-grid dl > div {
-  margin: 0;
-  padding: 12px 0;
+.distribution-models-dashboard .distribution-allocation-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  letter-spacing: normal;
   border-top: 1px solid var(--color-border);
 }
-.distribution-models-dashboard .distribution-detail-grid dt {
+.distribution-allocation-footer > .primary {
+  margin-inline-start: auto;
+}
+.distribution-evidence-link {
+  margin-inline-start: 8px;
   font-size: 11px;
 }
-.distribution-models-dashboard .distribution-detail-grid dd {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--color-text-primary);
-  line-height: 1.6;
-}
-.distribution-models-dashboard .distribution-actions {
-  justify-content: flex-end;
-  margin: 0;
-}
-.distribution-models-dashboard .distribution-actions > div {
-  gap: 20px;
-}
-.distribution-models-dashboard .distribution-actions .text-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+.distribution-evidence-link a {
   color: var(--color-navy);
-  font-size: 12px;
-  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-.distribution-models-dashboard .distribution-actions .primary {
-  min-height: 40px;
-  padding: 10px 14px;
-  border: 1px solid #26375d;
-  background: #26375d;
-  color: #fffefa;
-  border-radius: 7px;
-  font-size: 12px;
+.main-shell:has(> main > .distribution-models-dashboard) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
 }
-.distribution-models-dashboard .distribution-actions .primary:hover {
-  background: #1b2b4a;
-  border-color: #1b2b4a;
+.main-shell > main:has(> .distribution-models-dashboard) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin-block: 0;
 }
-.distribution-models-dashboard :is(select, summary, a, button):focus-visible {
+.distribution-models-dashboard {
+  flex: 1;
+}
+.distribution-landscape {
+  position: relative;
+  flex: 1 0 auto;
+  min-height: clamp(94px, 14vh, 146px);
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--color-navy);
+}
+.distribution-landscape > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: 1140px;
+  height: 100%;
+  max-height: 268px;
+  margin: auto;
+}
+.distribution-landscape-map {
+  opacity: 0.24;
+}
+.distribution-landscape-routes {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  opacity: 0.33;
+}
+.distribution-landscape-gold {
+  stroke: var(--ui-gold-ink, #93701c);
+}
+.distribution-landscape-symbols {
+  opacity: 0.49;
+}
+.distribution-models-dashboard :is(select, a, button):focus-visible {
   outline: 3px solid #a88920;
-  outline-offset: 4px;
+  outline-offset: 3px;
 }
 .main-shell:has(.distribution-models-dashboard) {
   background: #faf9f5;
@@ -342,68 +280,7 @@
   background: var(--color-background);
 }
 @media (max-width: 850px) {
-  .distribution-models-dashboard .distribution-coverage-grid {
-    gap: 24px;
-  }
-  .distribution-models-dashboard .distribution-coverage-group::before {
-    display: none;
-  }
-  .distribution-models-dashboard .distribution-model-grid,
-  .distribution-models-dashboard .distribution-coverage-grid {
+  .distribution-models-dashboard :is(.distribution-model-grid, .distribution-coverage-grid) {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .distribution-models-dashboard
-    .distribution-coverage-group
-    + .distribution-coverage-group {
-    border-left: 0;
-    padding: 20px 0 0;
-    border-top: 1px solid var(--color-border);
-  }
-  .distribution-models-dashboard .distribution-allocation-heading {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 14px;
-  }
-  .distribution-models-dashboard
-    .distribution-allocation-heading
-    .distribution-region-selector {
-    width: 100%;
-  }
-  .distribution-models-dashboard .distribution-region-selector select {
-    width: auto;
-    flex: 1;
-  }
-  .distribution-models-dashboard .distribution-detail-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 480px) {
-  .distribution-models-dashboard .distribution-model,
-  .distribution-models-dashboard .distribution-coverage {
-    padding: 20px 16px;
-  }
-  .distribution-models-dashboard .distribution-model .distribution-node > span {
-    width: 48px;
-    height: 48px;
-  }
-  .distribution-models-dashboard .distribution-node-chain {
-    grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(
-        0,
-        1fr
-      );
-  }
-  .distribution-models-dashboard .distribution-model .distribution-connector {
-    width: 16px;
-    height: 18px;
-    margin-top: 15px;
-  }
-  .distribution-models-dashboard .distribution-node strong {
-    font-size: 11px;
-  }
-  .distribution-models-dashboard .distribution-assignment-table {
-    font-size: 11px;
-  }
-  .distribution-models-dashboard .distribution-actions > div {
-    justify-content: flex-end;
   }
 }

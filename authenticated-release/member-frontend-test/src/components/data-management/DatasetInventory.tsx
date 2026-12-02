@@ -2,17 +2,57 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card } from "../ui";
-import { analyticsService } from "../../services/api";
-import { useResource } from "../../services/state";
+import { analyticsService, assumptionsService } from "../../services/api";
+import { useAnalysisContext, useResource } from "../../services/state";
 import {
   downloadHistoricalEvidence,
   historicalCount,
 } from "../../utils/historicalPresentation";
 import { isAvailable } from "../../utils/format";
 import { loadSourceReferences, referenceGroups } from "./sourceReferences";
-import { stagingFeaturesEnabled, stagingUnavailableMessage } from "../../services/stagingAvailability";
+import {
+  stagingFeaturesEnabled,
+  stagingUnavailableMessage,
+} from "../../services/stagingAvailability";
 
 export function DatasetInventory() {
+  const { comparison, forecast } = useAnalysisContext();
+  const run = comparison?.storedRun;
+  const runId = run?.simulationRunId;
+  const runEvidence = useResource(
+    () =>
+      runId == null ? Promise.resolve(null) : assumptionsService.get(runId),
+    [runId],
+  );
+  const data =
+    runEvidence.data?.context.simulationRunId === runId
+      ? runEvidence.data
+      : null;
+  const downloadRunEvidence = () => {
+    if (!run || !data || runEvidence.loading || runEvidence.error) return;
+    const evidence = {
+      evidenceType: "STORED_SIMULATION_INPUTS",
+      storedRun: run,
+      assumptions: data,
+      simulationSettings: comparison?.settings ?? null,
+      currentForecastSettings: {
+        scope: "CURRENT_FORECAST_NOT_VERIFIED_AS_STORED_RUN_INPUTS",
+        methodology: forecast.data?.methodology ?? null,
+      },
+    };
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(evidence, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `medtek-stored-simulation-${run.simulationRunId}-evidence.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
   const historical = useResource(() => analyticsService.get());
   const references = useResource(loadSourceReferences);
   const [expanded, setExpanded] = useState(false);
@@ -226,7 +266,20 @@ export function DatasetInventory() {
       <div className="management-review-actions">
         <Link to="/historical">Review historical sales</Link>
         <Link to="/forecast">Review sales forecast</Link>
-        <Link to="/assumptions">Data &amp; Assumptions</Link>
+        {run &&
+          (runEvidence.error ? (
+            <button className="secondary" onClick={runEvidence.retry}>
+              Retry simulation evidence
+            </button>
+          ) : (
+            <button
+              className="secondary"
+              onClick={downloadRunEvidence}
+              disabled={runEvidence.loading || !data}
+            >
+              Download stored simulation evidence
+            </button>
+          ))}
         {historical.data && (
           <button
             className="secondary"
@@ -243,8 +296,7 @@ export function DatasetInventory() {
       </div>
       <p className="management-scope-note">
         Reference input periods are not supplied. Saved references identify
-        package inputs, not approval or verified use in a stored simulation.
-        Review run-specific inputs in Data &amp; Assumptions.
+        package inputs. Their use in the stored simulation is unverified.
       </p>
     </Card>
   );

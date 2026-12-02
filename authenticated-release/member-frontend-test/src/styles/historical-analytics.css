@@ -62,13 +62,6 @@
   border-radius: 5px;
   background: var(--color-surface);
 }
-.historical-dashboard .history-toolbar > p {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-  max-width: 440px;
-  margin: 0 0 8px auto;
-}
 .historical-dashboard .history-period {
   display: flex;
   flex-direction: column;
@@ -108,11 +101,6 @@
   line-height: 1.3;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-.historical-dashboard .history-metric small {
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--color-text-secondary);
 }
 .historical-dashboard .history-chart-context,
 .historical-dashboard .history-coverage-note {
@@ -179,7 +167,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
-  align-items: stretch;
+  align-items: start;
 }
 .historical-dashboard .history-ranking-grid > .card {
   display: flex;
@@ -232,25 +220,6 @@
 .historical-dashboard .history-exact-values[open] > summary {
   margin-bottom: 14px;
 }
-.historical-dashboard .history-methodology[open] > summary {
-  margin-bottom: 18px;
-}
-.historical-dashboard .history-methodology :is(p, li, dt, dd, small) {
-  font-size: 12px;
-  line-height: 1.6;
-}
-.historical-dashboard .history-methodology h3 {
-  font-size: 16px;
-  margin: 20px 0 10px;
-}
-.historical-dashboard .historical-revised-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.historical-dashboard .historical-revised-summary dd {
-  margin: 4px 0;
-}
 .historical-dashboard button.text-link {
   border: 0;
   background: transparent;
@@ -280,12 +249,6 @@
   }
   .historical-dashboard .history-metrics {
     grid-template-columns: 1fr;
-  }
-  .historical-dashboard .history-toolbar > p {
-    margin-left: 0;
-  }
-  .historical-dashboard .historical-revised-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 650px) {
@@ -321,7 +284,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: stretch;
+  align-items: start;
 }
 .historical-dashboard .history-analysis-grid > .card {
   min-width: 0;
@@ -337,16 +300,6 @@
 .historical-dashboard .history-analysis-grid .history-primary-chart {
   height: 370px;
 }
-.historical-dashboard .history-analysis-grid .history-chart-legend {
-  margin-top: auto;
-}
-.historical-dashboard .history-source-qualification {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-  margin: 0 0 10px;
-  max-width: 850px;
-}
 .historical-dashboard
   .history-view[aria-label="Historical reference sales"]
   .history-metrics {
@@ -354,9 +307,6 @@
 }
 .historical-dashboard .history-category-table tbody th {
   text-align: left;
-}
-.historical-dashboard .history-toolbar > p {
-  max-width: 390px;
 }
 .historical-analytics-page.historical-dashboard {
   gap: 16px;
@@ -398,10 +348,6 @@
 .historical-dashboard .history-annual-grid .history-chart-context {
   margin-bottom: 6px;
 }
-.historical-dashboard .history-annual-grid .history-source-qualification {
-  margin-bottom: 6px;
-  font-size: 11px;
-}
 .historical-dashboard .history-annual-grid .card-heading h2 {
   font-size: 18px;
 }
@@ -417,11 +363,6 @@
   :is(th, td) {
   padding: 10px 5px;
 }
-.historical-dashboard
-  .history-view[aria-label="Modeled annual quantities"]
-  .history-metrics {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 @media (max-width: 1199px) {
   .historical-dashboard .history-annual-grid {
     grid-template-columns: 1fr;
@@ -431,15 +372,7 @@
   .historical-dashboard .history-annual-grid .history-annual-breakdown table {
     min-width: 0;
   }
-  .historical-dashboard
-    .history-view[aria-label="Modeled annual quantities"]
-    .history-metrics {
-    grid-template-columns: 1fr;
-  }
 }
-.historical-dashboard
-  .history-annual-grid
-  .history-annual-breakdown
-  :is(th, td) {
+.historical-dashboard .history-annual-grid .history-annual-breakdown td {
   text-align: right;
 }

@@ -185,7 +185,7 @@ function Metric({
         {kpi.label} · {unitLabels[kpi.unit]}
       </small>
       {metric.status === "PROVISIONAL" && (
-        <small>Provisional evidence · awaiting approval</small>
+        <small>Provisional cost evidence</small>
       )}
     </div>
   );

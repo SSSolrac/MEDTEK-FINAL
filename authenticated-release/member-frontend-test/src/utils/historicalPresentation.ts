@@ -1,6 +1,21 @@
 import type { Historical } from "../types";
 import { analyticalNumber, isAvailable, whole } from "./format";
 
+const productCategoryLabels = new Map([
+  ["consumable", "Consumable"],
+  ["unclassified", "Unclassified"],
+  ["engineering services", "Engineering Services"],
+  ["meter", "Meter"],
+  ["spare parts", "Spare Parts"],
+  ["calibration", "Calibration"],
+  ["analyzer", "Analyzer"],
+  ["accessory", "Accessory"],
+]);
+
+export function productCategoryLabel(category: string) {
+  return productCategoryLabels.get(category.trim().toLowerCase()) ?? category;
+}
+
 export const historicalQuantity = (
   amount: unknown,
   minimumFractionDigits = 0,

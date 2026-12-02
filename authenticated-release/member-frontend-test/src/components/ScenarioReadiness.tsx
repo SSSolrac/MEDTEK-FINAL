@@ -19,21 +19,12 @@ export function ScenarioReadiness({ comparison }: { comparison: Comparison }) {
         <strong>
           {result.scoringRuleAvailable
             ? `${result.criterionCount} KPI criteria · ${result.availableValues} of ${result.possibleValues} scenario-specific values available`
-            : "Backend scoring rule unavailable · KPI value coverage cannot be counted"}
+            : "Scoring rule unavailable"}
         </strong>
         {!result.ready && (
           <p>
-            The counts above use the criteria and scenarios returned by the backend. {" "}
-            Available values support side-by-side review. Missing: {result.incomplete.join("; ")}.
-            Backend weighted evaluation: {comparison.evaluation?.evaluationStatus ?? "NOT_READY"}.
-            {" "}Missing-evidence policy: {comparison.evaluation?.missingKPIPolicy ?? "not returned"}.
-            {" "}Approved normalization scales are still required before a weighted recommendation can be ready.
-          </p>
-        )}
-        {result.ready && (
-          <p>
-            KPI values are present for both scenarios. The weighted evaluation
-            still depends on approved scoring scales and backend readiness.
+            Missing: {result.incomplete.join("; ")}. Scoring requires approved
+            normalization scales.
           </p>
         )}
       </div>

@@ -1,15 +1,4 @@
-import type { Comparison } from "../../types";
-import type { ResearchAdvisoryResponse } from "../../services/api";
-import {
-  scenarioMetric,
-  scenarios,
-  totalLogisticsCost,
-} from "../../utils/logistics";
 import { isAvailable } from "../../utils/format";
-import {
-  evaluationPresentation,
-  scoreGapExplanation,
-} from "../comparison/evaluationPresentation";
 export const decisionNumber = (n: number, digits = 2) =>
   n.toLocaleString("en-PH", {
     minimumFractionDigits: digits,
@@ -38,23 +27,4 @@ export function leadRationale(values: Array<number | null>) {
   return delta === 0
     ? "Both scenarios have equal delivery lead time."
     : `${delta < 0 ? "Decentralized" : "Centralized"} reduces delivery lead time by ${Math.abs(delta) < 0.005 ? "<0.01" : decisionNumber(Math.abs(delta))} days.`;
-}
-export function comparisonRationale(
-  comparison: Comparison,
-  research?: ResearchAdvisoryResponse,
-) {
-  const view = evaluationPresentation(comparison, research);
-  const driver = scoreGapExplanation(view);
-  const costs = scenarios.map((s) =>
-    readyMetric(totalLogisticsCost(comparison, s)),
-  );
-  const lead = comparison.kpis.find((k) => k.key === "leadTime");
-  const leads = scenarios.map((s) => readyMetric(scenarioMetric(lead, s)));
-  const cost = costRationale(costs),
-    speed = leadRationale(leads);
-  return {
-    support: driver?.startsWith("Logistics cost") ? cost : (driver ?? cost),
-    tradeoff: driver?.startsWith("Delivery Lead Time") ? cost : speed,
-    strongest: Boolean(driver),
-  };
 }

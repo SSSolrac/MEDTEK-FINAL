@@ -123,21 +123,18 @@ export default function DataManagement() {
       <DatasetInventory />
       {!enabled ? (
         <p className="management-scope-note">
-          Workspace upload and processing tools are available only in local
-          development.
+          Uploads and processing require a local workspace.
         </p>
       ) : (
         <details className="card management-local-tools">
           <summary>Local workspace tools</summary>
           <p className="warning">
-            <strong>Local development only.</strong> Backend authentication and
-            workspace ownership are not enforced by these routes. This interface
-            is not production-ready.
+            <strong>Local use only.</strong> Workspace uploads and processing
+            do not verify identity or ownership.
           </p>
           <p className="muted">
-            Workspace outputs are separate from persisted DSS results. Nothing
-            is automatically activated. Keep this page open; leaving it does not
-            cancel server processing.
+            Workspace results stay separate from saved DSS results.
+            Processing continues if you leave this page.
           </p>
           {busy && <p role="status">{busy}…</p>}
           {error && (
@@ -153,14 +150,13 @@ export default function DataManagement() {
           )}
           {creationUnknown && (
             <p className="warning">
-              Workspace creation is unconfirmed. Creation is disabled to avoid
-              duplicate requests; check the local backend before starting a new
-              session.
+              Workspace creation is unconfirmed. Check the workspace status
+              before starting a new session.
             </p>
           )}
           <Card
             className="management-step management-step-1"
-            title="1. Create workspace"
+            title="1. Create Workspace"
             subtitle="Inherit existing prepared annual sales and references."
           >
             <button
@@ -190,7 +186,7 @@ export default function DataManagement() {
             <>
               <Card
                 className="management-step management-step-2"
-                title="2. Upload sales dataset (optional)"
+                title="2. Upload Sales Dataset (Optional)"
               >
                 <p>
                   Prepared .xlsx sales workbooks, 2021–2025 only; maximum 100
@@ -306,7 +302,7 @@ export default function DataManagement() {
               </Card>
               <Card
                 className="management-step management-step-3"
-                title="3. Validate sources"
+                title="3. Validate Sources"
               >
                 <p>
                   Validation:{" "}
@@ -335,7 +331,7 @@ export default function DataManagement() {
                 {canRecalculate(workspace) &&
                   !needsRefresh &&
                   !runAttempted && (
-                    <p role="status">Backend validation permits processing.</p>
+                    <p role="status">Sources validated. Processing is available.</p>
                   )}
                 {!!workspace.source_validation?.length && (
                   <details>
@@ -378,7 +374,7 @@ export default function DataManagement() {
               </Card>
               <Card
                 className="management-step management-step-4"
-                title="4. Recalculate and monitor"
+                title="4. Recalculate and Monitor"
               >
                 <div className="run-status">
                   <button
@@ -472,8 +468,7 @@ export default function DataManagement() {
                 )}
                 {workspace.status === "RUNNING" && (
                   <p className="muted">
-                    Status refreshes automatically. The backend does not supply
-                    progress percentages or completion estimates.
+                    Status refreshes automatically.
                   </p>
                 )}
                 {workspace.status === "FAILED" && runAttempted && (
@@ -482,7 +477,7 @@ export default function DataManagement() {
               </Card>
               <Card
                 className="management-step management-step-5"
-                title="5. Download workspace results"
+                title="5. Download Workspace Results"
               >
                 <p>
                   These files belong to this workspace. Existing dashboards

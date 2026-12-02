@@ -10,8 +10,7 @@ export function DataMethodology() {
       <p>
         Forecasts are estimates. Simulations use recorded workloads and assumed
         costs; older runs are not recalculated from the current forecast.
-        Research validation is separate from company approval. Missing evidence
-        remains unavailable.
+        Missing evidence remains unavailable.
       </p>
     </details>
   );
