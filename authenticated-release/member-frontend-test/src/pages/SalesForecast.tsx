@@ -76,7 +76,7 @@ const monthLabel = (key: string) =>
       }).format(new Date(`${key}-01T00:00:00Z`));
 
 const displayForecastQuantity = (value: unknown) =>
-  isAvailable(value) ? twoDecimalQuantity(value) : "Not available";
+  isAvailable(value) ? analyticalNumber(value, 3) : "Not available";
 
 function ForecastResults({ forecast }: { forecast: Forecast }) {
   const [month, setMonth] = useState("");
@@ -131,6 +131,17 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
   ];
   return (
     <div className="forecast-results">
+      {forecast.provenance && <div className="card">
+        <p>Sales Forecast · {forecast.provenance.scope}. Research selection approved; company implementation approval {forecast.provenance.companyImplementationApproval}.</p>
+        <p>Source: <code>{forecast.provenance.artifact}</code>. The archived physical simulation uses a narrower product cohort. Regional allocation is not offered without verified allocation evidence for this forecast.</p>
+        <a className="secondary" href="/api/forecasts/export" download>Download product-week forecast CSV</a>
+        {!allProducts && forecast.provenance.modelDetails.map(model => <dl key={model.Product_ID}>
+          <dt>Final model configuration</dt><dd>{model.Final_Configuration_Used}</dd>
+          <dt>Fit status</dt><dd>{model.Final_Fit_Status}</dd>
+          <dt>Fallback reason</dt><dd>{model.Fallback_Reason || 'No fallback recorded'}</dd>
+          <dt>Training period</dt><dd>{model.Training_Start_Week}–{model.Training_End_Week} · {model.Training_Weeks} weeks</dd>
+        </dl>)}
+      </div>}
       <div className="stats three forecast-summary">
         <ForecastStat
           icon={<TrendingUp size={18} aria-hidden="true" />}
@@ -234,7 +245,7 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
         <div className="forecast-performance-content">
           {allProducts ? (
             <p className="forecast-performance-empty">
-              Select a product to view forecast accuracy.
+              Select a product to view its saved validation metrics. These are backtest errors, not observed forecast-year accuracy; MAPE excludes zero actuals and can exceed 100%.
             </p>
           ) : (
             <>
@@ -767,15 +778,5 @@ function ArchivedSalesForecast() {
 }
 
 export default function SalesForecast() {
-  const [params] = useSearchParams();
-  return params.get("source") === "legacy" ? (
-    <>
-      <p className="research-evaluation-notice" role="note">
-        Archived forecast. <Link to="/forecast">Return to Sales Forecast</Link>
-      </p>
-      <ArchivedSalesForecast />
-    </>
-  ) : (
-    <ArchivedSalesForecast />
-  );
+  return <ArchivedSalesForecast />;
 }

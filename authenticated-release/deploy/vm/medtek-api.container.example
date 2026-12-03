@@ -15,6 +15,7 @@ Environment=PGSSLROOTCERT=/run/secrets/supabase-ca.crt
 Secret=medtek-pgpassword,target=pgpassword,uid=10001,gid=10001,mode=0400
 Volume=/srv/medtek/evidence/advisory.bin:/app/archive-cache/sha256/42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9:ro,Z
 Volume=/srv/medtek/evidence/SCENARIO_A_FORECAST.csv:/app/backend-test/.private/experiment-package/inputs/SCENARIO_A_FORECAST.csv:ro,Z
+Volume=/srv/medtek/evidence/model_selection.csv:/app/backend-test/.private/experiment-package/inputs/model_selection.csv:ro,Z
 Volume=/srv/medtek/evidence/Sales_SKU_Week_Scenarios.csv:/app/backend-test/data/scenarios/revised_sales/Sales_SKU_Week_Scenarios.csv:ro,Z
 ReadOnly=true
 ReadOnlyTmpfs=true

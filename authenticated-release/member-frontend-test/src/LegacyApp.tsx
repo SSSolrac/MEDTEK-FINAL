@@ -10,6 +10,7 @@ import ScenarioComparison from "./pages/ScenarioComparison";
 import DecisionSupport from "./pages/DecisionSupport";
 import HistoricalAnalytics from "./pages/HistoricalAnalytics";
 import DataManagement from "./pages/DataManagement";
+import DataAssumptions from "./pages/DataAssumptions";
 export default function App() {
   return (
     <Routes>
@@ -26,7 +27,7 @@ export default function App() {
           <Route path="comparison" element={<ScenarioComparison />} />
           <Route path="decision" element={<DecisionSupport />} />
           <Route path="historical" element={<HistoricalAnalytics />} />
-          <Route path="assumptions" element={<Navigate to="/data-management" replace />} />
+          <Route path="assumptions" element={<DataAssumptions />} />
           <Route path="data-management" element={<DataManagement />} />
           <Route
             path="*"

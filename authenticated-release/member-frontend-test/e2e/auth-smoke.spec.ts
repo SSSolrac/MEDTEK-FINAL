@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({page}) => {
+  await page.route('**/api/acceptance', route=>route.fulfill({json:{company_implementation_approval:'GRANTED',public_deployment_approval:'NOT_GRANTED',scope:'Synthetic acceptance fixture',authority:'Test fixture'}}));
+});
+
 test("existing login interface renders without exposing secrets", async ({
   page,
 }) => {
@@ -297,7 +301,7 @@ test("Overview renders saved forecast values while revised staging is pending", 
   await page.goto("/");
 
   await expect(page.getByText("Forecast Quantity")).toBeVisible();
-  await expect(page.getByText("1,234.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("1,234.000", { exact: true })).toBeVisible();
   await expect(page.getByText("17 products", { exact: true })).toBeVisible();
   await expect(page.getByText("Forecast period: 2026")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Analysis Summary" })).toBeVisible();
@@ -307,7 +311,7 @@ test("Overview renders saved forecast values while revised staging is pending", 
   await page.getByRole("link", { name: /View forecast/i }).click();
   await expect(page).toHaveURL(/\/forecast$/);
   await expect(page.getByText("Forecast Quantity").first()).toBeVisible();
-  await expect(page.getByText("1,234.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("1,234.000", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Forecast Period")).toHaveCount(0);
   await expect(page.locator(".page-header .saved-forecast-period")).toHaveText("2026 Forecast");
 });
@@ -405,7 +409,7 @@ test("Decision Support skips the exploratory fallback when verified research is 
   await page.goto("/");
   const recommendation = page.locator(".stat").filter({ hasText: "Recommended Distribution" });
   await expect(recommendation).toContainText("Centralized");
-  await expect(recommendation).toContainText("Based on Weighted KPI Evaluation");
+  await expect(recommendation).toContainText("Research recommendation READY");
   await expect(page.getByText("476 evaluated products · 2 distribution scenarios")).toBeVisible();
 
   await page.goto("/decision");

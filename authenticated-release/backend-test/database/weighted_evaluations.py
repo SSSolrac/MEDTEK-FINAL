@@ -134,7 +134,9 @@ def persist_evaluation(db, simulation_run_id, evaluation):
 
 def read_evaluation(db, simulation_run_id):
     # Legacy production has no evaluation schema. Do not create/backfill it on GET.
-    if inspect(db.get_bind()).has_table('weighted_evaluations'):
+    # Reuse the session's read-only transaction. Inspecting the Engine checks
+    # out a second connection and deadlocks concurrent readers in a small pool.
+    if inspect(db.connection()).has_table('weighted_evaluations'):
         stored = db.query(WeightedEvaluation).filter(WeightedEvaluation.simulation_run_id == simulation_run_id).order_by(WeightedEvaluation.evaluation_id.desc()).first()
         if stored is not None:
             try:

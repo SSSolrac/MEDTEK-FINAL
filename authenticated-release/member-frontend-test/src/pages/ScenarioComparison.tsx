@@ -1,3 +1,4 @@
+import { ResearchScopeNotice } from "../components/ResearchScopeNotice";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Download } from "lucide-react";
@@ -85,6 +86,7 @@ export default function ScenarioComparison() {
       className="scenario-comparison-page comparison-dashboard"
       data-research={research ? "true" : undefined}
     >
+      <ResearchScopeNotice />
       <PageHeader
         eyebrow=""
         title="Scenario Comparison"

@@ -1,3 +1,4 @@
+import { ResearchScopeNotice } from "../components/ResearchScopeNotice";
 import { useMemo } from "react";
 
 import {
@@ -11,26 +12,25 @@ import {
   UserRound,
   Warehouse,
 } from "lucide-react";
-import ArchivedOverview from "./ArchivedOverview";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Card, PageHeader, State, Stat } from "../components/ui";
 import { useAnalysisContext, useResource } from "../services/state";
 import { finalRecommendationReadiness } from "../utils/recommendation";
 import { ForecastChart } from "../components/charts";
 import "../styles/overview.css";
 import { forecastService } from "../services/api";
-import { isAvailable, twoDecimalQuantity } from "../utils/format";
+import { isAvailable, analyticalNumber } from "../utils/format";
 
 function CurrentOverview() {
   const {
     comparison,
     researchAdvisory,
+    ownerAcceptance,
     comparisonLoading,
     comparisonError,
-    forecast: savedForecast,
+    portfolioForecast: savedForecast,
   } = useAnalysisContext();
-  // Main Overview is backed by saved, verified records. The revised forecast
-  // package remains separate and pending until its staging acceptance passes.
+  // Overview always shows the whole approved portfolio, independently of detail filters.
   const forecast = savedForecast.data ?? null;
   const recommendation = comparison
     ? finalRecommendationReadiness(comparison)
@@ -159,7 +159,7 @@ function CurrentOverview() {
           value={
             forecast
               ? isAvailable(forecast.demand)
-                ? twoDecimalQuantity(forecast.demand)
+                ? analyticalNumber(forecast.demand, 3)
                 : "Not Available"
               : forecastUnavailable
           }
@@ -186,10 +186,11 @@ function CurrentOverview() {
           icon={<ClipboardCheck size={19} strokeWidth={1.7} />}
           value={recommendationName ?? recommendationStatus}
           note={
-            recommendationName ? "Based on Weighted KPI Evaluation" : undefined
+            research ? `Research recommendation ${research.final_recommendation.status} · Owner implementation approval ${ownerAcceptance?.data?.company_implementation_approval ?? 'Unavailable'}` : recommendationName ? "Stored recommendation; review readiness" : undefined
           }
         />
       </div>
+      <ResearchScopeNotice />
       <div className="overview-content-grid">
         <Card
           className="overview-trend"
@@ -248,13 +249,7 @@ function CurrentOverview() {
               <div className="overview-chart-notes">
                 {history.data?.historicalContext?.status === "AVAILABLE" && (
                   <p role="note">
-                    Historical sales:{" "}
-                    {history.data.historicalContext.productsWithRecords}{" "}
-                    products; sales forecast:{" "}
-                    {forecast.products} products.
-                    {history.data.historicalContext.productsWithRecords !==
-                      forecast.products && " Different product coverage."}{" "}
-                    Missing weeks remain gaps.
+                    {history.data.historicalContext.reason}
                   </p>
                 )}
                 <p>
@@ -345,16 +340,5 @@ function CurrentOverview() {
 }
 
 export default function Overview() {
-  const [params] = useSearchParams();
-  return params.get("source") === "legacy" ? (
-    <>
-      <p role="note">
-        Archived workload overview. See the main Overview for the current
-        evaluation.
-      </p>
-      <ArchivedOverview />
-    </>
-  ) : (
-    <CurrentOverview />
-  );
+  return <CurrentOverview />;
 }

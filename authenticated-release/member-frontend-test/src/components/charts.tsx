@@ -218,7 +218,7 @@ export function ForecastChart({
               sales
                 ? (period) => `Week ${String(period)}`
                 : overview
-                  ? (period) => `Week ending ${String(period)}`
+                  ? (period) => `Week beginning ${String(period)}`
                   : undefined
             }
             contentStyle={

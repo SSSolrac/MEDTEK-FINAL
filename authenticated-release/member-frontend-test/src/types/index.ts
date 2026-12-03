@@ -50,23 +50,24 @@ export interface Forecast {
   id: string;
   filters: Filters;
   demand: number;
-  simulationDemand: number;
+  simulationDemand: number | null;
   products: number;
-  simulationEligibleProducts: number;
-  regions: number;
+  simulationEligibleProducts: number | null;
+  regions: number | null;
   selectedModel: Model | "Per-product selection";
   productModels: { product: string; model: Model }[];
   methodology: {
     frequency: "weekly";
     forecastYear: number;
     demandBasis?: string;
-    initialTrainingWeeks: number;
-    validationHorizonWeeks: number;
+    initialTrainingWeeks: number | null;
+    validationHorizonWeeks: number | null;
     completedFolds: number | null;
     biasUnit: string;
     biasDefinition: string;
   };
   horizon: number;
+  provenance?: { artifact: string; sha256: string; packageId: string; selectionSha256: string; researchSelection: string; companyImplementationApproval: string; scope: string; modelDetails: Record<string,string>[] };
   series: {
     period: string;
     historical?: number | null;
@@ -78,7 +79,12 @@ export interface Forecast {
     reason: string | null;
     start: string | null;
     end: string | null;
-    productsWithRecords: number;
+    productsWithRecords: number | null;
+    cohortMatched?: boolean;
+    weekConvention?: string;
+    sourceRecordCount?: number;
+    eligibleRecordCount?: number;
+    totalQuantity?: number;
     forecastProducts: number;
   };
   performance: {

@@ -22,6 +22,9 @@ import { getRevisedHistoricalScenario } from "../services/revisedHistory";
 
 export default function HistoricalAnalytics() {
   const resource = useResource(() => analyticsService.get());
+  const [referenceYear,setReferenceYear] = useState('all');
+  const filteredReference = useResource(() => referenceYear==='all' ? Promise.resolve(null) : analyticsService.get({from:`${referenceYear}-01-01`,to:`${referenceYear}-12-31`}),[referenceYear]);
+  const referenceResource = referenceYear==='all' ? resource : filteredReference;
   const revised = useResource(() => getRevisedHistoricalScenario());
   const revisedRows: RevisedAnnualRow[] = [
     ...(revised.data?.years?.map((row) => ({
@@ -61,7 +64,7 @@ export default function HistoricalAnalytics() {
       ? revisedRows
       : revisedRows.filter((row) => String(row.year) === year);
   const available = rows.filter((row) => row.quantity !== null).length;
-  const reference = resource.data;
+  const reference = referenceResource.data;
   return (
     <div className="historical-analytics-page historical-dashboard">
       <PageHeader
@@ -112,6 +115,10 @@ export default function HistoricalAnalytics() {
         ) : (
           <div className="history-period">
             <span>Reference Period</span>
+            <select aria-label="Reference year" value={referenceYear} onChange={event=>setReferenceYear(event.target.value)}>
+              <option value="all">All available years</option>
+              {[...new Set(resource.data?.monthly.map(row=>row.period.slice(0,4)) ?? [])].sort().map(value=><option key={value}>{value}</option>)}
+            </select>
             <strong>
               {reference
                 ? `${reference.period.from} → ${reference.period.to}`
@@ -203,11 +210,11 @@ export default function HistoricalAnalytics() {
         </div>
       ) : (
         <div className="history-view" aria-label="Historical reference sales">
-          {resource.loading || resource.error || !reference ? (
+          {referenceResource.loading || referenceResource.error || !reference ? (
             <State
-              loading={resource.loading}
-              error={resource.error}
-              retry={resource.retry}
+              loading={referenceResource.loading}
+              error={referenceResource.error}
+              retry={referenceResource.retry}
               empty="Historical reference sales unavailable"
             />
           ) : (

@@ -26,6 +26,10 @@ ALL_PRODUCTS = "All Products"
 ALL_REGIONS = "All Regions"
 
 
+def forecast_history_provider():
+    return weekly_history
+
+
 def _legacy_forecast_number(value):
     """Preserve the original six-decimal API presentation."""
     return float(
@@ -194,7 +198,7 @@ def get_performance(
         "bias": metrics.get("ES_FORECAST_BIAS"),
     }
 
-    if all(
+    if any(
         value is not None
         for value in es_values.values()
     ):
@@ -212,7 +216,7 @@ def get_performance(
         "bias": metrics.get("SARIMA_FORECAST_BIAS"),
     }
 
-    if all(
+    if any(
         value is not None
         for value in sarima_values.values()
     ):
@@ -278,6 +282,7 @@ def get_forecast(
     region: str = Query(...),
     include_history: bool = Query(False),
     db: Session = Depends(get_db),
+    history_provider=Depends(forecast_history_provider),
 ):
     try:
         year = int(period)
@@ -597,7 +602,7 @@ def get_forecast(
 
     history_series, historical_context = ([], None)
     if include_history:
-        history_series, historical_context = weekly_history(
+        history_series, historical_context = history_provider(
             db, run, product_ids, region, weekly_rows[0][0],
         )
 

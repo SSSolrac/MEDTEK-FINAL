@@ -16,7 +16,7 @@ import {
 } from "../../services/stagingAvailability";
 
 export function DatasetInventory() {
-  const { comparison, forecast } = useAnalysisContext();
+  const { comparison, portfolioForecast: forecast } = useAnalysisContext();
   const run = comparison?.storedRun;
   const runId = run?.simulationRunId;
   const runEvidence = useResource(
@@ -134,6 +134,10 @@ export function DatasetInventory() {
           </tr>
         </thead>
         <tbody>
+          <tr><th scope="row">Active Sales Forecast</th>
+            <td>{forecast.data ? `${forecast.data.products} products · ${forecast.data.horizon} weeks · ${forecast.data.filters.period}` : 'Coverage unavailable'}</td>
+            <td>{forecast.loading ? 'Loading' : forecast.error ? 'Unavailable' : forecast.data?.provenance?.researchSelection ?? 'Selection unavailable'}</td>
+          </tr>
           <tr>
             <th scope="row">
               {sources.length ? (

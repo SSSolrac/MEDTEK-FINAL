@@ -2,6 +2,8 @@
 from fastapi import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from fastapi.responses import JSONResponse
 
 from api.auth import AuthMiddleware, AuthSettings, SupabaseAuthService, create_auth_router
 from medtek_postgres_test_api import create_app as create_research_app
@@ -12,6 +14,16 @@ def create_app():
     auth_service = SupabaseAuthService(AuthSettings.from_env())
     app.state.auth_service = auth_service
     app.include_router(create_auth_router(auth_service))
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_unavailable(request, error):
+        # Keep failures explicit and machine-readable without exposing DB details.
+        import logging
+        original = getattr(error, 'orig', None)
+        logging.getLogger('uvicorn.error').warning('Database request failed: %s; SQLSTATE=%s', type(error).__name__, getattr(original, 'sqlstate', None))
+        return JSONResponse(status_code=503, content={
+            "detail": "Research database temporarily unavailable. Retry shortly; no analytical values have been substituted."
+        }, headers={"Cache-Control": "no-store", "Retry-After": "5"})
 
     @app.get("/healthz", include_in_schema=False)
     def liveness():

@@ -16,6 +16,9 @@ os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 
 from database.database import get_db
 from api.routes.forecast import router as forecast_router
+from api.routes.forecast import forecast_history_provider
+from api.active_forecast import router as active_forecast_router
+from api.forecast_history import datamart_weekly_history
 from api.routes.simulation import router as simulation_router
 from api.routes.assumptions import router as assumptions_router
 from api.routes.analytics import router as analytics_router
@@ -108,12 +111,15 @@ def create_app():
     )
 
     try:
+        pool_size = int(os.environ.get("MEDTEK_DB_POOL_SIZE", "3"))
+        if not 1 <= pool_size <= 3:
+            raise ValueError("Database pool must contain one to three connections")
         engine = create_engine(
             url,
             # Supabase's restricted login has a five-connection cap shared
             # with other local tools and backend instances. Reserve two
             # slots for other authorized clients and never overflow the cap.
-            pool_size=3,
+            pool_size=pool_size,
             max_overflow=0,
             pool_timeout=30,
             pool_recycle=300,
@@ -167,6 +173,10 @@ def create_app():
     app.state.db_engine = engine
 
     app.dependency_overrides[get_db] = postgres_session
+    app.dependency_overrides[forecast_history_provider] = lambda: (
+        lambda db, run, products, region, first_week:
+            datamart_weekly_history(db, first_week, region, len(products))
+    )
     app.dependency_overrides[historical_datamart] = (
         lambda: HistoricalSalesDataMart(engine)
     )
@@ -189,7 +199,7 @@ def create_app():
                 )
 
             app.add_api_route(
-                path=route.path,
+                path=('/api/archive' + route.path[4:]) if route.path in ('/api/forecasts', '/api/forecast-options') else route.path,
                 endpoint=route.endpoint,
                 methods=["GET"],
                 response_model=route.response_model,
@@ -203,6 +213,8 @@ def create_app():
         raise RuntimeError(
             f"Missing endpoints: {APPROVED - found}"
         )
+
+    app.include_router(active_forecast_router)
 
     revised_history_routes = tuple(revised_history_router.routes)
     if (

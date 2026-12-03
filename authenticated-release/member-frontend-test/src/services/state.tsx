@@ -9,6 +9,7 @@ import type { Comparison, Filters, Forecast } from "../types";
 import { researchComparison as projectResearchComparison } from "./researchEvaluation";
 import type { ResearchAdvisoryResponse } from "./api";
 import { forecastService, simulationService } from "./api";
+import { request } from './http';
 import {
   getRevisedForecastScenarios,
   type RevisedForecastCatalog,
@@ -80,12 +81,25 @@ function useAnalysis() {
     },
   };
   const latest = useResource(() => simulationService.latest());
+  const portfolioQuery = useResource<Forecast | null>(
+    () => catalog.data?.periods[0]
+      ? forecastService.get({ period: catalog.data.periods[0], product: 'All Products', region: 'All Regions' })
+      : Promise.resolve(null),
+    [catalog.data],
+  );
+  const portfolioForecast = {
+    ...portfolioQuery,
+    loading: catalog.loading || portfolioQuery.loading,
+    error: catalog.error || portfolioQuery.error,
+    retry: () => catalog.error ? catalog.retry() : portfolioQuery.retry(),
+  };
   const [completed, setComparison] = useState<Comparison | null>(null);
   return {
     filters,
     setFilters,
     catalog,
     forecast,
+    portfolioForecast,
     comparison: completed ?? latest.data ?? null,
     setComparison,
     comparisonLoading: !completed && latest.loading,
@@ -101,6 +115,7 @@ type Resource<T> = {
 };
 
 type AnalysisContextValue = ReturnType<typeof useAnalysis> & {
+  ownerAcceptance: Resource<{company_implementation_approval:string; public_deployment_approval:string; scope:string; authority:string}>;
   revisedForecast: Resource<RevisedForecastCatalog>;
   researchAdvisory: Resource<ResearchAdvisoryResponse>;
   researchComparison: Comparison | null;
@@ -109,6 +124,7 @@ type AnalysisContextValue = ReturnType<typeof useAnalysis> & {
 const Context = createContext<AnalysisContextValue | null>(null);
 export function AnalysisProvider({ children }: { children: ReactNode }) {
   const state = useAnalysis();
+  const ownerAcceptance = useResource(() => request<{company_implementation_approval:string; public_deployment_approval:string; scope:string; authority:string}>('/acceptance'));
   const researchAdvisory = useResource(() => simulationService.advisory());
   const researchComparison = researchAdvisory.data ? projectResearchComparison(researchAdvisory.data) : null;
   const revisedForecast = useResource(() => getRevisedForecastScenarios());
@@ -116,6 +132,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     <Context.Provider
       value={{
         ...state,
+        ownerAcceptance,
         revisedForecast,
         researchAdvisory,
         researchComparison,

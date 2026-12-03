@@ -1,5 +1,7 @@
 # MedTek final local acceptance report
 
+> Historical checkpoint report. For the current 758-product consolidation and its remaining acceptance checks, see [FINAL_SYSTEM_CORRECTION_REPORT.md](FINAL_SYSTEM_CORRECTION_REPORT.md). The earlier acceptance below does not certify the newer candidate.
+
 **Status:** Stage 10 local acceptance passed on 2026-11-29 (Asia/Manila).
 This is not public deployment approval. Use the detailed source report in
 [`authenticated-release/deploy/STAGE10_ACCEPTANCE_STATUS.md`](../authenticated-release/deploy/STAGE10_ACCEPTANCE_STATUS.md).

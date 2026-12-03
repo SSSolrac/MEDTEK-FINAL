@@ -1,8 +1,8 @@
 // Display-only conventions shared by the current Overview and Sales Forecast.
 // These settings do not transform observations or forecast quantities.
 export const forecastChartStyle = {
-  forecast: "var(--color-navy)",
-  historical: "#71819c",
+  forecast: "#c6a52f",
+  historical: "#26375d",
   dash: "5 4",
   weight: 2.5,
 } as const;

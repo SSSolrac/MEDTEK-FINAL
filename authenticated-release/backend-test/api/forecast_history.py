@@ -15,6 +15,50 @@ from sqlalchemy.exc import SQLAlchemyError
 SOURCE = "Current sales Data Mart · eligible base-UOM sales · weeks ending Sunday"
 
 
+def datamart_weekly_history(db, first_forecast_week, region, forecast_products):
+    """Contextual prior-calendar-year totals; the mart has no product keys."""
+    start = date(first_forecast_week.year - 1, 1, 1)
+    end = date(first_forecast_week.year - 1, 12, 31)
+    context = {
+        "status": "UNAVAILABLE", "source": "Authorized sales Data Mart · weeks beginning Sunday", "reason": None,
+        "start": start.isoformat(), "end": end.isoformat(),
+        "productsWithRecords": None, "forecastProducts": forecast_products,
+        "cohortMatched": False, "weekConvention": "SUNDAY_START",
+    }
+    try:
+        coverage = db.execute(text("""SELECT invoice_date, source_record_count
+            FROM mart_sales_daily_coverage WHERE invoice_date BETWEEN :start AND :end"""),
+            {"start": start.isoformat(), "end": end.isoformat()}).all()
+        rows = db.execute(text("""SELECT invoice_date, eligible_units, eligible_record_count
+            FROM mart_sales_daily_by_region_category
+            WHERE invoice_date BETWEEN :start AND :end""" +
+            (" AND region = :region" if region != "All Regions" else "")),
+            {"start": start.isoformat(), "end": end.isoformat(), "region": region}).all()
+        totals = defaultdict(Decimal)
+        record_count = 0
+        for raw_day, raw_amount, count in rows:
+            day = date.fromisoformat(str(raw_day))
+            amount = Decimal(str(raw_amount))
+            if not amount.is_finite() or amount < 0 or not isfinite(float(amount)):
+                raise ValueError("Invalid historical quantity")
+            week = day - timedelta(days=(day.weekday() + 1) % 7)
+            totals[week] += amount
+            record_count += count
+        if not totals or any(not isfinite(float(value)) for value in totals.values()):
+            raise ValueError("No valid historical observations")
+    except (SQLAlchemyError, ValueError, TypeError, InvalidOperation):
+        return [], {**context, "reason": "Authorized historical Data Mart evidence is unavailable; forecast values are unchanged."}
+    week = start - timedelta(days=(start.weekday() + 1) % 7)
+    series = []
+    while week <= end:
+        series.append({"period": week.isoformat(), "historical": float(totals[week]) if week in totals else None})
+        week += timedelta(weeks=1)
+    context.update(status="AVAILABLE", sourceRecordCount=sum(row[1] for row in coverage),
+                   eligibleRecordCount=record_count, totalQuantity=float(sum(totals.values())),
+                   reason="All eligible historical products; product coverage is not supplied by the Data Mart. This is contextual, not product-matched history. Calendar boundary weeks are partial; missing weeks remain gaps.")
+    return series, context
+
+
 def weekly_history(db, run, product_ids, region, first_forecast_week):
     context = {
         "status": "UNAVAILABLE", "source": SOURCE,

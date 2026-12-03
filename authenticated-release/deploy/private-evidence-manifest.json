@@ -2,6 +2,14 @@
   "schema": "MEDTEK_PRIVATE_EVIDENCE_V1",
   "files": [
     {
+      "purpose": "active_forecast_model_selection",
+      "filename": "model_selection.csv",
+      "bytes": 572079,
+      "sha256": "54667a3fafebac38c3b80fedf43a54e70f0ec58684d762335d0b623e9705b8ba",
+      "mount_path": "/app/backend-test/.private/experiment-package/inputs/model_selection.csv",
+      "read_only": true
+    },
+    {
       "purpose": "capstone_advisory_artifact",
       "filename": "42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9",
       "bytes": 577592908,
