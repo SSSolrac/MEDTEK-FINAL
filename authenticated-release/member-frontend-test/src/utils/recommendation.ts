@@ -34,12 +34,12 @@ export function backendRecommendationState(rec?: Recommendation | null) {
     rec.costComparisonStatus !== "READY" ||
     rec.serviceComparisonStatus !== "READY"
   )
-    return "Not Ready / Insufficient Evidence";
+    return "Insufficient evidence";
   if (rec.status === "READY" && rec.scenario)
     return `Diagnostic selection: ${rec.scenario}`;
   if ((rec.status === "READY" || rec.status === "PROVISIONAL") && !rec.scenario)
     return "Comparable / Inconclusive";
-  return "Not Ready / Insufficient Evidence";
+  return "Insufficient evidence";
 }
 
 export function recommendationBlockers(

@@ -28,7 +28,7 @@ export function resourceUtilizationMetric(
     reason: valid
       ? null
       : metric.status !== "READY"
-        ? metric.notes || "Backend Resource Utilization is not ready."
+        ? metric.notes || "Resource utilization is unavailable."
         : !basis
           ? "Backend resource-capacity calculation basis is not supplied."
           : "A valid backend Resource Utilization percentage is not supplied.",

@@ -3,10 +3,12 @@ import { analyticalNumber, isAvailable, whole } from "./format";
 
 const productCategoryLabels = new Map([
   ["consumable", "Consumable"],
+  ["engineer", "Engineer"],
   ["unclassified", "Unclassified"],
   ["engineering services", "Engineering Services"],
   ["meter", "Meter"],
   ["spare parts", "Spare Parts"],
+  ["spareparts", "Spare Parts"],
   ["calibration", "Calibration"],
   ["analyzer", "Analyzer"],
   ["accessory", "Accessory"],
@@ -67,6 +69,19 @@ export const monthLabel = (period: string, long = false) => {
     year: long ? "numeric" : "2-digit",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
+};
+export const historicalMonthRange = (from: string, to: string) => {
+  const format = (value: string) => {
+    const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(value);
+    if (!match || Number(match[2]) < 1 || Number(match[2]) > 12)
+      return value;
+    return new Intl.DateTimeFormat("en-PH", {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
+  };
+  return `${format(from)} – ${format(to)}`;
 };
 export const historicalYears = (from: string, to: string) => {
   const first = /^(\d{4})-\d{2}-\d{2}$/.exec(from)?.[1];
@@ -129,27 +144,6 @@ export function historicalAnnualCoverage(sources: Historical["sources"]) {
     })).sort((a, b) => a.year.localeCompare(b.year)),
   };
 }
-export function historicalEvidenceFile(data: Historical) {
-  return {
-    filename: "medtek_historical_source_evidence.json",
-    content: JSON.stringify(data, null, 2),
-  };
-}
-export function downloadHistoricalEvidence(data: Historical) {
-  const file = historicalEvidenceFile(data);
-  const url = URL.createObjectURL(
-    new Blob([file.content], { type: "application/json;charset=utf-8" }),
-  );
-  try {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.filename;
-    link.click();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 // Scope-qualified year-over-year quantity change; never infer absent months as zero.
 export function historicalYearChange(data: Historical, year: number) {
   if (data.availability.monthly.status === "NOT_READY") return null;

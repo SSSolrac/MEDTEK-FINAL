@@ -177,17 +177,10 @@ function Allocation({ networks }: { networks: NetworkEvidence[] }) {
       network?.mappings.filter(
         (mapping) => mapping.region === selectedRegion,
       ) ?? [];
-    return { scenario, network, rows };
+    return { scenario, rows };
   });
-  const verified = selectedNetworks.every(
-    ({ network, rows }) =>
-      rows.length > 0 &&
-      network?.runBinding === true &&
-      network.evidenceScope === "STORED_RUN",
-  );
   return (
     <RegionalHubAssignment
-      verified={verified}
       selector={
         <label className="distribution-region-selector">
           Region

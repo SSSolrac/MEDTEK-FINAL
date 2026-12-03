@@ -86,13 +86,9 @@ export function HubAllocationTable({
 export function RegionalHubAssignment({
   selector,
   children,
-  evidenceLink = <Link to="/data-management">Evidence</Link>,
-  verified = false,
 }: {
   selector: ReactNode;
   children: ReactNode;
-  evidenceLink?: ReactNode;
-  verified?: boolean;
 }) {
   return (
     <Card className="distribution-coverage">
@@ -100,11 +96,8 @@ export function RegionalHubAssignment({
         <div>
           <h2>Regional Hub Assignment</h2>
           <span className="distribution-evidence-label">
-            {verified
-              ? "Stored Hub Allocation"
-              : "Reference Hub Allocation · Simulation use unverified"}
+            Regional Hub Allocation Reference
           </span>
-          <span className="distribution-evidence-link">{evidenceLink}</span>
         </div>
         {selector}
       </div>

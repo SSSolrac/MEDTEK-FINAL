@@ -270,7 +270,7 @@ function CurrentOverview() {
                   <strong
                     className={`overview-readiness-status ${status === "Available" ? "is-ready" : status === "Provisional" ? "is-provisional" : status === "Not Ready" ? "is-not-ready" : "is-unavailable"}`}
                   >
-                    {status}
+                    {status === "Not Ready" ? "Unavailable" : status}
                   </strong>
                 </div>
                 {detail && <p>{detail}</p>}

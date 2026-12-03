@@ -157,7 +157,7 @@ export default function WhatIfPanel({
             </div>
           )}
           {(!cap || !profile) && !error && (
-            <p role="status">Loading model assumptions…</p>
+            <p role="status">Loading model inputs…</p>
           )}
           {cap && profile && (
             <>
@@ -173,7 +173,7 @@ export default function WhatIfPanel({
                 .
               </p>
               <fieldset disabled={busy} className="whatif-fieldset">
-                <legend>Model Assumptions</legend>
+                <legend>Model inputs</legend>
                 <label>
                   Profile name{" "}
                   <input

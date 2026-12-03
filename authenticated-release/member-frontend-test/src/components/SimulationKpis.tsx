@@ -51,7 +51,7 @@ export function SimulationKpis({ comparison }: { comparison: Comparison }) {
                         {status === "PROVISIONAL"
                           ? "Provisional"
                           : status === "NOT_READY"
-                            ? "Not ready"
+                            ? "Unavailable"
                             : "Not available"}
                       </span>
                     )}

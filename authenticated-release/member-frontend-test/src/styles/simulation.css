@@ -292,7 +292,7 @@
 .simulation-dashboard .page-header .primary:hover {
   background: #233f64;
 }
-.simulation-dashboard .run-state:is(.failed, .not-ready, .not-available) {
+.simulation-dashboard .run-state:is(.failed, .not-ready, .not-available, .unavailable) {
   background: var(--color-warning-bg);
   color: var(--color-warning-text);
   border-color: #eadfbd;

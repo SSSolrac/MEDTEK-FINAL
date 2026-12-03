@@ -38,7 +38,7 @@ function displayValue(value: CriterionValue, measure: Measure) {
       ? "Provisional"
       : "Not available";
   if (measure !== "raw" && value.status !== "READY")
-    return value.status.includes("PROVISIONAL") ? "Provisional" : "Not ready";
+    return value.status.includes("PROVISIONAL") ? "Provisional" : "Unavailable";
   return measure !== "raw"
     ? scoreNumber(n)
     : `${value.unit === "PHP" ? "₱" : ""}${scoreNumber(n, 2)}${value.unit === "%" ? "%" : value.unit === "days" ? " days" : value.unit && value.unit !== "PHP" ? ` ${value.unit}` : ""}`;
@@ -255,7 +255,7 @@ export default function ScenarioComparison() {
                                   <small>
                                     {value.status.includes("PROVISIONAL")
                                       ? "Provisional"
-                                      : "Not ready"}
+                                      : "Unavailable"}
                                   </small>
                                 )}
                             </td>

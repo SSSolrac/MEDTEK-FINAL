@@ -49,7 +49,7 @@ export function TotalCostComparison({
                 <strong
                   className={available ? undefined : "comparison-unavailable"}
                 >
-                  {available ? peso(metric.amount as number) : "Not Ready"}
+                  {available ? peso(metric.amount as number) : "Unavailable"}
                 </strong>
               </div>
             );
@@ -97,7 +97,7 @@ export function TotalCostComparison({
         />
         <Stat
           label="Absolute difference"
-          value={isAvailable(difference) ? peso(difference) : "Not ready"}
+          value={isAvailable(difference) ? peso(difference) : "Unavailable"}
           note="Difference between the two complete totals"
         />
         <Stat
@@ -107,7 +107,7 @@ export function TotalCostComparison({
               ? `${percentage > 0 ? "+" : ""}${analyticalNumber(percentage, 1)}%`
               : ready
                 ? "Not available"
-                : "Not ready"
+                : "Unavailable"
           }
           note="Decentralized versus centralized · centralized base"
         />
@@ -172,7 +172,7 @@ function Metric({
   scenario: Scenario;
   comparison: Comparison;
 }) {
-  if (!kpi) return <span className="muted">Not ready</span>;
+  if (!kpi) return <span className="muted">Unavailable</span>;
   const metric =
     kpi.key === "cost"
       ? totalLogisticsCost(comparison, scenario)
@@ -278,7 +278,7 @@ export function LogisticsKpiComparison({
                         />
                       ))
                     ) : (
-                      <span className="muted">Not ready</span>
+                      <span className="muted">Unavailable</span>
                     )}
                   </td>
                 ))}

@@ -878,7 +878,7 @@ function AutomationPage() {
               <p>{r.data.recover}</p>
             </Card>
             <Evidence
-              title="Cost, routing and scoring assumptions"
+              title="Cost, routing and scoring inputs"
               data={r.data}
             />
           </>

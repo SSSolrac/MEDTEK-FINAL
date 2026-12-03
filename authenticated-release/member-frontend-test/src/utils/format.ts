@@ -64,7 +64,7 @@ export const unavailable = (
   status?: DataStatus,
 ) =>
   status === "NOT_READY"
-    ? "Not ready"
+    ? "Unavailable"
     : status === "PROVISIONAL"
       ? "Provisional"
       : status === "LOADING"
@@ -87,7 +87,7 @@ export const value = (
 
   if (!isAvailable(n)) {
     return n === "NOT_READY"
-      ? "Not ready"
+      ? "Unavailable"
       : "No data available";
   }
 
@@ -116,7 +116,7 @@ export const kpiUnavailable = (
           "NOT_READY" ||
         k.decentralized ===
           "NOT_READY"
-      ? "Not ready"
+      ? "Unavailable"
       : !isAvailable(
             k.centralized,
           ) ||

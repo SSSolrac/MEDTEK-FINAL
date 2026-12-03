@@ -23,7 +23,7 @@ export type ResultType =
 export function ResultBadge({ type }: { type: ResultType }) {
   return (
     <span className={`result-badge ${type === "Not Ready" ? "not-ready" : ""}`}>
-      {type}
+      {type === "Not Ready" ? "Unavailable" : type === "Assumption" ? "Model input" : type}
     </span>
   );
 }

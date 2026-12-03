@@ -5,4 +5,4 @@ const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 // baseline is approved and authenticated integration acceptance is complete.
 export const stagingFeaturesEnabled = env.VITE_STAGING_FEATURES_ENABLED === "true";
 export const stagingUnavailableMessage =
-  "The revised forecast package is pending review.";
+  "Forecast package access is pending review.";

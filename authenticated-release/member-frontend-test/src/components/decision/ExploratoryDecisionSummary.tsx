@@ -73,21 +73,11 @@ export function ExploratoryDecisionSummary({
       </div>
       <DecisionEvidence>
         <div className="decision-evidence-toolbar">
-          <span>Assumptions: {data.assumption_status}</span>
+          <span>Model input status: {data.assumption_status}</span>
           <button type="button" className="secondary" onClick={refresh}>
-            Reload assumptions
+            Reload model inputs
           </button>
         </div>
-        <dl className="decision-identifiers">
-          <div>
-            <dt>Assumption version</dt>
-            <dd>{data.assumption_version}</dd>
-          </div>
-          <div>
-            <dt>Input fingerprint</dt>
-            <dd>{data.input_revision_sha256}</dd>
-          </div>
-        </dl>
         {evidence}
       </DecisionEvidence>
     </div>

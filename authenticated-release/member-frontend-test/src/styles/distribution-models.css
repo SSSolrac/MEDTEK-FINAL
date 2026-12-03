@@ -214,15 +214,6 @@
 .distribution-allocation-footer > .primary {
   margin-inline-start: auto;
 }
-.distribution-evidence-link {
-  margin-inline-start: 8px;
-  font-size: 11px;
-}
-.distribution-evidence-link a {
-  color: var(--color-navy);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 .main-shell:has(> main > .distribution-models-dashboard) {
   display: flex;
   flex-direction: column;

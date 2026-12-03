@@ -6,8 +6,6 @@ import {
   RegionalHubAssignment,
 } from "./RegionalHubAssignment";
 
-const referenceEvidence = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(hubReferenceRows, null, 2))}`;
-
 const regions = [...new Set(hubReferenceRows.map((row) => row.Region))];
 const scenarios = [
   { id: "CENTRALIZED", title: "Centralized" },
@@ -21,14 +19,6 @@ export default function HubMapReference() {
 
   return (
     <RegionalHubAssignment
-      evidenceLink={
-        <a
-          href={referenceEvidence}
-          download="medtek-hub-allocation-reference.json"
-        >
-          Evidence
-        </a>
-      }
       selector={
         <label className="distribution-region-selector">
           Region

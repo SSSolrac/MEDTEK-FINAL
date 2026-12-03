@@ -43,7 +43,7 @@ export function simulationEvidenceText(text: string) {
 
 export function fulfillmentWorkload(forecast: Forecast): string {
   if (forecast.simulationEligibleProducts === 0)
-    return "Not ready — no simulation-eligible products";
+    return "Unavailable: no simulation-eligible products";
   return isAvailable(forecast.simulationDemand)
     ? `${analyticalNumber(forecast.simulationDemand)} units`
     : "Not available";
@@ -56,10 +56,10 @@ export function runState(
   const status = rawStatus?.trim().toUpperCase() ?? "";
   if (/^(FAILED|ERROR|ABORTED)/.test(status)) return "Failed";
   if (/^(RUNNING|IN_PROGRESS|STARTED)/.test(status)) return "Running";
-  if (/^NOT_READY/.test(status) || !status) return "Not Ready";
+  if (/^NOT_READY/.test(status) || !status) return "Unavailable";
   if (/^(COMPLETED|COMPLETE|SUCCEEDED)/.test(status)) return "Completed";
   if (/^READY/.test(status)) return completedAt ? "Completed" : "Ready";
-  return "Not Ready";
+  return "Unavailable";
 }
 
 export function scenarioMetric(

@@ -36,10 +36,10 @@
   margin: 0;
 }
 .historical-dashboard .history-toolbar {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 14px 20px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 250px));
+  align-items: start;
+  gap: 6px 20px;
   padding: 16px 18px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -53,27 +53,14 @@
   color: var(--color-text-secondary);
 }
 .historical-dashboard .history-toolbar select {
-  width: auto;
-  min-height: 36px;
+  width: 100%;
+  height: 36px;
   padding: 7px 30px 7px 10px;
   font-size: 12px;
   color: var(--color-navy);
   border: 1px solid var(--color-border);
   border-radius: 5px;
   background: var(--color-surface);
-}
-.historical-dashboard .history-period {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  font-size: 12px;
-  padding-bottom: 8px;
-}
-.historical-dashboard .history-period span {
-  color: var(--color-text-secondary);
-}
-.historical-dashboard .history-period strong {
-  font-weight: 500;
 }
 .historical-dashboard .history-view {
   display: flex;
@@ -232,8 +219,8 @@
   font: inherit;
 }
 .historical-dashboard :is(button, select, summary):focus-visible {
-  outline: 3px solid #b88816;
-  outline-offset: 3px;
+  outline: 2px solid var(--color-navy);
+  outline-offset: 2px;
 }
 @media (min-width: 1600px) {
   .historical-dashboard .history-primary-chart {
@@ -253,13 +240,7 @@
 }
 @media (max-width: 650px) {
   .historical-dashboard .history-toolbar {
-    align-items: start;
-  }
-  .historical-dashboard .history-toolbar label {
-    width: 100%;
-  }
-  .historical-dashboard .history-toolbar select {
-    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
   }
   .historical-dashboard .history-annual-breakdown table {
     min-width: 640px;
@@ -284,7 +265,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 .historical-dashboard .history-analysis-grid > .card {
   min-width: 0;
@@ -303,7 +284,7 @@
 .historical-dashboard
   .history-view[aria-label="Historical reference sales"]
   .history-metrics {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .historical-dashboard .history-category-table tbody th {
   text-align: left;
@@ -336,7 +317,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 .historical-dashboard .history-annual-grid > .card {
   padding: 18px;
@@ -375,4 +356,20 @@
 }
 .historical-dashboard .history-annual-grid .history-annual-breakdown td {
   text-align: right;
+}
+
+.historical-dashboard
+  .history-annual-grid
+  .history-monthly-totals
+  th:first-child {
+  width: 48%;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.historical-dashboard .history-annual-grid .history-monthly-totals :is(th, td) {
+  padding: 7px 8px;
+}
+.historical-dashboard .history-monthly-totals thead th:last-child {
+  white-space: normal;
 }

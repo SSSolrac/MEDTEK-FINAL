@@ -112,8 +112,7 @@ function ExploratoryEvidence({
           </div>
         )}
         <p className="decision-caption">
-          Assumptions: {data.assumption_version} · Revision{" "}
-          {data.input_revision_sha256.slice(0, 12)} · {data.assumption_status}
+          Model input status: {data.assumption_status}
         </p>
       </Card>
       <Card title="Seven-KPI weighted comparison">

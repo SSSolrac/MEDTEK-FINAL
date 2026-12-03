@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import type { Historical } from "../../types";
 import type { RevisedAnnualRow } from "../HistoricalCharts";
+import type { HistoricalMonthRow } from "../../utils/historicalCsv";
 import {
   historicalMonthlySeries,
   historicalCount,
@@ -23,9 +24,7 @@ import {
 } from "../../utils/historicalPresentation";
 import { isAvailable } from "../../utils/format";
 import {
-  quantityAxis,
   quantityTick,
-  exactQuantity,
   forecastChartStyle,
 } from "../forecastChartStyle";
 
@@ -82,7 +81,7 @@ function SalesTooltip({
           <dt>Sales Quantity · Mixed Base Units</dt>
           <dd>
             {isAvailable(value)
-              ? `${row.year ? value.toLocaleString("en-PH", { maximumFractionDigits: 2 }) : exactQuantity(value)} units`
+              ? `${historicalQuantity(value)} units`
               : "Not available"}
           </dd>
         </div>
@@ -97,69 +96,73 @@ function SalesTooltip({
     </div>
   );
 }
-export function annualDisplayRows(rows: RevisedAnnualRow[]) {
-  const hasConnector = [2024, 2025].every((year) =>
-    rows.some((row) => row.year === year && isAvailable(row.quantity)),
+function historicalQuantityAxis(values: unknown[], height: number) {
+  const finite = values.filter(
+    (value): value is number =>
+      typeof value === "number" && Number.isFinite(value),
   );
-  return rows.map((row) => ({
-    ...row,
-    modeled: row.year === 2025 ? null : row.quantity,
-    reference: row.year === 2025 ? row.quantity : null,
-    referenceConnector:
-      hasConnector && (row.year === 2024 || row.year === 2025)
-        ? row.quantity
-        : null,
-  }));
+  const minimum = finite.length ? Math.min(...finite) : 0;
+  const maximum = finite.length ? Math.max(...finite) : 0;
+  const intervals = Math.max(4, Math.min(10, Math.floor((height - 80) / 30)));
+  let lower =
+    minimum > 0 && minimum > maximum * 0.25 ? minimum : Math.min(0, minimum);
+  let upper = Math.max(0, maximum);
+  if (lower === upper) {
+    const padding = maximum === 0 ? 1 : Math.abs(maximum) * 0.1;
+    lower = maximum === 0 ? 0 : minimum - padding;
+    upper = maximum + padding;
+  }
+  let step = niceHistoricalStep((upper - lower) / intervals);
+  let first = Math.floor(lower / step);
+  let last = Math.ceil(upper / step);
+  while (last - first > intervals) {
+    step = niceHistoricalStep(step * 1.01);
+    first = Math.floor(lower / step);
+    last = Math.ceil(upper / step);
+  }
+  const ticks = Array.from({ length: last - first + 1 }, (_, index) =>
+    Number(((first + index) * step).toPrecision(14)),
+  );
+  return {
+    domain: [Math.min(ticks[0], minimum), Math.max(ticks.at(-1)!, maximum)] as [
+      number,
+      number,
+    ],
+    ticks,
+    step,
+    cropped: ticks[0] > 0,
+  };
+}
+function niceHistoricalStep(target: number) {
+  const power = 10 ** Math.floor(Math.log10(target));
+  const fraction = target / power;
+  return (
+    ([1, 2, 2.5, 3, 4, 5, 6, 8, 10].find(
+      (candidate) => candidate >= fraction,
+    ) ?? 10) * power
+  );
 }
 export function AnnualSalesChart({ rows }: { rows: RevisedAnnualRow[] }) {
   const [height, setHeight] = useState(340);
-  const axis = quantityAxis(
+  const axis = historicalQuantityAxis(
     rows.map((r) => r.quantity),
     height,
   );
-  const points = annualDisplayRows(rows);
   return (
     <>
       {axis.cropped && (
         <div className="history-chart-legend">
-          <small>
-            Y-axis starts at {quantityTick(axis.domain[0], axis.step)}
-          </small>
+          <small>Y-axis starts at {quantityTick(axis.domain[0], axis.step)}</small>
         </div>
       )}
-      <div
-        className="chart history-primary-chart"
-        role="img"
-        aria-label="Annual modeled quantities and separately identified 2025 reference"
-      >
-        <ResponsiveContainer
-          width="100%"
-          height="100%"
-          onResize={(_, h) => setHeight(h)}
-        >
-          <LineChart
-            data={points}
-            margin={{ top: 20, right: 28, bottom: 8, left: 8 }}
-          >
-            <CartesianGrid
-              vertical={false}
-              stroke="#e2e7ee"
-              strokeDasharray="3 5"
-              syncWithTicks
-            />
+      <div className="chart history-primary-chart" role="img" aria-label="Annual sales quantities by year">
+        <ResponsiveContainer width="100%" height="100%" onResize={(_, h) => setHeight(h)}>
+          <LineChart data={rows} margin={{ top: 20, right: 28, bottom: 8, left: 8 }}>
+            <CartesianGrid vertical={false} stroke="#e2e7ee" strokeDasharray="3 5" syncWithTicks />
             <XAxis
               dataKey="year"
-              type="number"
-              domain={
-                rows.length > 1
-                  ? ["dataMin", "dataMax"]
-                  : [
-                      (rows[0]?.year ?? 2025) - 0.5,
-                      (rows[0]?.year ?? 2025) + 0.5,
-                    ]
-              }
-              ticks={rows.map((r) => r.year)}
-              allowDecimals={false}
+              type="category"
+              ticks={rows.map((row) => row.year)}
               tickLine={false}
               axisLine={false}
               tick={{ fontSize: 12 }}
@@ -180,7 +183,7 @@ export function AnnualSalesChart({ rows }: { rows: RevisedAnnualRow[] }) {
               dataKey="quantity"
               name="Annual Sales Quantity"
               type="linear"
-              stroke="var(--color-navy)"
+              stroke={forecastChartStyle.forecast}
               strokeWidth={forecastChartStyle.weight}
               dot={{ r: 4 }}
               activeDot={{ r: 5 }}
@@ -193,26 +196,81 @@ export function AnnualSalesChart({ rows }: { rows: RevisedAnnualRow[] }) {
     </>
   );
 }
+export function MonthlySalesChart({
+  rows,
+}: {
+  rows: HistoricalMonthRow[];
+}) {
+  const [height, setHeight] = useState(340);
+  const axis = historicalQuantityAxis(
+    rows.map((row) => row.sales),
+    height,
+  );
+  return (
+    <>
+      {axis.cropped && (
+        <div className="history-chart-legend">
+          <small>Y-axis starts at {quantityTick(axis.domain[0], axis.step)}</small>
+        </div>
+      )}
+      <div className="chart history-primary-chart" role="img" aria-label="Monthly sales quantities for 2025">
+        <ResponsiveContainer width="100%" height="100%" onResize={(_, h) => setHeight(h)}>
+          <LineChart data={rows} margin={{ top: 20, right: 24, bottom: 8, left: 8 }}>
+            <CartesianGrid vertical={false} stroke="#e2e7ee" strokeDasharray="3 5" syncWithTicks />
+            <XAxis
+              dataKey="period"
+              tickFormatter={(period) => monthLabel(String(period))}
+              minTickGap={20}
+              interval="preserveStartEnd"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 12 }}
+              tickMargin={12}
+            />
+            <YAxis
+              domain={axis.domain}
+              ticks={axis.ticks}
+              tickFormatter={(n) => quantityTick(n, axis.step)}
+              width={66}
+              padding={{ top: 6, bottom: 6 }}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 12 }}
+            />
+            <Tooltip content={<SalesTooltip />} />
+            <Line
+              dataKey="sales"
+              name="Monthly Sales Quantity"
+              type="linear"
+              stroke={forecastChartStyle.historical}
+              strokeWidth={forecastChartStyle.weight}
+              dot={false}
+              activeDot={{ r: 4 }}
+              connectNulls={false}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </>
+  );
+}
 export function ReferenceSalesChart({ data }: { data: Historical }) {
   const [height, setHeight] = useState(340);
   const rows = monthlyDisplayRows(data);
-  const axis = quantityAxis(
+  const axis = historicalQuantityAxis(
     rows.map((r) => r.sales),
     height,
   );
   return (
     <>
-      <div className="history-chart-legend">
-        <span>
-          <i className="reference" />
-          Historical Sales
-        </span>
-        {axis.cropped && (
+      {axis.cropped && (
+        <div className="history-chart-legend">
           <small>
             Y-axis starts at {quantityTick(axis.domain[0], axis.step)}
           </small>
-        )}
-      </div>
+        </div>
+      )}
       <div
         className="chart history-primary-chart"
         role="img"
@@ -256,7 +314,7 @@ export function ReferenceSalesChart({ data }: { data: Historical }) {
             <Tooltip content={<SalesTooltip />} />
             <Line
               dataKey="sales"
-              name="Historical Sales"
+              name="Monthly Sales Trend"
               type="linear"
               stroke={forecastChartStyle.historical}
               strokeWidth={forecastChartStyle.weight}
@@ -288,7 +346,7 @@ function RankingTooltip({
       <p>
         {row.units === null
           ? "Not available"
-          : `${exactQuantity(row.units)} mixed base units`}
+          : `${historicalQuantity(row.units)} mixed base units`}
       </p>
       <p>
         {historicalCount(row.recordCount)} eligible records · full reference

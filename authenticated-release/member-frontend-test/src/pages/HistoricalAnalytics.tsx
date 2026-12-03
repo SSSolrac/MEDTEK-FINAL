@@ -5,9 +5,12 @@ import {
   historicalQuantity,
   historicalCount,
   productCategoryLabel,
+  historicalMonthRange,
+  monthLabel,
 } from "../utils/historicalPresentation";
 import {
   AnnualSalesChart,
+  MonthlySalesChart,
   ReferenceSalesChart,
   ReferenceRanking,
   monthlyDisplayRows,
@@ -17,21 +20,42 @@ import { Card, PageHeader, State } from "../components/ui";
 import { type RevisedAnnualRow } from "../components/HistoricalCharts";
 import { analyticsService } from "../services/api";
 import { useResource } from "../services/state";
-import { downloadHistoricalEvidence } from "../utils/historicalPresentation";
 import { getRevisedHistoricalScenario } from "../services/revisedHistory";
+import {
+  downloadAnnualSalesCsv,
+  downloadHistoricalBreakdownCsv,
+  downloadMonthlySalesCsv,
+  monthlyRowsForYear,
+} from "../utils/historicalCsv";
+
+const years = [2021, 2022, 2023, 2024, 2025];
 
 export default function HistoricalAnalytics() {
   const resource = useResource(() => analyticsService.get());
-  const [referenceYear,setReferenceYear] = useState('all');
-  const filteredReference = useResource(() => referenceYear==='all' ? Promise.resolve(null) : analyticsService.get({from:`${referenceYear}-01-01`,to:`${referenceYear}-12-31`}),[referenceYear]);
-  const referenceResource = referenceYear==='all' ? resource : filteredReference;
+  const [referenceYear, setReferenceYear] = useState("all");
+  const filteredReference = useResource(async () => {
+    if (referenceYear === "all") return null;
+    const data = await analyticsService.get({
+      from: `${referenceYear}-01-01`,
+      to: `${referenceYear}-12-31`,
+    });
+    return { year: referenceYear, data };
+  }, [referenceYear]);
+  const referenceResource =
+    referenceYear === "all" ? resource : filteredReference;
+  const breakdown =
+    referenceYear === "all"
+      ? resource.data
+      : filteredReference.data?.year === referenceYear
+        ? filteredReference.data.data
+        : undefined;
   const revised = useResource(() => getRevisedHistoricalScenario());
   const revisedRows: RevisedAnnualRow[] = [
     ...(revised.data?.years?.map((row) => ({
       year: row.year,
       quantity: row.quantity,
-      source: "Modeled historical estimate",
-      evidence: "Modeled historical estimate",
+      source: "2025-based modeled scenario",
+      evidence: "Modeled historical estimate (not observed history)",
     })) ?? []),
     (() => {
       const months =
@@ -53,33 +77,82 @@ export default function HistoricalAnalytics() {
           ? months.reduce((sum, row) => sum + row.sales, 0)
           : null,
         source: "Historical Data Mart",
-        evidence: "2025 historical reference",
+        evidence: "Historical reference",
       };
     })(),
   ];
   const [view, setView] = useState<"annual" | "reference">("annual");
   const [year, setYear] = useState("all");
-  const rows =
-    year === "all"
-      ? revisedRows
-      : revisedRows.filter((row) => String(row.year) === year);
-  const available = rows.filter((row) => row.quantity !== null).length;
-  const reference = referenceResource.data;
+  const reference = resource.data;
+  const selectedYear = year === "all" ? null : Number(year);
+  const selectedMonths =
+    selectedYear === 2025 && reference
+      ? monthlyRowsForYear(reference, selectedYear)
+      : null;
+  const selectedMonthlyAvailable =
+    !!reference &&
+    reference.availability.monthly.status !== "NOT_READY" &&
+    (selectedMonths?.some((row) => isAvailable(row.sales)) ?? false);
+  const availableMonths =
+    selectedMonthlyAvailable && !resource.loading && !resource.error
+      ? selectedMonths
+      : null;
+  const selectedModelYear =
+    selectedYear === null || revised.error
+      ? undefined
+      : revised.data?.years.find((row) => row.year === selectedYear);
+  const canExport =
+    view === "reference"
+      ? !!breakdown && !referenceResource.loading && !referenceResource.error
+      : year === "all"
+        ? !!revised.data &&
+          !revised.loading &&
+          !revised.error &&
+          !resource.loading
+        : year !== "2025" || !resource.loading;
+
+  const exportCurrentView = () => {
+    if (view === "reference") {
+      if (breakdown) downloadHistoricalBreakdownCsv(breakdown);
+      return;
+    }
+    if (year === "all") {
+      if (revised.data)
+        downloadAnnualSalesCsv(
+          revisedRows,
+          revised.data,
+          resource.error ? undefined : reference,
+        );
+      return;
+    }
+    if (selectedYear !== null) {
+      downloadMonthlySalesCsv(
+        selectedYear,
+        availableMonths,
+        reference,
+        selectedModelYear?.quantity,
+      );
+    }
+  };
+
   return (
     <div className="historical-analytics-page historical-dashboard">
       <PageHeader
         eyebrow=""
         title="Historical Analytics"
         action={
-          reference && (
-            <button
-              className="secondary"
-              onClick={() => downloadHistoricalEvidence(reference)}
-            >
-              <Download size={14} />
-              Download reference evidence
-            </button>
-          )
+          <button
+            className="secondary"
+            onClick={exportCurrentView}
+            disabled={!canExport}
+          >
+            <Download size={14} />
+            {view === "reference"
+              ? "Export breakdown as CSV"
+              : year === "all"
+                ? "Export annual CSV"
+                : "Export monthly CSV"}
+          </button>
         }
       />
       <div className="history-toolbar">
@@ -93,7 +166,7 @@ export default function HistoricalAnalytics() {
             }
           >
             <option value="annual">Annual Sales Quantities</option>
-            <option value="reference">Historical Sales · Reference</option>
+            <option value="reference">Historical Sales Breakdown</option>
           </select>
         </label>
         {view === "annual" ? (
@@ -105,177 +178,253 @@ export default function HistoricalAnalytics() {
               onChange={(event) => setYear(event.target.value)}
             >
               <option value="all">2021–2025</option>
-              {revisedRows.map((row) => (
-                <option key={row.year} value={row.year}>
-                  {row.year}
+              {years.map((value) => (
+                <option key={value} value={value}>
+                  {value}
                 </option>
               ))}
             </select>
           </label>
         ) : (
-          <div className="history-period">
-            <span>Reference Period</span>
-            <select aria-label="Reference year" value={referenceYear} onChange={event=>setReferenceYear(event.target.value)}>
+          <label>
+            Reference Period
+            <select
+              aria-label="Reference year"
+              value={referenceYear}
+              onChange={(event) => setReferenceYear(event.target.value)}
+            >
               <option value="all">All available years</option>
-              {[...new Set(resource.data?.monthly.map(row=>row.period.slice(0,4)) ?? [])].sort().map(value=><option key={value}>{value}</option>)}
+              {[
+                ...new Set(
+                  resource.data?.monthly.map((row) => row.period.slice(0, 4)) ??
+                    [],
+                ),
+              ]
+                .sort()
+                .map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
             </select>
-            <strong>
-              {reference
-                ? `${reference.period.from} → ${reference.period.to}`
-                : "Not available"}
-            </strong>
-          </div>
+          </label>
         )}
       </div>
       {view === "annual" ? (
-        <div className="history-view" aria-label="Modeled annual quantities">
-          {revised.loading || revised.error || !revised.data ? (
-            <State
-              loading={revised.loading}
-              error={revised.error}
-              retry={revised.retry}
-              empty="Historical data is unavailable"
-            />
-          ) : (
-            <div className="history-annual-grid">
+        year === "all" ? (
+          <div
+            className="history-view"
+            aria-label="Annual sales quantities by year"
+          >
+            {revised.loading || revised.error || !revised.data ? (
+              <State
+                loading={revised.loading}
+                error={revised.error}
+                retry={revised.retry}
+                empty="Historical data is unavailable"
+              />
+            ) : (
+              <div className="history-annual-grid">
+                <Card
+                  title="Annual Sales Quantities"
+                  className="history-trend-panel"
+                >
+                  <AnnualSalesChart rows={revisedRows} />
+                  {revisedRows.some(
+                    (row) => row.year === 2025 && row.quantity === null,
+                  ) && (
+                    <p className="history-coverage-note">
+                      {resource.loading
+                        ? "Loading 2025 reference…"
+                        : "2025 reference unavailable."}
+                      {resource.error && (
+                        <button className="text-link" onClick={resource.retry}>
+                          Retry reference source
+                        </button>
+                      )}
+                    </p>
+                  )}
+                </Card>
+                <Card
+                  title="Annual Totals"
+                  className="history-annual-breakdown"
+                >
+                  <div className="history-table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Year</th>
+                          <th>Quantity · mixed base units</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {revisedRows.map((row) => (
+                          <tr key={row.year}>
+                            <th scope="row">{row.year}</th>
+                            <td
+                              title={
+                                row.quantity === null
+                                  ? "Not available"
+                                  : String(row.quantity)
+                              }
+                            >
+                              {row.year === 2025 && resource.loading
+                                ? "Loading…"
+                                : row.quantity === null
+                                  ? "Not available"
+                                  : historicalQuantity(row.quantity)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div
+            className="history-view"
+            aria-label={`Monthly sales quantities for ${year}`}
+          >
+            {availableMonths ? (
+              <div className="history-annual-grid">
+                <Card
+                  title={`Monthly Sales Quantities · ${year}`}
+                  className="history-trend-panel"
+                >
+                  <MonthlySalesChart rows={availableMonths} />
+                </Card>
+                <Card
+                  title="Monthly Totals"
+                  className="history-annual-breakdown history-monthly-totals"
+                >
+                  <div className="history-table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Month</th>
+                          <th>Quantity · mixed base units</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {availableMonths.map((row) => (
+                          <tr key={row.period}>
+                            <th scope="row">{monthLabel(row.period, true)}</th>
+                            <td
+                              title={
+                                row.sales === null
+                                  ? "Not available"
+                                  : String(row.sales)
+                              }
+                            >
+                              {row.sales === null
+                                ? "Not available"
+                                : historicalQuantity(row.sales)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </div>
+            ) : (
               <Card
-                title="Annual Sales Quantities"
+                title={`Monthly Sales Quantities · ${year}`}
                 className="history-trend-panel"
               >
-                <p className="history-chart-context">
-                  {year === "all"
-                    ? "2021–2024 modeled historical estimates · 2025 historical reference"
-                    : year === "2025"
-                      ? "Historical reference"
-                      : "Modeled historical estimate"}
-                </p>
-                {available ? (
-                  <AnnualSalesChart rows={rows} />
+                {selectedYear === 2025 ? (
+                  <State
+                    loading={resource.loading}
+                    error={resource.error}
+                    retry={resource.retry}
+                    empty={
+                      reference?.availability.monthly.reason ??
+                      "Monthly reference values are unavailable."
+                    }
+                  />
                 ) : (
                   <State
-                    loading={year === "2025" && resource.loading}
-                    empty="Selected annual quantity unavailable"
+                    empty={`Monthly values for ${year} are not available from the modeled annual source.`}
                   />
                 )}
-                {rows.some((row) => row.quantity === null) && (
-                  <p className="history-coverage-note">
-                    {resource.loading
-                      ? "Loading 2025 reference…"
-                      : "2025 reference unavailable."}
-                    {resource.error && (
-                      <button className="text-link" onClick={resource.retry}>
-                        Retry reference source
-                      </button>
-                    )}
-                  </p>
-                )}
               </Card>
-              <Card
-                title="Annual Quantities"
-                className="history-annual-breakdown"
-              >
-                <div className="history-table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Year</th>
-                        <th>Quantity · Mixed Base Units</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row) => (
-                        <tr key={row.year}>
-                          <th scope="row">{row.year}</th>
-                          <td
-                            title={
-                              row.quantity === null
-                                ? "Not available"
-                                : String(row.quantity)
-                            }
-                          >
-                            {row.year === 2025 && resource.loading
-                              ? "Loading…"
-                              : row.quantity === null
-                                ? "Not available"
-                                : historicalQuantity(row.quantity)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )
       ) : (
         <div className="history-view" aria-label="Historical reference sales">
-          {referenceResource.loading || referenceResource.error || !reference ? (
+          {referenceResource.loading ||
+          referenceResource.error ||
+          !breakdown ? (
             <State
               loading={referenceResource.loading}
               error={referenceResource.error}
               retry={referenceResource.retry}
-              empty="Historical reference sales unavailable"
+              empty="Historical breakdown sales unavailable"
             />
           ) : (
             <>
               <div className="history-metrics">
                 <div className="card history-metric">
-                  <span>Sales quantity (mixed base units)</span>
-                  <strong title={String(reference.quality.totalUnits)}>
-                    {historicalQuantity(reference.quality.totalUnits)}
+                  <span>Total Sales Quantity · mixed base units</span>
+                  <strong title={String(breakdown.quality.totalUnits)}>
+                    {historicalQuantity(breakdown.quality.totalUnits)}
                   </strong>
                 </div>
                 <div className="card history-metric">
-                  <span>Monthly coverage</span>
+                  <span>Months covered</span>
                   <strong>
-                    {historicalCount(reference.quality.coveredMonths)} /{" "}
-                    {historicalCount(reference.quality.expectedMonths)}
+                    {historicalCount(breakdown.quality.coveredMonths)} /{" "}
+                    {historicalCount(breakdown.quality.expectedMonths)}
                   </strong>
+                  {breakdown.quality.coveredPeriod && (
+                    <span>
+                      {historicalMonthRange(
+                        breakdown.quality.coveredPeriod.from,
+                        breakdown.quality.coveredPeriod.to,
+                      )}
+                    </span>
+                  )}
                 </div>
                 <div className="card history-metric">
-                  <span>Eligible sales records</span>
+                  <span>Sales Records Included</span>
                   <strong>
-                    {historicalCount(reference.quality.recordCount)}
-                  </strong>
-                </div>
-                <div className="card history-metric">
-                  <span>Region groups</span>
-                  <strong>
-                    {reference.availability.regions.status === "NOT_READY"
-                      ? "Not available"
-                      : reference.regions.length}
+                    {historicalCount(breakdown.quality.recordCount)}
                   </strong>
                 </div>
               </div>
               <div className="history-analysis-grid">
-                <Card title="Historical Sales" className="history-trend-panel">
+                <Card
+                  title="Monthly Sales Trend"
+                  className="history-trend-panel"
+                >
                   <p className="history-chart-context">Mixed base units</p>
-                  {reference.availability.monthly.status === "NOT_READY" ||
-                  !reference.monthly.some((row) => isAvailable(row.sales)) ? (
+                  {breakdown.availability.monthly.status === "NOT_READY" ||
+                  !breakdown.monthly.some((row) => isAvailable(row.sales)) ? (
                     <State
                       empty={
-                        reference.availability.monthly.reason ??
+                        breakdown.availability.monthly.reason ??
                         "Monthly sales unavailable"
                       }
                     />
                   ) : (
-                    <ReferenceSalesChart data={reference} />
+                    <ReferenceSalesChart data={breakdown} />
                   )}
                   <details className="history-exact-values">
-                    <summary>Monthly Quantities & Record Counts</summary>
+                    <summary>Monthly Quantities &amp; Record Counts</summary>
                     <div className="history-table-scroll">
                       <table>
                         <thead>
                           <tr>
                             <th>Month</th>
-                            <th>Quantity · Mixed Base Units</th>
-                            <th>Eligible Records</th>
+                            <th>Quantity · mixed base units</th>
+                            <th>Records included</th>
                             <th>Source Records</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {monthlyDisplayRows(reference).map((row) => (
+                          {monthlyDisplayRows(breakdown).map((row) => (
                             <tr key={row.period}>
                               <th>{row.period}</th>
                               <td
@@ -298,16 +447,19 @@ export default function HistoricalAnalytics() {
                     </div>
                   </details>
                 </Card>
-                <Card title="Sales by Region" className="history-region-panel">
-                  {reference.availability.regions.status === "NOT_READY" ? (
+                <Card
+                  title="Sales by Region / Group"
+                  className="history-region-panel"
+                >
+                  {breakdown.availability.regions.status === "NOT_READY" ? (
                     <State
                       empty={
-                        reference.availability.regions.reason ??
+                        breakdown.availability.regions.reason ??
                         "Regional quantities unavailable"
                       }
                     />
                   ) : (
-                    <ReferenceRanking rows={reference.regions} region />
+                    <ReferenceRanking rows={breakdown.regions} region />
                   )}
                 </Card>
               </div>
@@ -315,33 +467,29 @@ export default function HistoricalAnalytics() {
                 title="Product Categories by Sales Quantity"
                 className="history-category-table"
               >
-                {reference.availability.products.status === "NOT_READY" ? (
+                {breakdown.availability.products.status === "NOT_READY" ? (
                   <State
                     empty={
-                      reference.availability.products.reason ??
+                      breakdown.availability.products.reason ??
                       "Product categories unavailable"
                     }
                   />
                 ) : (
                   <>
                     <p className="history-chart-context">
-                      {historicalCount(reference.products.length)}{" "}
-                      {reference.products.length === 1
-                        ? "category"
-                        : "categories"}{" "}
-                      · Mixed base units
+                      Quantities are shown in mixed base units.
                     </p>
                     <div className="history-table-scroll">
                       <table>
                         <thead>
                           <tr>
                             <th>Product Category</th>
-                            <th>Sales Quantity · Mixed Base Units</th>
+                            <th>Sales Quantity · mixed base units</th>
                             <th>Eligible Records</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {[...reference.products]
+                          {[...breakdown.products]
                             .sort(
                               (a, b) =>
                                 (isAvailable(b.units) ? b.units : -Infinity) -
