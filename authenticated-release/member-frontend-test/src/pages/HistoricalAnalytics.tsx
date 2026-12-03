@@ -89,27 +89,42 @@ export default function HistoricalAnalytics() {
     selectedYear === 2025 && reference
       ? monthlyRowsForYear(reference, selectedYear)
       : null;
-  const selectedMonthlyAvailable =
-    !!reference &&
-    reference.availability.monthly.status !== "NOT_READY" &&
-    (selectedMonths?.some((row) => isAvailable(row.sales)) ?? false);
-  const availableMonths =
-    selectedMonthlyAvailable && !resource.loading && !resource.error
-      ? selectedMonths
-      : null;
   const selectedModelYear =
     selectedYear === null || revised.error
       ? undefined
       : revised.data?.years.find((row) => row.year === selectedYear);
+  const selectedModeledMonths =
+    selectedYear !== null && selectedYear !== 2025
+      ? selectedModelYear?.months.map((row) => ({
+          period: `${selectedYear}-${String(row.month).padStart(2, "0")}`,
+          sales: row.quantity,
+          recordCount: null,
+          sourceRecordCount: null,
+          evidence: "Modeled ISO-week calendar-day allocation",
+        })) ?? null
+      : null;
+  const selectedMonthlyAvailable =
+    selectedYear !== 2025
+      ? !!selectedModeledMonths?.length
+      : !!reference &&
+        reference.availability.monthly.status !== "NOT_READY" &&
+        (selectedMonths?.some((row) => isAvailable(row.sales)) ?? false);
+  const availableMonths =
+    selectedYear === 2025
+      ? selectedMonthlyAvailable && !resource.loading && !resource.error
+        ? selectedMonths
+        : null
+      : selectedMonthlyAvailable && !revised.loading && !revised.error
+        ? selectedModeledMonths
+        : null;
   const canExport =
     view === "reference"
       ? !!breakdown && !referenceResource.loading && !referenceResource.error
       : year === "all"
-        ? !!revised.data &&
-          !revised.loading &&
-          !revised.error &&
-          !resource.loading
-        : year !== "2025" || !resource.loading;
+        ? !!revised.data && !revised.loading && !revised.error
+        : selectedYear === 2025
+          ? !resource.loading
+          : !!selectedModeledMonths?.length && !revised.loading && !revised.error;
 
   const exportCurrentView = () => {
     if (view === "reference") {
@@ -227,7 +242,11 @@ export default function HistoricalAnalytics() {
                   title="Annual Sales Quantities"
                   className="history-trend-panel"
                 >
-                  <AnnualSalesChart rows={revisedRows} />
+                  <AnnualSalesChart
+                    rows={revisedRows.filter(
+                      (row) => row.year !== 2025 || row.quantity !== null,
+                    )}
+                  />
                   {revisedRows.some(
                     (row) => row.year === 2025 && row.quantity === null,
                   ) && (
@@ -292,6 +311,12 @@ export default function HistoricalAnalytics() {
                   title={`Monthly Sales Quantities · ${year}`}
                   className="history-trend-panel"
                 >
+                  {selectedYear !== 2025 && (
+                    <p className="history-chart-context">
+                      Modeled monthly allocation from weekly scenario totals ·
+                      not observed monthly sales
+                    </p>
+                  )}
                   <MonthlySalesChart rows={availableMonths} />
                 </Card>
                 <Card
@@ -345,7 +370,10 @@ export default function HistoricalAnalytics() {
                   />
                 ) : (
                   <State
-                    empty={`Monthly values for ${year} are not available from the modeled annual source.`}
+                    loading={revised.loading}
+                    error={revised.error}
+                    retry={revised.retry}
+                    empty={`Monthly values for ${year} are not available from the modeled source.`}
                   />
                 )}
               </Card>

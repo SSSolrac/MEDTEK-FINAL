@@ -10,7 +10,7 @@ import {
 import { Link, useSearchParams } from "react-router-dom";
 import { Card, salesQuantity, PageHeader, State } from "../components/ui";
 import { ForecastChart, ForecastHistoryNotice } from "../components/charts";
-import { useAnalysisContext } from "../services/state";
+import { useAnalysisContext, useResource } from "../services/state";
 import {
   analyticalNumber,
   isAvailable,
@@ -19,6 +19,7 @@ import {
 } from "../utils/format";
 import type { Forecast } from "../types";
 import {
+  getRevisedForecastScenarios,
   toRevisedForecast,
   type RevisedForecastScenario,
 } from "../services/revisedForecast";
@@ -566,7 +567,7 @@ function CurrentForecastAnalysis({ forecast }: { forecast: Forecast }) {
 }
 
 function CurrentSalesForecast() {
-  const { revisedForecast: resource } = useAnalysisContext();
+  const resource = useResource(() => getRevisedForecastScenarios());
   // Keep the existing evaluated package and all product/quantity bindings.
   const scenario = resource.data?.scenarios.baseline;
   const [product, setProduct] = useState("All Products");

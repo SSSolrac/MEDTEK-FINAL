@@ -280,6 +280,7 @@ export interface ForecastOptions {
   periods: string[];
   products: string[];
   regions: string[];
+  defaultForecast?: Forecast;
 }
 export interface User {
   id: string;

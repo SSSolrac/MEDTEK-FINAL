@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import stat
+from datetime import date, timedelta
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -75,6 +76,7 @@ def build_revised_history(
     products = defaultdict(set)
     weeks = defaultdict(set)
     records = defaultdict(int)
+    monthly = defaultdict(lambda: defaultdict(Decimal))
 
     try:
         with io.TextIOWrapper(io.BytesIO(payload), encoding="utf-8-sig", newline="") as source:
@@ -106,6 +108,25 @@ def build_revised_history(
                 products[year].add(product)
                 weeks[year].add(week)
                 records[year] += 1
+
+                # Model month totals by spreading each ISO-week quantity evenly
+                # across its calendar days inside Scenario_year. This preserves
+                # each annual total while clearly remaining a modeled allocation.
+                try:
+                    week_start = date.fromisocalendar(year, week, 1)
+                except ValueError:
+                    # The source includes a Week 53 bucket for years without an
+                    # ISO Week 53. Keep its quantity inside the scenario year.
+                    week_start = date(year, 12, 25)
+                days_by_month = defaultdict(int)
+                for day_offset in range(7):
+                    day = week_start + timedelta(days=day_offset)
+                    if day.year == year:
+                        days_by_month[day.month] += 1
+                modeled_days = sum(days_by_month.values())
+                if modeled_days:
+                    for month, days in days_by_month.items():
+                        monthly[year][month] += quantity * days / modeled_days
     except OSError:
         raise ValueError("Revised historical scenario source file cannot be read.") from None
 
@@ -123,13 +144,23 @@ def build_revised_history(
                 "record_count": records[year],
                 "product_count": len(products[year]),
                 "week_count": len(weeks[year]),
+                "months": [
+                    {
+                        "month": month,
+                        "quantity": float(monthly[year][month]),
+                        "evidence_status": "MODELED_ISO_WEEK_CALENDAR_DAY_ALLOCATION",
+                    }
+                    for month in range(1, 13)
+                ],
                 "evidence_status": "MODELED_SCENARIO_NOT_OBSERVED_HISTORY",
             }
             for year in sorted(SCENARIO_YEARS)
         ],
         "limitations": [
             "2021–2024 are modeled scenarios derived from 2025-based inputs, not observed historical sales.",
-            "The source contains ISO-week totals; this endpoint does not invent invoice dates, months, or regional allocations.",
+            "Modeled monthly values allocate each ISO-week total evenly across its calendar days within the scenario year; they are not observed invoice-month totals.",
+            "A source Week 53 that has no ISO calendar equivalent is allocated to December 25–31 for the modeled monthly view.",
+            "No invoice dates, regional allocations, or observed historical sales are inferred.",
             "The unchanged 2025 reference is supplied separately from the original historical Data Mart.",
         ],
     }

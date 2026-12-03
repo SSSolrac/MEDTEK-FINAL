@@ -11,6 +11,7 @@ import {
   Tooltip,
   LabelList,
   Rectangle,
+  ReferenceLine,
 } from "recharts";
 import type { Historical } from "../../types";
 import type { RevisedAnnualRow } from "../HistoricalCharts";
@@ -179,6 +180,16 @@ export function AnnualSalesChart({ rows }: { rows: RevisedAnnualRow[] }) {
               padding={{ top: 6, bottom: 6 }}
             />
             <Tooltip content={<SalesTooltip />} />
+            {rows.length === 1 && rows[0].quantity !== null && (
+              <ReferenceLine
+                segment={[
+                  { x: rows[0].year, y: 0 },
+                  { x: rows[0].year, y: rows[0].quantity },
+                ]}
+                stroke={forecastChartStyle.forecast}
+                strokeWidth={2}
+              />
+            )}
             <Line
               dataKey="quantity"
               name="Annual Sales Quantity"

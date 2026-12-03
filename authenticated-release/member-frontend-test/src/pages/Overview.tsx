@@ -1,5 +1,3 @@
-import { useMemo } from "react";
-
 import {
   ArrowRight,
   CalendarDays,
@@ -13,62 +11,27 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card, PageHeader, State, Stat } from "../components/ui";
-import { useAnalysisContext, useResource } from "../services/state";
+import { useAnalysisContext } from "../services/state";
 import { finalRecommendationReadiness } from "../utils/recommendation";
-import { ForecastChart } from "../components/charts";
+import { ForecastChart, ForecastHistoryNotice } from "../components/charts";
 import "../styles/overview.css";
-import { forecastService } from "../services/api";
 import { isAvailable, analyticalNumber } from "../utils/format";
 
 function CurrentOverview() {
   const {
     comparison,
-    researchAdvisory,
+    overviewAdvisory,
     comparisonLoading,
     comparisonError,
     portfolioForecast: savedForecast,
   } = useAnalysisContext();
   // Overview always shows the whole approved portfolio, independently of detail filters.
   const forecast = savedForecast.data ?? null;
+  const chartForecast = forecast;
   const recommendation = comparison
     ? finalRecommendationReadiness(comparison)
     : null;
-  const research = researchAdvisory?.data;
-  const history = useResource(
-    () =>
-      forecast
-        ? forecast.series.some((row) => isAvailable(row.historical))
-          ? Promise.resolve(forecast)
-          : forecastService.get(forecast.filters, true)
-        : Promise.resolve(null),
-    [forecast?.id, forecast?.filters.period],
-  );
-  const chartForecast = useMemo(() => {
-    if (!forecast) return null;
-    const points = new Map<
-      string,
-      { period: string; historical?: number | null; forecast?: number | null }
-    >();
-    for (const row of history.data?.series ?? []) {
-      points.set(row.period, {
-        period: row.period,
-        historical: row.historical ?? null,
-      });
-    }
-    for (const row of forecast.series) {
-      points.set(row.period, {
-        ...(points.get(row.period) ?? { period: row.period }),
-        forecast: row.forecast,
-      });
-    }
-    return {
-      ...forecast,
-      historicalContext: history.data?.historicalContext,
-      series: [...points.values()].sort((a, b) =>
-        a.period.localeCompare(b.period),
-      ),
-    };
-  }, [forecast, history.data]);
+  const research = overviewAdvisory.data;
   const forecastUnavailable = savedForecast.loading
     ? "Loading"
     : "Not Available";
@@ -84,7 +47,7 @@ function CurrentOverview() {
     : recommendation?.scenario;
   const recommendationStatus = recommendationName
     ? "Available"
-    : researchAdvisory?.loading || comparisonLoading
+    : overviewAdvisory.loading || comparisonLoading
       ? "Loading"
       : "Unavailable";
   const evaluationStatus =
@@ -93,7 +56,7 @@ function CurrentOverview() {
       : recommendationStatus;
   const storedRun = comparison?.storedRun;
   const scenarioCount = research
-    ? Object.keys(research.scenario_evidence).length
+    ? research.scenario_count
     : storedRun &&
       new Set(storedRun.scenarios.map(({ scenario }) => scenario)).size;
   const simulationAvailable =
@@ -102,7 +65,7 @@ function CurrentOverview() {
     storedRun?.rawStatus?.trim().toUpperCase() === "COMPLETED";
   const simulationStatus = simulationAvailable
     ? "Available"
-    : researchAdvisory?.loading || comparisonLoading
+    : overviewAdvisory.loading || comparisonLoading
       ? "Loading"
       : comparisonError || !storedRun
         ? "Unavailable"
@@ -212,41 +175,20 @@ function CurrentOverview() {
             />
           ) : (
             <>
-              {history.loading ? (
-                <p className="chart-note" role="status">
-                  Loading historical sales…
-                </p>
-              ) : history.error ? (
-                <p className="chart-note" role="status">
-                  Historical sales could not be loaded.{" "}
-                  <button
-                    className="overview-history-retry"
-                    onClick={history.retry}
-                  >
-                    Retry history
-                  </button>
-                </p>
-              ) : !chartForecast?.series.some(
-                  (point) =>
-                    typeof point.historical === "number" &&
-                    Number.isFinite(point.historical),
-                ) ? (
-                <p className="chart-note" role="note">
-                  Historical sales unavailable for this period. Only the sales
-                  forecast is shown.
-                </p>
-              ) : null}
               {chartForecast && (
-                <ForecastChart
-                  forecast={chartForecast}
-                  dashboard
-                  variant="overview"
-                />
+                <>
+                  <ForecastHistoryNotice forecast={chartForecast} />
+                  <ForecastChart
+                    forecast={chartForecast}
+                    dashboard
+                    variant="overview"
+                  />
+                </>
               )}
               <div className="overview-chart-notes">
-                {history.data?.historicalContext?.status === "AVAILABLE" && (
+                {chartForecast?.historicalContext?.status === "AVAILABLE" && (
                   <p role="note">
-                    {history.data.historicalContext.reason}
+                    {chartForecast.historicalContext.reason}
                   </p>
                 )}
                 <p>

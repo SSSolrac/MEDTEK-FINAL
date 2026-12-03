@@ -216,6 +216,20 @@ export interface ResearchAdvisoryResponse {
   };
 }
 
+export interface ResearchAdvisorySummary {
+  official: false;
+  evaluation_status: "READY";
+  evaluation_scope: "RESEARCH_SCENARIO_ONLY";
+  official_approval_status: "NOT_GRANTED";
+  products: number;
+  scenario_count: number;
+  final_recommendation: {
+    status: "READY";
+    distribution_model: "CENTRALIZED" | "DECENTRALIZED";
+    basis: string;
+  };
+}
+
 export interface EvaluationCriterionResponse {
   kpi_code: string;
   weight: number | null;
@@ -358,13 +372,57 @@ export function buildEvaluation(
 // ============================================================
 
 const inFlightSimulationRequests = new Map<string, Promise<unknown>>();
+const simulationResponseCache = new Map<
+  string,
+  { expiresAt: number; value: unknown }
+>();
+const SIMULATION_CACHE_TTL_MS = 60_000;
+const SIMULATION_CACHE_MAX_ENTRIES = 96;
+let simulationCacheGeneration = 0;
+
+export function clearSimulationResponseCache() {
+  simulationCacheGeneration += 1;
+  simulationResponseCache.clear();
+  inFlightSimulationRequests.clear();
+}
+
+function cachedSimulationResponse<T>(path: string):
+  | { hit: true; value: T }
+  | { hit: false } {
+  const entry = simulationResponseCache.get(path);
+  if (!entry) return { hit: false };
+  if (entry.expiresAt <= Date.now()) {
+    simulationResponseCache.delete(path);
+    return { hit: false };
+  }
+  // Refresh insertion order so the bounded map behaves as an LRU.
+  simulationResponseCache.delete(path);
+  simulationResponseCache.set(path, entry);
+  return { hit: true, value: entry.value as T };
+}
+
+function cacheSimulationResponse(path: string, value: unknown) {
+  simulationResponseCache.delete(path);
+  simulationResponseCache.set(path, {
+    expiresAt: Date.now() + SIMULATION_CACHE_TTL_MS,
+    value,
+  });
+  while (simulationResponseCache.size > SIMULATION_CACHE_MAX_ENTRIES) {
+    const oldest = simulationResponseCache.keys().next().value;
+    if (oldest === undefined) break;
+    simulationResponseCache.delete(oldest);
+  }
+}
 
 async function simulationRequest<T>(
   path: string,
   timeoutMs = 30000,
 ): Promise<T> {
+  const cached = cachedSimulationResponse<T>(path);
+  if (cached.hit) return cached.value;
   const existing = inFlightSimulationRequests.get(path);
   if (existing) return existing as Promise<T>;
+  const cacheGeneration = simulationCacheGeneration;
 
   const request = (async (): Promise<T> => {
     let response: Response;
@@ -396,6 +454,7 @@ async function simulationRequest<T>(
 
     if (!response.ok) {
       if (response.status === 401) {
+        clearSimulationResponseCache();
         window.dispatchEvent(new Event(SESSION_EXPIRED));
         throw new Error("Your session has expired. Please sign in again.");
       }
@@ -413,6 +472,8 @@ async function simulationRequest<T>(
       throw new Error(message);
     }
 
+    if (cacheGeneration === simulationCacheGeneration)
+      cacheSimulationResponse(path, data);
     return data as T;
   })();
 
@@ -913,9 +974,11 @@ async function loadLatestComparison(): Promise<Comparison | null> {
 // ============================================================
 
 export const forecastService = {
-  options: async () => {
+  options: async (includeDefaultForecast = false) => {
     const options =
-      await simulationRequest<ForecastOptions>("/forecast-options");
+      await simulationRequest<ForecastOptions>(
+        `/forecast-options${includeDefaultForecast ? "?include_default_forecast=true" : ""}`,
+      );
 
     if (
       !options ||
@@ -947,6 +1010,26 @@ export const forecastService = {
 // ============================================================
 
 export const simulationService = {
+  advisorySummary: async (): Promise<ResearchAdvisorySummary> => {
+    const response = await simulationRequest<ResearchAdvisorySummary>(
+      "/simulation/capstone/advisory-summary",
+      90000,
+    );
+    if (
+      response.official !== false ||
+      response.evaluation_status !== "READY" ||
+      response.evaluation_scope !== "RESEARCH_SCENARIO_ONLY" ||
+      response.official_approval_status !== "NOT_GRANTED" ||
+      !["CENTRALIZED", "DECENTRALIZED"].includes(
+        response.final_recommendation?.distribution_model,
+      ) ||
+      !Number.isFinite(response.products) ||
+      !Number.isFinite(response.scenario_count)
+    ) {
+      throw new Error("The saved recommendation summary is unavailable.");
+    }
+    return response;
+  },
   advisory: async (): Promise<ResearchAdvisoryResponse> => {
     const response = await simulationRequest<ResearchAdvisoryResponse>(
       "/simulation/capstone/advisory",
@@ -1030,6 +1113,14 @@ export const assumptionsService = {
         status: normalizeStatus(data.costEvidence.status),
       },
     };
+  },
+  latest: async (): Promise<AssumptionsData | null> => {
+    const run = await simulationRequest<{ simulation_run_id: number }>(
+      "/simulation/runs/latest",
+    );
+    if (!Number.isSafeInteger(run.simulation_run_id) || run.simulation_run_id < 1)
+      throw new Error("No completed simulation run is available.");
+    return assumptionsService.get(run.simulation_run_id);
   },
 };
 

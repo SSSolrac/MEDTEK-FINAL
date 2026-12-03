@@ -102,13 +102,17 @@ export function downloadMonthlySalesCsv(
           row.period,
           row.sales,
           null,
-          reference?.quantityBasis,
+          year === 2025
+            ? reference?.quantityBasis
+            : "Eligible base units; ISO-week quantity prorated by calendar-day overlap",
           row.recordCount,
           row.sourceRecordCount,
           classification,
-          row.sales === null
-            ? "Not reported"
-            : csvAvailability(reference?.availability.monthly.status),
+          year === 2025
+            ? row.sales === null
+              ? "Not reported"
+              : csvAvailability(reference?.availability.monthly.status)
+            : "Modeled allocation",
         ])
       : [
           [

@@ -5,15 +5,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useLocation } from "react-router-dom";
 import type { Comparison, Filters, Forecast } from "../types";
 import { researchComparison as projectResearchComparison } from "./researchEvaluation";
-import type { ResearchAdvisoryResponse } from "./api";
+import type {
+  ResearchAdvisoryResponse,
+  ResearchAdvisorySummary,
+} from "./api";
 import { forecastService, simulationService } from "./api";
-import { request } from './http';
-import {
-  getRevisedForecastScenarios,
-  type RevisedForecastCatalog,
-} from "./revisedForecast";
 export function useResource<T>(
   fetcher: () => Promise<T>,
   dependencies: unknown[] = [],
@@ -45,7 +44,24 @@ export function useResource<T>(
   return { data, loading, error, retry: () => setVersion((v) => v + 1) };
 }
 function useAnalysis() {
-  const catalog = useResource(() => forecastService.options());
+  const { pathname } = useLocation();
+  const needsCatalog = ["/", "/forecast", "/data-management"].includes(pathname);
+  const needsDefaultForecast = pathname === "/forecast";
+  const needsPortfolio = ["/", "/data-management"].includes(pathname);
+  const includePortfolioHistory = pathname === "/";
+  const needsComparison = [
+    "/simulation",
+    "/comparison",
+    "/decision",
+    "/data-management",
+  ].includes(pathname);
+  const needsDetailForecast = pathname === "/forecast";
+  const catalog = useResource(() =>
+    needsCatalog
+      ? forecastService.options(needsDefaultForecast)
+      : Promise.resolve({ periods: [], products: [], regions: [] }),
+    [needsCatalog, needsDefaultForecast],
+  );
   const [filters, setFilters] = useState<Filters>({
     period: "",
     product: "",
@@ -57,7 +73,7 @@ function useAnalysis() {
     setFilters((previous) => ({
       period: options.periods.includes(previous.period)
         ? previous.period
-        : options.periods[0] || "",
+        : options.periods.at(-1) || "",
       product: options.products.includes(previous.product)
         ? previous.product
         : options.products[0] || "",
@@ -68,8 +84,16 @@ function useAnalysis() {
   }, [catalog.data]);
   const selected = Boolean(filters.period && filters.product && filters.region);
   const query = useResource<Forecast | null>(
-    () => (selected ? forecastService.get(filters) : Promise.resolve(null)),
-    [filters],
+    () =>
+      needsDetailForecast && selected
+        ? catalog.data?.defaultForecast &&
+          Object.entries(catalog.data.defaultForecast.filters).every(
+            ([key, value]) => filters[key as keyof Filters] === value,
+          )
+          ? Promise.resolve(catalog.data.defaultForecast)
+          : forecastService.get(filters)
+        : Promise.resolve(null),
+    [filters, needsDetailForecast, catalog.data],
   );
   const forecast = {
     ...query,
@@ -80,12 +104,23 @@ function useAnalysis() {
       else query.retry();
     },
   };
-  const latest = useResource(() => simulationService.latest());
+  const latest = useResource(() =>
+    needsComparison ? simulationService.latest() : Promise.resolve(null),
+    [needsComparison],
+  );
   const portfolioQuery = useResource<Forecast | null>(
-    () => catalog.data?.periods[0]
-      ? forecastService.get({ period: catalog.data.periods[0], product: 'All Products', region: 'All Regions' })
-      : Promise.resolve(null),
-    [catalog.data],
+    () =>
+      needsPortfolio && catalog.data?.periods[0]
+        ? forecastService.get(
+            {
+              period: catalog.data.periods[0],
+              product: "All Products",
+              region: "All Regions",
+            },
+            includePortfolioHistory,
+          )
+        : Promise.resolve(null),
+    [catalog.data, needsPortfolio, includePortfolioHistory],
   );
   const portfolioForecast = {
     ...portfolioQuery,
@@ -115,26 +150,35 @@ type Resource<T> = {
 };
 
 type AnalysisContextValue = ReturnType<typeof useAnalysis> & {
-  ownerAcceptance: Resource<{company_implementation_approval:string; public_deployment_approval:string; scope:string; authority:string}>;
-  revisedForecast: Resource<RevisedForecastCatalog>;
-  researchAdvisory: Resource<ResearchAdvisoryResponse>;
+  researchAdvisory: Resource<ResearchAdvisoryResponse | null>;
+  overviewAdvisory: Resource<ResearchAdvisorySummary | null>;
   researchComparison: Comparison | null;
 };
 
 const Context = createContext<AnalysisContextValue | null>(null);
 export function AnalysisProvider({ children }: { children: ReactNode }) {
   const state = useAnalysis();
-  const ownerAcceptance = useResource(() => request<{company_implementation_approval:string; public_deployment_approval:string; scope:string; authority:string}>('/acceptance'));
-  const researchAdvisory = useResource(() => simulationService.advisory());
+  const { pathname } = useLocation();
+  const researchEnabled = ["/simulation", "/comparison", "/decision"].includes(pathname);
+  const researchAdvisory = useResource(() =>
+    researchEnabled
+      ? simulationService.advisory()
+      : Promise.resolve(null),
+    [researchEnabled],
+  );
+  const overviewAdvisory = useResource(() =>
+    pathname === "/"
+      ? simulationService.advisorySummary()
+      : Promise.resolve(null),
+    [pathname === "/"],
+  );
   const researchComparison = researchAdvisory.data ? projectResearchComparison(researchAdvisory.data) : null;
-  const revisedForecast = useResource(() => getRevisedForecastScenarios());
   return (
     <Context.Provider
       value={{
         ...state,
-        ownerAcceptance,
-        revisedForecast,
         researchAdvisory,
+        overviewAdvisory,
         researchComparison,
       }}
     >

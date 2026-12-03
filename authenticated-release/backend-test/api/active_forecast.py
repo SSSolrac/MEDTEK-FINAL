@@ -34,7 +34,19 @@ def owner_acceptance():
         raise HTTPException(503,'Owner acceptance record is unavailable.') from None
 
 def verified_bytes(variable, expected):
-    path = Path(os.environ.get(variable, ''))
+    path = Path(os.environ.get(variable, '')).resolve()
+    try:
+        stat = path.stat()
+        return _read_verified(
+            str(path), expected, stat.st_size, stat.st_mtime_ns,
+            stat.st_ctime_ns, getattr(stat, 'st_ino', 0),
+        )
+    except OSError:
+        raise HTTPException(503, 'Verified active Sales Forecast evidence unavailable. No archived forecast has been substituted.') from None
+
+@lru_cache(maxsize=4)
+def _read_verified(path_text, expected, size, modified_ns, changed_ns, inode):
+    path = Path(path_text)
     try:
         raw = path.read_bytes()
         if hashlib.sha256(raw).hexdigest() != expected:
@@ -90,9 +102,17 @@ def evidence():
         raise HTTPException(503,'Active Sales Forecast validation failed. No values have been substituted.') from None
 
 @router.get('/forecast-options')
-def options():
+def options(include_default_forecast: bool = False):
     rows,products,weeks,metrics=evidence()
-    return {'periods':sorted({week[:4] for week in weeks}), 'products':['All Products',*sorted(products)], 'regions':['All Regions']}
+    response = {'periods':sorted({week[:4] for week in weeks}), 'products':['All Products',*sorted(products)], 'regions':['All Regions']}
+    if include_default_forecast:
+        response['defaultForecast'] = forecast(
+            period=max(week[:4] for week in weeks), product='All Products',
+            region='All Regions', include_history=False, db=None,
+        )
+        # The full model diagnostics remain available on product selection.
+        response['defaultForecast']['provenance'].pop('modelDetails', None)
+    return response
 
 @router.get('/forecasts')
 def forecast(period: str=Query(...), product: str=Query(...), region: str=Query(...), include_history: bool=False, db: Session=Depends(get_db)):

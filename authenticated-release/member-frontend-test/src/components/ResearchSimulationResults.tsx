@@ -15,7 +15,7 @@ export function ResearchSimulationResults({
   comparison: Comparison;
 }) {
   const { researchAdvisory } = useAnalysisContext();
-  const data = researchAdvisory.data;
+  const data = researchAdvisory.data ?? undefined;
   const run = data?.result.Scenario_Costs.CENTRALIZED[0];
   const horizon = (run as typeof run & { Simulation_Horizon_Days?: unknown })
     ?.Simulation_Horizon_Days;

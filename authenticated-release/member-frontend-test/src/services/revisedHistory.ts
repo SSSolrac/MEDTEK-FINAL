@@ -4,6 +4,11 @@ export interface RevisedHistoryYear {
   record_count: number;
   product_count: number;
   week_count: number;
+  months: {
+    month: number;
+    quantity: number;
+    evidence_status: "MODELED_ISO_WEEK_CALENDAR_DAY_ALLOCATION";
+  }[];
   evidence_status: "MODELED_SCENARIO_NOT_OBSERVED_HISTORY";
 }
 
@@ -18,9 +23,33 @@ export interface RevisedHistoricalScenario {
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 const sourceUrl =
   env.VITE_REVISED_HISTORY_API_URL ||
-  "/api/analytics/revised-scenario";
+  "/revised-history-api/api/analytics/revised-scenario";
+
+const cacheTtlMs = 60_000;
+let cachedScenario: { value: RevisedHistoricalScenario; expiresAt: number } | null = null;
+let pendingScenario: Promise<RevisedHistoricalScenario> | null = null;
+
+export function clearRevisedHistoricalScenarioCache() {
+  cachedScenario = null;
+  pendingScenario = null;
+}
 
 export async function getRevisedHistoricalScenario(): Promise<RevisedHistoricalScenario> {
+  if (cachedScenario && cachedScenario.expiresAt > Date.now())
+    return cachedScenario.value;
+  if (pendingScenario) return pendingScenario;
+  const request = loadRevisedHistoricalScenario();
+  pendingScenario = request;
+  try {
+    const result = await request;
+    cachedScenario = { value: result, expiresAt: Date.now() + cacheTtlMs };
+    return result;
+  } finally {
+    if (pendingScenario === request) pendingScenario = null;
+  }
+}
+
+async function loadRevisedHistoricalScenario(): Promise<RevisedHistoricalScenario> {
   let response: Response;
   try {
     response = await fetch(sourceUrl, {
@@ -51,6 +80,20 @@ export async function getRevisedHistoricalScenario(): Promise<RevisedHistoricalS
       (row, index) =>
         row.year !== 2021 + index ||
         row.evidence_status !== "MODELED_SCENARIO_NOT_OBSERVED_HISTORY" ||
+        !Array.isArray(row.months) ||
+        row.months.length !== 12 ||
+        row.months.some(
+          (month, monthIndex) =>
+            month.month !== monthIndex + 1 ||
+            month.evidence_status !==
+              "MODELED_ISO_WEEK_CALENDAR_DAY_ALLOCATION" ||
+            !Number.isFinite(month.quantity) ||
+            month.quantity < 0,
+        ) ||
+        Math.abs(
+          row.months.reduce((sum, month) => sum + month.quantity, 0) -
+            row.quantity,
+        ) > Math.max(0.01, row.quantity * 1e-9) ||
         !Number.isFinite(row.quantity) ||
         row.quantity < 0,
     )

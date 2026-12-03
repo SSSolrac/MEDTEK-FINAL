@@ -10,7 +10,7 @@ import "../styles/distribution-models.css";
 import { ArrowRight, Package, Users, Warehouse } from "lucide-react";
 import { Card, PageHeader, State } from "../components/ui";
 import { assumptionsService } from "../services/api";
-import { useAnalysisContext, useResource } from "../services/state";
+import { useResource } from "../services/state";
 import { isAvailable } from "../utils/format";
 import type { AssumptionsData, Scenario } from "../types";
 
@@ -208,45 +208,26 @@ function Allocation({ networks }: { networks: NetworkEvidence[] }) {
 }
 
 export default function DistributionModels() {
-  const { comparison, comparisonLoading, comparisonError, retryComparison } =
-    useAnalysisContext();
-  const runId = comparison?.storedRun?.simulationRunId;
-  const resource = useResource(
-    () =>
-      runId != null ? assumptionsService.get(runId) : Promise.resolve(null),
-    [runId],
-  );
-  const error = comparisonError || resource.error;
-  const data =
-    !error && resource.data?.context.simulationRunId === runId
-      ? resource.data
-      : null;
+  const resource = useResource(() => assumptionsService.latest());
+  const data = resource.data ?? null;
   return (
     <div className="distribution-models-page distribution-models-dashboard">
       <PageHeader eyebrow="" title="Distribution Models" />
-      {comparisonLoading || (runId != null && resource.loading) ? (
+      <div className="grid distribution-model-grid">
+        {scenarios.map((scenario) => (
+          <Configuration key={scenario} scenario={scenario} />
+        ))}
+      </div>
+      {resource.loading ? (
         <State loading />
+      ) : resource.error ? (
+        <State error={resource.error} retry={resource.retry} />
+      ) : data?.networks.length ? (
+        <Allocation networks={data.networks} />
       ) : (
-        <>
-          {error && (
-            <State
-              error={error}
-              retry={comparisonError ? retryComparison : resource.retry}
-            />
-          )}
-          <div className="grid distribution-model-grid">
-            {scenarios.map((scenario) => (
-              <Configuration key={scenario} scenario={scenario} />
-            ))}
-          </div>
-          {data?.networks.length ? (
-            <Allocation networks={data.networks} />
-          ) : (
-            <HubMapReference />
-          )}
-          <DistributionLandscape />
-        </>
+        <HubMapReference />
       )}
+      <DistributionLandscape />
     </div>
   );
 }

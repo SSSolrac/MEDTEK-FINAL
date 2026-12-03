@@ -9,6 +9,8 @@ import {
 } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { ApiError, request, SESSION_EXPIRED } from "./http";
+import { clearSimulationResponseCache } from "./api";
+import { clearRevisedHistoricalScenarioCache } from "./revisedHistory";
 import { previewAuth } from "./config";
 import type { User } from "../types";
 
@@ -88,6 +90,8 @@ function useSession() {
         if (active) setLoading(false);
       });
     const expired = () => {
+      clearSimulationResponseCache();
+      clearRevisedHistoricalScenarioCache();
       revision.current++;
       setUser(null);
       setError("Your session has expired. Please sign in again.");
@@ -99,6 +103,8 @@ function useSession() {
     };
   }, []);
   const login = useCallback(async (email: string, password: string) => {
+    clearSimulationResponseCache();
+    clearRevisedHistoricalScenarioCache();
     if (previewAuth) {
       rememberPreview(true);
       setUser(previewUser);
@@ -151,6 +157,8 @@ function useSession() {
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) throw e;
     }
+    clearSimulationResponseCache();
+    clearRevisedHistoricalScenarioCache();
     revision.current++;
     setUser(null);
     setError("");

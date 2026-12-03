@@ -1,6 +1,7 @@
 """Isolated, read-only PostgreSQL compatibility test API."""
 
 import os
+from threading import Lock
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -177,9 +178,8 @@ def create_app():
         lambda db, run, products, region, first_week:
             datamart_weekly_history(db, first_week, region, len(products))
     )
-    app.dependency_overrides[historical_datamart] = (
-        lambda: HistoricalSalesDataMart(engine)
-    )
+    historical_mart = HistoricalSalesDataMart(engine)
+    app.dependency_overrides[historical_datamart] = lambda: historical_mart
 
     found = set()
 
@@ -226,6 +226,18 @@ def create_app():
     app.include_router(revised_history_router)
 
 
+    advisory_cache = {"identities": None, "payload": None, "summary": None}
+    advisory_cache_lock = Lock()
+
+    def evidence_identity(path):
+        if path.is_symlink():
+            raise OSError("Evidence path must not be a symlink")
+        item = path.stat(follow_symlinks=False)
+        if not path.is_file():
+            raise OSError("Evidence path must be a regular file")
+        return (str(path), item.st_dev, item.st_ino, item.st_size,
+                item.st_mtime_ns, item.st_ctime_ns)
+
 
     @app.get("/api/simulation/capstone/advisory")
     def research_advisory_from_supabase():
@@ -269,6 +281,25 @@ def create_app():
             "MEDTEK_ADVISORY_FORECAST_PATH",
             str(root / "backend-test/.private/experiment-package/inputs/SCENARIO_A_FORECAST.csv"),
         )).expanduser()
+
+        try:
+            identities = (
+                evidence_identity(artifact_path),
+                evidence_identity(forecast_path),
+            )
+        except OSError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Verified research advisory evidence unavailable.",
+            ) from error
+        with advisory_cache_lock:
+            if advisory_cache["identities"] == identities and advisory_cache["payload"]:
+                return Response(
+                    content=advisory_cache["payload"],
+                    status_code=200,
+                    media_type="application/json",
+                    headers={"Cache-Control": "no-store"},
+                )
 
         def canonical(value):
             return json.dumps(
@@ -334,10 +365,12 @@ def create_app():
                 raise ValueError("Unexpected artifact registration")
 
             if (
-                artifact_path.stat().st_size != 577592908
+                identities[0][3] != 577592908
                 or sha256_file(artifact_path) != artifact_id
-                or forecast_path.stat().st_size != 7919391
+                or evidence_identity(artifact_path) != identities[0]
+                or identities[1][3] != 7919391
                 or sha256_file(forecast_path) != forecast_hash
+                or evidence_identity(forecast_path) != identities[1]
             ):
                 raise ValueError("Local evidence integrity mismatch")
 
@@ -360,6 +393,17 @@ def create_app():
             if len(payload) > 16 * 1024 * 1024:
                 raise ValueError("Research advisory response exceeds size limit")
 
+            summary = {
+                "official": False,
+                "evaluation_status": response["evaluation_status"],
+                "evaluation_scope": response["evaluation_scope"],
+                "official_approval_status": response["official_approval_status"],
+                "products": response["products"],
+                "scenario_count": len(response["scenario_evidence"]),
+                "final_recommendation": response["final_recommendation"],
+            }
+            summary_payload = canonical(summary)
+
         except Exception as error:
             # Never return confidential artifact contents or internal errors.
             raise HTTPException(
@@ -367,6 +411,31 @@ def create_app():
                 detail="Verified research advisory evidence unavailable.",
             ) from error
 
+        with advisory_cache_lock:
+            advisory_cache["identities"] = identities
+            advisory_cache["payload"] = payload
+            advisory_cache["summary"] = summary_payload
+
+        return Response(
+            content=payload,
+            status_code=200,
+            media_type="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/simulation/capstone/advisory-summary")
+    def research_advisory_summary():
+        # Reuse the same integrity-checked record; only the compact projection
+        # is sent to pages that need the recommendation label.
+        research_advisory_from_supabase()
+        with advisory_cache_lock:
+            payload = advisory_cache["summary"]
+        if not payload:
+            raise HTTPException(
+                status_code=503,
+                detail="Verified research advisory summary unavailable.",
+            )
+        from fastapi.responses import Response
         return Response(
             content=payload,
             status_code=200,

@@ -1,6 +1,8 @@
 from contextlib import contextmanager
+from collections import OrderedDict
 from pathlib import Path
 import hashlib,json,os,re,sqlite3,tempfile
+from threading import Lock
 from services.staging_settings import StagingError
 
 def canonical(value):
@@ -17,6 +19,14 @@ def file_digest(path):
         for chunk in iter(lambda:stream.read(1024*1024),b''):
             hasher.update(chunk)
     return hasher.hexdigest()
+
+_VERIFIED_BLOBS = OrderedDict()
+_VERIFIED_BLOBS_LOCK = Lock()
+_VERIFIED_BLOBS_LIMIT = 32
+
+def _file_identity(path):
+    stat = Path(path).stat()
+    return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
 
 class ScenarioRepository:
     def __init__(self,settings): self.settings=settings
@@ -72,8 +82,23 @@ class ScenarioRepository:
         with self.connection() as c:r=c.execute('SELECT bytes FROM artifacts WHERE id=?',(key,)).fetchone()
         if r is None:raise StagingError('NOT_FOUND','Unknown artifact.',404)
         p=self.settings.path('blobs','sha256',key)
-        if not p.is_file() or p.stat().st_size!=r[0] or file_digest(p)!=key:
+        if not p.is_file():
             raise StagingError('CHECKSUM_CHANGED','Artifact checksum changed.',409)
+        before=_file_identity(p)
+        if before[2]!=r[0]:
+            raise StagingError('CHECKSUM_CHANGED','Artifact checksum changed.',409)
+        cache_key=(str(p),*before)
+        with _VERIFIED_BLOBS_LOCK:
+            if cache_key in _VERIFIED_BLOBS:
+                _VERIFIED_BLOBS.move_to_end(cache_key)
+                return p
+        if file_digest(p)!=key or _file_identity(p)!=before:
+            raise StagingError('CHECKSUM_CHANGED','Artifact checksum changed.',409)
+        with _VERIFIED_BLOBS_LOCK:
+            _VERIFIED_BLOBS[cache_key]=True
+            _VERIFIED_BLOBS.move_to_end(cache_key)
+            while len(_VERIFIED_BLOBS)>_VERIFIED_BLOBS_LIMIT:
+                _VERIFIED_BLOBS.popitem(last=False)
         return p
     def snapshot(self,path,expected=None):
         data=self.settings.source(path).read_bytes()
