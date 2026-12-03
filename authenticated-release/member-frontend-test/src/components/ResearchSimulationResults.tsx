@@ -1,4 +1,3 @@
-import { ResearchScopeNotice } from "./ResearchScopeNotice";
 import { Card, PageHeader } from "./ui";
 import { SimulationKpis, StockoutRateBreakdown } from "./SimulationKpis";
 import { SimulationServiceComparison } from "./SimulationServiceComparison";
@@ -35,7 +34,6 @@ export function ResearchSimulationResults({
         replications={comparison.settings.replications}
         paired
       />
-      <ResearchScopeNotice />
       <div className="simulation-results-layout">
         <Card title="Simulation KPI Results" className="simulation-kpis-panel">
           <SimulationKpis comparison={comparison} />

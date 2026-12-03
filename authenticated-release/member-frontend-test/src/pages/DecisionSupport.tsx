@@ -1,4 +1,3 @@
-import { ResearchScopeNotice } from "../components/ResearchScopeNotice";
 import { NoResults, PageHeader, State } from "../components/ui";
 import { useAnalysisContext, useResource } from "../services/state";
 import { simulationService } from "../services/api";
@@ -19,7 +18,6 @@ export default function DecisionSupport() {
   return (
     <div className="decision-support-page decision-dashboard">
       <PageHeader eyebrow="" title="Decision Support" />
-      <ResearchScopeNotice />
       {researchAdvisory.data ? (
         <ResearchDecision data={researchAdvisory.data} />
       ) : researchAdvisory.loading ? (

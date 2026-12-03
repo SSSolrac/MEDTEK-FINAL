@@ -131,9 +131,7 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
   ];
   return (
     <div className="forecast-results">
-      {forecast.provenance && <div className="card">
-        <p>Sales Forecast · {forecast.provenance.scope}. Research selection approved; company implementation approval {forecast.provenance.companyImplementationApproval}.</p>
-        <p>Source: <code>{forecast.provenance.artifact}</code>. The archived physical simulation uses a narrower product cohort. Regional allocation is not offered without verified allocation evidence for this forecast.</p>
+      {forecast.provenance && <div className="forecast-actions">
         <a className="secondary" href="/api/forecasts/export" download>Download product-week forecast CSV</a>
         {!allProducts && forecast.provenance.modelDetails.map(model => <dl key={model.Product_ID}>
           <dt>Final model configuration</dt><dd>{model.Final_Configuration_Used}</dd>

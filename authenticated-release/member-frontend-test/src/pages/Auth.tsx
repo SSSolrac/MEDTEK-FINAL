@@ -135,13 +135,13 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" | "recover
             <div className="auth-product-name">MedTek DSS</div>
             <p>Sales forecasting and distribution planning.</p>
           </header>
-          {success ? (
+          {signup || success ? (
             <div className="auth-success" role="status">
-              <CheckCircle2 size={28} />
-              <h1>{signup ? "Invitation required" : recovery ? "Check your email" : "Password updated"}</h1>
+              {signup ? <Mail size={28} /> : <CheckCircle2 size={28} />}
+              <h1>{signup ? "Access by invitation" : recovery ? "Check your email" : "Password updated"}</h1>
               <p>
                 {signup
-                  ? "This form does not create an account or send an invitation request. Ask a MedTek project owner to invite your existing account, then follow the invitation email before signing in."
+                  ? "Contact your MedTek administrator and provide the email address you want to use. Your administrator will send an invitation manually. Follow the link in the invitation email to set up your account, then return here to sign in."
                   : recovery
                     ? "If this address belongs to an invited MedTek user, a password recovery email will be sent. Follow its link to choose a new password."
                     : "Your password has been updated. Sign in with the new password."}
@@ -280,7 +280,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" | "recover
                   to={signup ? "/login" : "/signup"}
                   state={{ from: destination }}
                 >
-                  {signup ? "Back to sign in" : "Create an account"}
+                  {signup ? "Back to sign in" : "Need an invitation?"}
                 </Link>
               </p>}
               {recovery && <p className="auth-switch"><Link to="/login">Back to sign in</Link></p>}

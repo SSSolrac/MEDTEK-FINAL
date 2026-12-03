@@ -47,7 +47,6 @@ const groups = [
     label: "SUPPORT",
     items: [
       { to: "/historical", label: "Historical Analytics", icon: History },
-      { to: "/assumptions", label: "Data & Assumptions", icon: ClipboardCheck },
       { to: "/data-management", label: "Data Management", icon: Database },
     ],
   },

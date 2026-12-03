@@ -155,9 +155,11 @@ test("signup is invitation-only and does not offer open account creation", async
 }) => {
   await page.goto("/signup");
   await expect(
-    page.getByRole("heading", { name: "Request an invitation" }),
+    page.getByRole("heading", { name: "Access by invitation" }),
   ).toBeVisible();
-  await expect(page.getByText(/MedTek access is invite-only/i)).toBeVisible();
+  await expect(page.getByText(/Your administrator will send an invitation manually/)).toBeVisible();
+  await expect(page.locator("form")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
 });
 
 test("anonymous navigation to a confidential route returns to login", async ({
@@ -409,7 +411,9 @@ test("Decision Support skips the exploratory fallback when verified research is 
   await page.goto("/");
   const recommendation = page.locator(".stat").filter({ hasText: "Recommended Distribution" });
   await expect(recommendation).toContainText("Centralized");
-  await expect(recommendation).toContainText("Research recommendation READY");
+  await expect(recommendation).toContainText("Based on the saved scenario evaluation");
+  await expect(page.locator("main")).not.toContainText("GRANTED");
+  await expect(page.locator("main")).not.toContainText("RESEARCH_ONLY");
   await expect(page.getByText("476 evaluated products · 2 distribution scenarios")).toBeVisible();
 
   await page.goto("/decision");

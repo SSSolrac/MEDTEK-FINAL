@@ -1,4 +1,3 @@
-import { ResearchScopeNotice } from "../components/ResearchScopeNotice";
 import { useMemo } from "react";
 
 import {
@@ -25,7 +24,6 @@ function CurrentOverview() {
   const {
     comparison,
     researchAdvisory,
-    ownerAcceptance,
     comparisonLoading,
     comparisonError,
     portfolioForecast: savedForecast,
@@ -186,11 +184,10 @@ function CurrentOverview() {
           icon={<ClipboardCheck size={19} strokeWidth={1.7} />}
           value={recommendationName ?? recommendationStatus}
           note={
-            research ? `Research recommendation ${research.final_recommendation.status} · Owner implementation approval ${ownerAcceptance?.data?.company_implementation_approval ?? 'Unavailable'}` : recommendationName ? "Stored recommendation; review readiness" : undefined
+            research ? "Based on the saved scenario evaluation" : recommendationName ? "Stored recommendation; review readiness" : undefined
           }
         />
       </div>
-      <ResearchScopeNotice />
       <div className="overview-content-grid">
         <Card
           className="overview-trend"
