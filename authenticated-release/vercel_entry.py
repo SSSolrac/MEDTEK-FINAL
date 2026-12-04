@@ -16,6 +16,11 @@ SCRIPTS_ROOT = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_ROOT))
 sys.path.insert(0, str(BACKEND_ROOT))
 
+# Keep the private Storage evidence client in Vercel's traced function bundle.
+# It is invoked by the API routes after authentication, but those routes import
+# it lazily so they can also run in deployments that use mounted evidence files.
+import supabase_private_evidence  # noqa: E402,F401
+
 # Vercel secrets are supplied as environment variables rather than mounted
 # files. Accept the official public Supabase CA PEM and materialize it in the
 # function's ephemeral filesystem for psycopg's verify-full connection.
