@@ -17,7 +17,12 @@
     "backend": {
       "root": "authenticated-release",
       "framework": "fastapi",
-      "entrypoint": "vercel_entry:app"
+      "entrypoint": "vercel_entry:app",
+      "functions": {
+        "vercel_entry.py": {
+          "regions": ["hnd1"]
+        }
+      }
     }
   },
   "rewrites": [
