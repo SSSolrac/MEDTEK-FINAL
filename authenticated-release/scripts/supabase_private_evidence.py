@@ -8,6 +8,7 @@ artifacts are streamed for hashing and only their verified identity is cached.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 from threading import RLock
@@ -21,6 +22,7 @@ MAX_RETAIN_BYTES = 32 * 1024 * 1024
 CHUNK_READ_BYTES = 1024 * 1024
 _CACHE: dict[str, bytes | bool] = {}
 _CACHE_LOCK = RLock()
+_LOGGER = logging.getLogger(__name__)
 
 
 class PrivateEvidenceError(RuntimeError):
@@ -98,7 +100,7 @@ def _verify(
                             break
                         if response.status_code != 200:
                             raise PrivateEvidenceError(
-                                "Private evidence could not be read."
+                                f"Private evidence request returned HTTP {response.status_code}."
                             )
                         for block in response.iter_bytes(CHUNK_READ_BYTES):
                             if not block:
@@ -133,10 +135,16 @@ def read_verified_bytes(
     access_token: str | None, digest: str, expected_size: int
 ) -> bytes:
     """Return a small object only after its exact size and SHA-256 verify."""
-    payload = _verify(access_token, digest, expected_size, retain=True)
-    if payload is None:
-        raise PrivateEvidenceError("Verified evidence is unavailable.")
-    return payload
+    try:
+        payload = _verify(access_token, digest, expected_size, retain=True)
+        if payload is None:
+            raise PrivateEvidenceError("Verified evidence is unavailable.")
+        return payload
+    except PrivateEvidenceError as exc:
+        # These messages contain only fixed validation details or an HTTP
+        # status. Never log the caller's access token or Storage response body.
+        _LOGGER.warning("Private evidence read failed for %s: %s", digest, exc)
+        raise
 
 
 def verify_streamed_object(
