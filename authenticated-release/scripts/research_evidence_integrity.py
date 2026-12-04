@@ -22,6 +22,19 @@ def _identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
     )
 
 
+def _same_path_version(left: os.stat_result, right: os.stat_result) -> bool:
+    """Compare a path stat to a handle stat across platform timestamp semantics.
+
+    On Windows, ``stat().st_ctime_ns`` is creation time while ``fstat()``
+    exposes change time. Keep ctime in the handle-to-handle cache identity,
+    but compare path and handle using fields with the same meaning.
+    """
+    fields = ("st_dev", "st_ino", "st_size", "st_mtime_ns")
+    if os.name != "nt":
+        fields += ("st_ctime_ns",)
+    return all(getattr(left, name) == getattr(right, name) for name in fields)
+
+
 def _digest(stream) -> str:
     digest = hashlib.sha256()
     for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
@@ -41,8 +54,11 @@ def sha256_file(path: Path) -> str:
     descriptor = os.open(path, flags)
     with os.fdopen(descriptor, "rb") as stream:
         before = os.fstat(stream.fileno())
+        path_before = os.stat(path, follow_symlinks=False)
         if not stat.S_ISREG(before.st_mode) or path.is_symlink():
             raise ValueError("Required research evidence is unavailable")
+        if not _same_path_version(before, path_before):
+            raise ValueError("Research evidence changed during integrity verification")
         identity = _identity(before)
         cache_key = str(path.resolve(strict=True))
 
@@ -50,7 +66,7 @@ def sha256_file(path: Path) -> str:
             cached = _CACHE.get(cache_key)
             if cached and cached[0] == identity:
                 current = os.stat(path, follow_symlinks=False)
-                if _identity(current) == identity and stat.S_ISREG(current.st_mode):
+                if _same_path_version(before, current) and stat.S_ISREG(current.st_mode):
                     return cached[1]
 
             result = _digest(stream)
@@ -58,7 +74,7 @@ def sha256_file(path: Path) -> str:
             current = os.stat(path, follow_symlinks=False)
             if (
                 _identity(after) != identity
-                or _identity(current) != identity
+                or not _same_path_version(before, current)
                 or not stat.S_ISREG(current.st_mode)
                 or path.is_symlink()
             ):

@@ -18,7 +18,7 @@ the client or logged.
 
 The bucket remains private. The following policy is intentionally limited to:
 
-- `SELECT` for the authenticated Storage object download operation only; no list,
+- `SELECT` for authenticated object metadata checks and downloads only; no list,
   upload, update, delete, move, or signed-URL permissions.
 - The current object version only (`archived_at IS NULL`).
 - The four pinned evidence hash folders used by the application.
@@ -41,7 +41,10 @@ TO authenticated
 USING (
   bucket_id = 'medtek-research-evidence'
   AND archived_at IS NULL
-  AND storage.allow_any_operation(ARRAY['object.get_authenticated'])
+  AND storage.allow_any_operation(ARRAY[
+    'object.get_authenticated_info',
+    'object.get_authenticated'
+  ])
   AND auth.uid() = ANY (ARRAY[
     'REPLACE_WITH_APPROVED_USER_UUID'::uuid
   ])

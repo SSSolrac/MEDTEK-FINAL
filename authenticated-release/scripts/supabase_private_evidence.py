@@ -26,18 +26,23 @@ _CACHE_LOCK = RLock()
 _LOGGER = logging.getLogger(__name__)
 
 
-def _safe_response_detail(response: httpx.Response) -> str:
-    """Return a small, credential-scrubbed Storage error hint for server logs."""
+def _response_error_payload(response: httpx.Response) -> dict | None:
+    """Read only a small JSON Storage error body from a streamed response."""
     try:
         raw = bytearray()
         for block in response.iter_bytes(1024):
             if len(raw) + len(block) > 4096:
-                return ""
+                return None
             raw.extend(block)
         payload = json.loads(raw)
     except (ValueError, httpx.HTTPError, UnicodeDecodeError):
-        return ""
-    if not isinstance(payload, dict):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _safe_payload_detail(payload: dict | None) -> str:
+    """Return a small, credential-scrubbed Storage error hint for server logs."""
+    if payload is None:
         return ""
     parts = []
     for key in ("statusCode", "error", "message"):
@@ -50,6 +55,18 @@ def _safe_response_detail(response: httpx.Response) -> str:
             value = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[redacted-email]", value, flags=re.I)
             parts.append(f"{key}={value[:180]}")
     return "; ".join(parts)[:500]
+
+
+def _safe_response_detail(response: httpx.Response) -> str:
+    return _safe_payload_detail(_response_error_payload(response))
+
+
+def _is_missing_object(payload: dict | None) -> bool:
+    """Supabase Storage reports absent objects as HTTP 400 with an embedded 404."""
+    if payload is None:
+        return False
+    status = payload.get("statusCode")
+    return str(status) == "404" and payload.get("error") == "not_found"
 
 
 class PrivateEvidenceError(RuntimeError):
@@ -126,7 +143,16 @@ def _verify(
                         if response.status_code == 404:
                             break
                         if response.status_code != 200:
-                            detail = _safe_response_detail(response)
+                            payload = _response_error_payload(response)
+                            if response.status_code == 400 and _is_missing_object(payload):
+                                # Storage's object API encodes a missing chunk as
+                                # HTTP 400 + {statusCode:404,error:not_found}.
+                                # It is the normal end-of-sequence only after at
+                                # least one chunk; a missing first chunk remains
+                                # an error and cannot pass the size/hash checks.
+                                if total > 0:
+                                    break
+                            detail = _safe_payload_detail(payload)
                             raise PrivateEvidenceError(
                                 f"Private evidence request returned HTTP {response.status_code}"
                                 + (f" ({detail})." if detail else ".")
