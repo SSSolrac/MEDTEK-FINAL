@@ -27,7 +27,7 @@ const env = (
 ).env;
 
 const simulationApiUrl = (
-  env.VITE_SIMULATION_API_URL || "http://127.0.0.1:8000/api"
+  env.VITE_SIMULATION_API_URL || "/api"
 ).replace(/\/$/, "");
 
 // ============================================================

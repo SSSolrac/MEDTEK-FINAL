@@ -3,7 +3,7 @@ const env = (
   import.meta as ImportMeta & { env: Record<string, string | boolean> }
 ).env;
 const baseUrl = String(
-  env.VITE_SIMULATION_API_URL || "http://127.0.0.1:8000/api",
+  env.VITE_SIMULATION_API_URL || "/api",
 ).replace(/\/$/, "");
 export const salesDatasetIds = [
   "SALES_2021",
