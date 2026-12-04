@@ -8,8 +8,6 @@ import hashlib
 import json
 import math
 
-import pandas as pd
-
 from analytics.simulation.kpi_contract import KPI_CODE_MAP
 from analytics.simulation.scoring_rules import WEIGHTS, DIRECTIONS, BENCHMARKS, manuscript_rule
 
@@ -17,6 +15,8 @@ SCENARIOS = ('CENTRALIZED', 'DECENTRALIZED')
 
 
 def _number(value):
+    import pandas as pd
+
     if pd.api.types.is_bool(value):
         return None
     try:
@@ -123,6 +123,8 @@ def _raw_evidence(costs, kpis, scenario, code, cost_evidence_scope='STRICT_OPERA
         return None, 'NOT_READY', unit, 'Exactly one raw evidence record is required.'
     row = matches.iloc[0]
     if code == 'TOTAL_LOGISTICS_COST' and cost_evidence_scope == 'STRICT_OPERATIONAL':
+        import pandas as pd
+
         provisional = row.get('Provisional_Flag', False)
         if pd.isna(provisional) or str(provisional).strip().upper() not in {'FALSE', '0'}:
             return None, 'NOT_READY', 'PHP', 'Provisional or unknown cost evidence cannot establish strict TLC.'

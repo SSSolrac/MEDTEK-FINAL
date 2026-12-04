@@ -4,7 +4,6 @@ import hashlib
 import math
 from decimal import Decimal, ROUND_HALF_EVEN
 
-import pandas as pd
 from sqlalchemy import inspect
 
 from analytics.simulation.weighted_evaluation import build_weighted_evaluation
@@ -28,6 +27,8 @@ def _legacy_kpi_precision(value):
 
 def evidence_frames(db, simulation_run_id):
     """Read only this run's persisted observations, including provisional flags."""
+    import pandas as pd
+
     costs, kpis = [], []
     scenarios = db.query(ScenarioResult).filter_by(simulation_run_id=simulation_run_id).all()
     for scenario in scenarios:
@@ -159,6 +160,8 @@ def read_evaluation(db, simulation_run_id):
                 result=_withheld(build_weighted_evaluation(costs,kpis),['Saved evaluation integrity validation failed.'])
             return {**result, 'evidence_origin':'STORED_EVALUATION', 'evaluation_id':stored.evaluation_id, 'created_at':stored.created_at.isoformat() if stored.created_at else None}
     costs,kpis=evidence_frames(db,simulation_run_id)
+    import pandas as pd
+
     evaluation = build_weighted_evaluation(pd.DataFrame(costs), pd.DataFrame(kpis))
     return {**evaluation,'evidence_origin':'READ_ONLY_LEGACY_RECONSTRUCTION','evaluation_id':None,'created_at':None}
 

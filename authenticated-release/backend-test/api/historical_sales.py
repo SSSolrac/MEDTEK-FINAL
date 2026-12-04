@@ -8,10 +8,6 @@ from pathlib import Path
 from threading import Lock
 from zipfile import BadZipFile
 
-from openpyxl import load_workbook
-
-from api.historical_workbook import projected_rows
-
 SUPPORTED_FROM = date(2021, 1, 1)
 SUPPORTED_TO = date(2025, 12, 31)
 SOURCE_DIRECTORY = Path(__file__).resolve().parents[1] / "data/model_ready/sales"
@@ -101,6 +97,10 @@ class Snapshot:
 
 def load_validated_history(paths):
     """Aggregate only the established cleaned-sales eligible rows, never a SKU shortlist."""
+    from openpyxl import load_workbook
+
+    from api.historical_workbook import projected_rows
+
     cells = defaultdict(Totals)
     source_dates = defaultdict(int)
     sources = []
