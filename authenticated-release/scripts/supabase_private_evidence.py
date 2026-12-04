@@ -25,6 +25,27 @@ _CACHE_LOCK = RLock()
 _LOGGER = logging.getLogger(__name__)
 
 
+def _safe_response_detail(response: httpx.Response) -> str:
+    """Return a small, credential-scrubbed Storage error hint for server logs."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    parts = []
+    for key in ("statusCode", "error", "message"):
+        value = payload.get(key)
+        if isinstance(value, str):
+            # Storage errors should be short strings; never pass bearer/JWT or
+            # email shaped values through to logs even if a proxy echoes them.
+            value = re.sub(r"(?i)bearer\s+\S+", "Bearer [redacted]", value)
+            value = re.sub(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b", "[redacted-jwt]", value)
+            value = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[redacted-email]", value, flags=re.I)
+            parts.append(f"{key}={value[:180]}")
+    return "; ".join(parts)[:500]
+
+
 class PrivateEvidenceError(RuntimeError):
     """Raised when the pinned private object is missing or fails integrity."""
 
@@ -99,8 +120,10 @@ def _verify(
                         if response.status_code == 404:
                             break
                         if response.status_code != 200:
+                            detail = _safe_response_detail(response)
                             raise PrivateEvidenceError(
-                                f"Private evidence request returned HTTP {response.status_code}."
+                                f"Private evidence request returned HTTP {response.status_code}"
+                                + (f" ({detail})." if detail else ".")
                             )
                         for block in response.iter_bytes(CHUNK_READ_BYTES):
                             if not block:
