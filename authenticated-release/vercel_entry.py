@@ -35,6 +35,12 @@ if ca_pem:
 # restricted Supabase role's five-connection cap.
 os.environ.setdefault("MEDTEK_DB_POOL_SIZE", "1")
 
+# Vercel does not bundle the private research artifacts. Use the existing
+# private Supabase Storage reader unless the deployment explicitly overrides
+# the evidence backend. Without this default, the forecast routes fall back to
+# nonexistent local artifact paths and report the generic evidence error.
+os.environ.setdefault("MEDTEK_EVIDENCE_STORAGE_MODE", "supabase")
+
 from medtek_authenticated_postgres_api import create_app  # noqa: E402
 
 app = create_app()
