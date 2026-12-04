@@ -32,7 +32,7 @@ def test_revised_history_aggregates_years_without_inventing_months(tmp_path):
     assert all(row["quantity"] == 12.5 for row in result["years"])
     assert all(row["week_count"] == 1 for row in result["years"])
     assert result["years"][0]["evidence_status"] == "MODELED_SCENARIO_NOT_OBSERVED_HISTORY"
-    assert "months" in result["limitations"][1]
+    assert "monthly" in result["limitations"][1]
 
 
 def test_revised_history_rejects_missing_scenario_year(tmp_path):
@@ -89,3 +89,46 @@ def test_revised_history_accepts_exact_pinned_source_digest(tmp_path):
         source, expected_size=len(data), expected_sha256=hashlib.sha256(data).hexdigest()
     )
     assert len(result["years"]) == 4
+
+
+def test_revised_history_aggregate_cache_is_content_keyed_and_returns_copies():
+    import hashlib
+    from api.routes.revised_history import build_revised_history_from_bytes
+
+    def payload_for(quantity):
+        lines = [
+            "Scenario_year,Existing_2025_SKU,ISO_week,Eligible_source_base_quantity"
+        ]
+        lines.extend(
+            f"{year},SKU-{year},1,{quantity}" for year in range(2021, 2025)
+        )
+        return ("\n".join(lines) + "\n").encode("utf-8")
+
+    first_payload = payload_for(10)
+    first_digest = hashlib.sha256(first_payload).hexdigest()
+    first = build_revised_history_from_bytes(
+        first_payload,
+        source_name="Sales_SKU_Week_Scenarios.csv",
+        expected_size=len(first_payload),
+        expected_sha256=first_digest,
+    )
+    first["years"][0]["quantity"] = -1
+
+    cached = build_revised_history_from_bytes(
+        first_payload,
+        source_name="Sales_SKU_Week_Scenarios.csv",
+        expected_size=len(first_payload),
+        expected_sha256=first_digest,
+    )
+    assert cached is not first
+    assert cached["years"][0]["quantity"] == 10
+
+    second_payload = payload_for(11)
+    second_digest = hashlib.sha256(second_payload).hexdigest()
+    updated = build_revised_history_from_bytes(
+        second_payload,
+        source_name="Sales_SKU_Week_Scenarios.csv",
+        expected_size=len(second_payload),
+        expected_sha256=second_digest,
+    )
+    assert updated["years"][0]["quantity"] == 11

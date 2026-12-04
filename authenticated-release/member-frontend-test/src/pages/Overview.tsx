@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -13,9 +14,29 @@ import { Link } from "react-router-dom";
 import { Card, PageHeader, State, Stat } from "../components/ui";
 import { useAnalysisContext } from "../services/state";
 import { finalRecommendationReadiness } from "../utils/recommendation";
-import { ForecastChart, ForecastHistoryNotice } from "../components/charts";
+import type { Forecast } from "../types";
 import "../styles/overview.css";
 import { isAvailable, analyticalNumber } from "../utils/format";
+
+const ForecastChart = lazy(() =>
+  import("../components/charts").then(({ ForecastChart }) => ({
+    default: ForecastChart,
+  })),
+);
+
+function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
+  const hasHistorical = forecast.series.some((row) =>
+    isAvailable(row.historical),
+  );
+  const hasForecast = forecast.series.some((row) => isAvailable(row.forecast));
+  if (hasHistorical || !hasForecast) return null;
+  return (
+    <p className="chart-note">
+      {forecast.historicalContext?.reason ||
+        "Historical weekly values are not included with this forecast; only forecast values are shown."}
+    </p>
+  );
+}
 
 function CurrentOverview() {
   const {
@@ -25,6 +46,11 @@ function CurrentOverview() {
     comparisonError,
     portfolioForecast: savedForecast,
   } = useAnalysisContext();
+  useEffect(() => {
+    // Start loading Recharts after the shell and summary have painted, while
+    // the Overview data request is in flight.
+    void import("../components/charts");
+  }, []);
   // Overview always shows the whole approved portfolio, independently of detail filters.
   const forecast = savedForecast.data ?? null;
   const chartForecast = forecast;
@@ -147,7 +173,11 @@ function CurrentOverview() {
           icon={<ClipboardCheck size={19} strokeWidth={1.7} />}
           value={recommendationName ?? recommendationStatus}
           note={
-            research ? "Based on the saved scenario evaluation" : recommendationName ? "Stored recommendation; review readiness" : undefined
+            research
+              ? "Based on the saved scenario evaluation"
+              : recommendationName
+                ? "Stored recommendation; review readiness"
+                : undefined
           }
         />
       </div>
@@ -178,18 +208,28 @@ function CurrentOverview() {
               {chartForecast && (
                 <>
                   <ForecastHistoryNotice forecast={chartForecast} />
-                  <ForecastChart
-                    forecast={chartForecast}
-                    dashboard
-                    variant="overview"
-                  />
+                  <Suspense
+                    fallback={
+                      <div
+                        className="chart overview-sales-chart"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        Loading chart…
+                      </div>
+                    }
+                  >
+                    <ForecastChart
+                      forecast={chartForecast}
+                      dashboard
+                      variant="overview"
+                    />
+                  </Suspense>
                 </>
               )}
               <div className="overview-chart-notes">
                 {chartForecast?.historicalContext?.status === "AVAILABLE" && (
-                  <p role="note">
-                    {chartForecast.historicalContext.reason}
-                  </p>
+                  <p role="note">{chartForecast.historicalContext.reason}</p>
                 )}
                 <p>
                   Base-UOM quantities are combined across products with

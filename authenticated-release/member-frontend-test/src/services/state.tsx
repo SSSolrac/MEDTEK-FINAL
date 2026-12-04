@@ -172,6 +172,53 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       : Promise.resolve(null),
     [pathname === "/"],
   );
+  useEffect(() => {
+    if (
+      pathname !== "/" ||
+      state.catalog.loading ||
+      state.portfolioForecast.loading ||
+      overviewAdvisory.loading
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: number | undefined;
+    let idleHandle: number | undefined;
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (
+        callback: () => void,
+        options?: { timeout: number },
+      ) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    const prefetchLatestRun = () => {
+      if (cancelled || document.visibilityState !== "visible") return;
+      // This is the existing lightweight, read-only saved-run summary. The
+      // service's bounded authenticated cache deduplicates it with navigation.
+      void simulationService.latest().catch(() => undefined);
+    };
+
+    if (idleWindow.requestIdleCallback) {
+      idleHandle = idleWindow.requestIdleCallback(prefetchLatestRun, {
+        timeout: 1500,
+      });
+    } else {
+      timer = window.setTimeout(prefetchLatestRun, 350);
+    }
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (idleHandle !== undefined)
+        idleWindow.cancelIdleCallback?.(idleHandle);
+    };
+  }, [
+    pathname,
+    state.catalog.loading,
+    state.portfolioForecast.loading,
+    overviewAdvisory.loading,
+  ]);
   const researchComparison = researchAdvisory.data ? projectResearchComparison(researchAdvisory.data) : null;
   return (
     <Context.Provider

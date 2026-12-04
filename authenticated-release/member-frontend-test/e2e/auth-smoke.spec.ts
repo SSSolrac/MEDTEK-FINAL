@@ -4,6 +4,67 @@ test.beforeEach(async ({page}) => {
   await page.route('**/api/acceptance', route=>route.fulfill({json:{company_implementation_approval:'GRANTED',public_deployment_approval:'NOT_GRANTED',scope:'Synthetic acceptance fixture',authority:'Test fixture'}}));
 });
 
+test("navigation preloads a lazy page when focused before it is opened", async ({ page }) => {
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        user: { id: "approved-test-user", name: "Test User", email: "test@example.invalid" },
+      }),
+    }),
+  );
+
+  await page.goto("/");
+  const salesLink = page.getByRole("link", { name: "Sales Forecast" });
+  await expect(salesLink).toBeVisible();
+  const pageModuleRequest = page.waitForRequest((request) =>
+    request.url().includes("/src/pages/SalesForecast.tsx"),
+  );
+  await salesLink.focus();
+  await pageModuleRequest;
+});
+
+test("Overview idle prefetches the saved simulation summary for navigation reuse", async ({ page }) => {
+  let latestRunRequests = 0;
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        user: { id: "approved-test-user", name: "Test User", email: "test@example.invalid" },
+      }),
+    }),
+  );
+  await page.route("**/api/forecast-options*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ periods: ["2026"], products: ["All Products"], regions: ["All Regions"] }),
+    }),
+  );
+  await page.route("**/api/forecasts?*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "null" }),
+  );
+  await page.route("**/api/simulation/capstone/advisory-summary", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: "{}" }),
+  );
+  await page.route("**/api/simulation/runs/latest", async (route) => {
+    latestRunRequests += 1;
+    await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+  });
+  await page.route("**/api/simulation/capstone/advisory", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: "{}" }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect.poll(() => latestRunRequests).toBe(1);
+  await page.getByRole("link", { name: "Logistics Simulation" }).click();
+  await expect(page).toHaveURL(/\/simulation$/);
+  await expect.poll(() => latestRunRequests).toBe(1);
+});
+
 test("existing login interface renders without exposing secrets", async ({
   page,
 }) => {
@@ -239,7 +300,7 @@ test("unavailable staging sources fail closed with an accurate status", async ({
     ]);
   });
   const expected =
-    "The revised forecast package is pending review.";
+    "Forecast package access is pending review.";
   expect(errors).toEqual([expected, expected]);
 });
 
@@ -255,7 +316,7 @@ test("Overview renders saved forecast values while revised staging is pending", 
       }),
     }),
   );
-  await page.route("**/api/forecast-options", (route) =>
+  await page.route("**/api/forecast-options*", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -403,6 +464,25 @@ test("Decision Support skips the exploratory fallback when verified research is 
   );
   await page.route("**/api/simulation/capstone/advisory", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(advisory) }),
+  );
+  await page.route("**/api/simulation/capstone/advisory-summary", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        official: false,
+        evaluation_status: "READY",
+        evaluation_scope: "RESEARCH_SCENARIO_ONLY",
+        official_approval_status: "NOT_GRANTED",
+        products: 476,
+        scenario_count: 2,
+        final_recommendation: {
+          status: "READY",
+          distribution_model: "CENTRALIZED",
+          basis: "fixture",
+        },
+      }),
+    }),
   );
   await page.route("**/api/simulation/exploratory-decision", async (route) => {
     exploratoryRequests += 1;

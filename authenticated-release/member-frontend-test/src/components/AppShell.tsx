@@ -51,6 +51,33 @@ const groups = [
     ],
   },
 ];
+
+function preloadRoute(to: string) {
+  switch (to) {
+    case "/forecast":
+      void import("../pages/SalesForecast");
+      break;
+    case "/models":
+      void import("../pages/DistributionModels");
+      break;
+    case "/simulation":
+      void import("../pages/Simulation");
+      break;
+    case "/comparison":
+      void import("../pages/ScenarioComparison");
+      break;
+    case "/decision":
+      void import("../pages/DecisionSupport");
+      break;
+    case "/historical":
+      void import("../pages/HistoricalAnalytics");
+      break;
+    case "/data-management":
+      void import("../pages/DataManagement");
+      break;
+  }
+}
+
 export default function AppShell({ integrated=false, header }: {integrated?: boolean; header?: ReactNode}) {
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() =>
@@ -103,6 +130,8 @@ export default function AppShell({ integrated=false, header }: {integrated?: boo
                   title={label}
                   key={to}
                   to={to}
+                  onPointerEnter={() => preloadRoute(to)}
+                  onFocus={() => preloadRoute(to)}
                 >
                   <Icon size={18} />
                   <span>{label}</span>

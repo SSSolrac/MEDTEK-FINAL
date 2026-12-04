@@ -5,9 +5,11 @@ import hashlib
 import io
 import os
 import stat
+from copy import deepcopy
 from datetime import date, timedelta
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -92,6 +94,15 @@ def build_revised_history_from_bytes(
 
 
 def _build_revised_history_payload(payload: bytes, source_name: str) -> dict:
+    # The caller has already checked the evidence size and SHA-256. Key the
+    # cached aggregation by the complete immutable payload and source label so
+    # a new evidence version cannot reuse old totals. Keep just one version;
+    # return a copy so response handling or callers cannot mutate the cache.
+    return deepcopy(_cached_revised_history_payload(payload, source_name))
+
+
+@lru_cache(maxsize=1)
+def _cached_revised_history_payload(payload: bytes, source_name: str) -> dict:
 
     totals = defaultdict(Decimal)
     products = defaultdict(set)

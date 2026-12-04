@@ -3,9 +3,12 @@
 The Vercel API reads evidence from the existing private `medtek-research-evidence`
 bucket with the signed-in user's Supabase JWT and the publishable API key. It does
 not use a service-role/secret key. Small files are size- and SHA-256-verified,
-then cached in process memory. The 577 MB advisory archive is streamed and
-SHA-256-verified without writing it to the function bundle or `/tmp`; its verified
-identity is cached for the life of that function instance.
+then cached in process memory. Each cache hit rechecks the current user's
+authenticated Storage read permission with a one-byte range request and the
+cached object's ETag when available. The 577 MB advisory archive is streamed
+and SHA-256-verified without writing it to the function bundle or `/tmp`; its
+verified identity is cached for the life of that function instance, with the
+same per-request authorization recheck before reuse.
 
 ## Required server settings
 

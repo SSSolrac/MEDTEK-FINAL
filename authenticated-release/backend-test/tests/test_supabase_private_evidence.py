@@ -1,5 +1,6 @@
 import importlib.util
 import hashlib
+import sys
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
@@ -12,6 +13,7 @@ MODULE_PATH = Path(__file__).resolve().parents[2] / "scripts" / "supabase_privat
 SPEC = importlib.util.spec_from_file_location("supabase_private_evidence_test", MODULE_PATH)
 evidence = importlib.util.module_from_spec(SPEC)
 assert SPEC is not None and SPEC.loader is not None
+sys.modules[SPEC.name] = evidence
 SPEC.loader.exec_module(evidence)
 
 
@@ -50,9 +52,11 @@ class SafeStorageErrorDetailTests(unittest.TestCase):
 class SupabaseChunkDownloadTests(unittest.TestCase):
     def setUp(self):
         evidence._CACHE.clear()
+        evidence._HTTP_CLIENT = None
 
     def tearDown(self):
         evidence._CACHE.clear()
+        evidence._HTTP_CLIENT = None
 
     def client_with(self, responses, requested_urls):
         class Client:
@@ -121,6 +125,147 @@ class SupabaseChunkDownloadTests(unittest.TestCase):
         ), patch.object(evidence.httpx, "Client", return_value=client):
             with self.assertRaises(evidence.PrivateEvidenceError):
                 evidence.read_verified_bytes("user-token", digest, len(raw))
+
+    def test_cache_hit_revalidates_current_user_and_range_permission(self):
+        raw = b"verified pinned evidence"
+        digest = hashlib.sha256(raw).hexdigest()
+        first_requests = []
+        first_client = self.client_with(
+            [
+                httpx.Response(
+                    200,
+                    headers={"etag": '"stable-object-version"'},
+                    stream=httpx.ByteStream(raw),
+                ),
+                httpx.Response(
+                    400,
+                    stream=httpx.ByteStream(
+                        b'{"statusCode":"404","error":"not_found"}'
+                    ),
+                ),
+            ],
+            first_requests,
+        )
+        range_requests = []
+        range_client = self.client_with(
+            [
+                httpx.Response(
+                    206,
+                    headers={
+                        "content-range": f"bytes 0-0/{len(raw)}",
+                        "etag": '"stable-object-version"',
+                    },
+                    stream=httpx.ByteStream(b"v"),
+                ),
+            ],
+            range_requests,
+        )
+        env = {
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test",
+        }
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=first_client
+        ):
+            self.assertEqual(
+                evidence.read_verified_bytes("first-user-token", digest, len(raw)), raw
+            )
+
+        evidence._HTTP_CLIENT = None
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=range_client
+        ):
+            self.assertEqual(
+                evidence.read_verified_bytes("current-user-token", digest, len(raw)),
+                raw,
+            )
+
+        method, url, headers = range_requests[0]
+        self.assertEqual(method, "GET")
+        self.assertTrue(url.endswith(f"sha256/{digest}/0000"))
+        self.assertEqual(headers["Authorization"], "Bearer current-user-token")
+        self.assertEqual(headers["Range"], "bytes=0-0")
+        self.assertEqual(headers["If-Match"], '"stable-object-version"')
+
+    def test_cache_hit_fails_closed_when_storage_revokes_read_permission(self):
+        raw = b"verified pinned evidence"
+        digest = hashlib.sha256(raw).hexdigest()
+        first_client = self.client_with(
+            [
+                httpx.Response(200, stream=httpx.ByteStream(raw)),
+                httpx.Response(
+                    400,
+                    stream=httpx.ByteStream(
+                        b'{"statusCode":"404","error":"not_found"}'
+                    ),
+                ),
+            ],
+            [],
+        )
+        revoked_client = self.client_with(
+            [
+                httpx.Response(
+                    403,
+                    stream=httpx.ByteStream(
+                        b'{"error":"Unauthorized","message":"read denied"}'
+                    ),
+                ),
+            ],
+            [],
+        )
+        env = {
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test",
+        }
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=first_client
+        ):
+            evidence.read_verified_bytes("approved-user-token", digest, len(raw))
+
+        evidence._HTTP_CLIENT = None
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=revoked_client
+        ):
+            with self.assertRaisesRegex(
+                evidence.PrivateEvidenceError, "could not be revalidated"
+            ):
+                evidence.read_verified_bytes("revoked-user-token", digest, len(raw))
+
+    def test_cache_hit_rejects_range_requests_that_storage_does_not_honor(self):
+        raw = b"verified pinned evidence"
+        digest = hashlib.sha256(raw).hexdigest()
+        first_client = self.client_with(
+            [
+                httpx.Response(200, stream=httpx.ByteStream(raw)),
+                httpx.Response(
+                    400,
+                    stream=httpx.ByteStream(
+                        b'{"statusCode":"404","error":"not_found"}'
+                    ),
+                ),
+            ],
+            [],
+        )
+        full_response_client = self.client_with(
+            [httpx.Response(200, stream=httpx.ByteStream(raw))], []
+        )
+        env = {
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test",
+        }
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=first_client
+        ):
+            evidence.read_verified_bytes("approved-user-token", digest, len(raw))
+
+        evidence._HTTP_CLIENT = None
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=full_response_client
+        ):
+            with self.assertRaisesRegex(
+                evidence.PrivateEvidenceError, "could not be revalidated"
+            ):
+                evidence.read_verified_bytes("approved-user-token", digest, len(raw))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,8 @@ import json
 import logging
 import os
 import re
-from threading import RLock
+from dataclasses import dataclass
+from threading import Lock, RLock
 
 import httpx
 
@@ -21,9 +22,74 @@ BUCKET = "medtek-research-evidence"
 MAX_CHUNKS = 4096
 MAX_RETAIN_BYTES = 32 * 1024 * 1024
 CHUNK_READ_BYTES = 1024 * 1024
-_CACHE: dict[str, bytes | bool] = {}
+@dataclass(frozen=True)
+class _VerifiedEvidence:
+    payload: bytes | None
+    size: int
+    first_chunk_etag: str | None
+
+
+_CACHE: dict[str, _VerifiedEvidence] = {}
 _CACHE_LOCK = RLock()
+_CLIENT_LOCK = Lock()
+_HTTP_CLIENT: httpx.Client | None = None
 _LOGGER = logging.getLogger(__name__)
+
+
+def _http_client() -> httpx.Client:
+    """Reuse warm TLS connections without retaining a user's auth headers."""
+    global _HTTP_CLIENT
+    if _HTTP_CLIENT is None:
+        with _CLIENT_LOCK:
+            if _HTTP_CLIENT is None:
+                _HTTP_CLIENT = httpx.Client(
+                    timeout=httpx.Timeout(
+                        connect=10.0, read=180.0, write=10.0, pool=10.0
+                    ),
+                    follow_redirects=False,
+                    limits=httpx.Limits(
+                        max_connections=10,
+                        max_keepalive_connections=5,
+                        keepalive_expiry=30.0,
+                    ),
+                )
+    return _HTTP_CLIENT
+
+
+def _revalidate_cached_access(
+    client: httpx.Client,
+    headers: dict[str, str],
+    digest: str,
+    evidence: _VerifiedEvidence,
+) -> None:
+    """Recheck the current JWT's Storage download permission before cache use."""
+    probe_headers = {**headers, "Range": "bytes=0-0"}
+    if evidence.first_chunk_etag:
+        probe_headers["If-Match"] = evidence.first_chunk_etag
+    try:
+        with client.stream(
+            "GET", _object_url(digest, 0), headers=probe_headers
+        ) as response:
+            if response.status_code != 206:
+                detail = _safe_response_detail(response)
+                raise PrivateEvidenceError(
+                    "Cached private evidence access could not be revalidated."
+                    + (f" ({detail})." if detail else "")
+                )
+            content_range = response.headers.get("content-range", "")
+            if not re.fullmatch(r"bytes 0-0/\d+", content_range):
+                raise PrivateEvidenceError(
+                    "Cached private evidence range response is invalid."
+                )
+            received = sum(len(block) for block in response.iter_bytes(2))
+            if received != 1:
+                raise PrivateEvidenceError(
+                    "Cached private evidence range response is invalid."
+                )
+    except httpx.HTTPError:
+        raise PrivateEvidenceError(
+            "Private evidence authorization could not be revalidated."
+        ) from None
 
 
 def _response_error_payload(response: httpx.Response) -> dict | None:
@@ -101,73 +167,83 @@ def _verify(
     if retain and expected_size > MAX_RETAIN_BYTES:
         raise PrivateEvidenceError("This evidence is too large for in-memory retention.")
 
-    cached = _CACHE.get(digest)
-    if cached is not None:
-        if retain:
-            if not isinstance(cached, bytes):
-                raise PrivateEvidenceError("Verified evidence cache is incomplete.")
-            return cached
-        return None
-
     key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
     if not key:
         raise PrivateEvidenceError("Private evidence service is not configured.")
+    # Validate the URL configuration even for a cache hit. A previously
+    # populated process cache must not mask a broken or changed project setup.
+    _object_url(digest, 0)
 
     headers = {
         "apikey": key,
         "Authorization": f"Bearer {access_token}",
         "Accept": "application/octet-stream",
     }
-    timeout = httpx.Timeout(connect=10.0, read=180.0, write=10.0, pool=10.0)
+    client = _http_client()
+    with _CACHE_LOCK:
+        cached = _CACHE.get(digest)
+    if cached is not None:
+        if cached.size != expected_size:
+            raise PrivateEvidenceError("Pinned evidence size does not match its cache entry.")
+        if retain and cached.payload is None:
+            raise PrivateEvidenceError("Verified evidence cache is incomplete.")
+        _revalidate_cached_access(client, headers, digest, cached)
+        return cached.payload if retain else None
+
     hasher = hashlib.sha256()
     collected = bytearray() if retain else None
     total = 0
+    first_chunk_etag = None
 
     # Serialize first reads in each process. This avoids concurrent cold
     # requests multiplying storage egress and memory use for the same object.
     with _CACHE_LOCK:
         cached = _CACHE.get(digest)
         if cached is not None:
-            if retain and isinstance(cached, bytes):
-                return cached
-            if not retain:
-                return None
-            raise PrivateEvidenceError("Verified evidence cache is incomplete.")
+            if cached.size != expected_size:
+                raise PrivateEvidenceError(
+                    "Pinned evidence size does not match its cache entry."
+                )
+            if retain and cached.payload is None:
+                raise PrivateEvidenceError("Verified evidence cache is incomplete.")
+            _revalidate_cached_access(client, headers, digest, cached)
+            return cached.payload if retain else None
 
         try:
-            with httpx.Client(timeout=timeout, follow_redirects=False) as client:
-                for chunk_index in range(MAX_CHUNKS):
-                    with client.stream(
-                        "GET", _object_url(digest, chunk_index), headers=headers
-                    ) as response:
-                        if response.status_code == 404:
-                            break
-                        if response.status_code != 200:
-                            payload = _response_error_payload(response)
-                            if response.status_code == 400 and _is_missing_object(payload):
-                                # Storage's object API encodes a missing chunk as
-                                # HTTP 400 + {statusCode:404,error:not_found}.
-                                # It is the normal end-of-sequence only after at
-                                # least one chunk; a missing first chunk remains
-                                # an error and cannot pass the size/hash checks.
-                                if total > 0:
-                                    break
-                            detail = _safe_payload_detail(payload)
+            for chunk_index in range(MAX_CHUNKS):
+                with client.stream(
+                    "GET", _object_url(digest, chunk_index), headers=headers
+                ) as response:
+                    if response.status_code == 404:
+                        break
+                    if response.status_code != 200:
+                        payload = _response_error_payload(response)
+                        if response.status_code == 400 and _is_missing_object(payload):
+                            # Storage's object API encodes a missing chunk as
+                            # HTTP 400 + {statusCode:404,error:not_found}.
+                            # It is the normal end-of-sequence only after at
+                            # least one chunk; a missing first chunk remains an
+                            # error and cannot pass the size/hash checks.
+                            if total > 0:
+                                break
+                        detail = _safe_payload_detail(payload)
+                        raise PrivateEvidenceError(
+                            f"Private evidence request returned HTTP {response.status_code}"
+                            + (f" ({detail})." if detail else ".")
+                        )
+                    if chunk_index == 0:
+                        first_chunk_etag = response.headers.get("etag")
+                    for block in response.iter_bytes(CHUNK_READ_BYTES):
+                        if not block:
+                            continue
+                        total += len(block)
+                        if total > expected_size:
                             raise PrivateEvidenceError(
-                                f"Private evidence request returned HTTP {response.status_code}"
-                                + (f" ({detail})." if detail else ".")
+                                "Private evidence size does not match its pin."
                             )
-                        for block in response.iter_bytes(CHUNK_READ_BYTES):
-                            if not block:
-                                continue
-                            total += len(block)
-                            if total > expected_size:
-                                raise PrivateEvidenceError(
-                                    "Private evidence size does not match its pin."
-                                )
-                            hasher.update(block)
-                            if collected is not None:
-                                collected.extend(block)
+                        hasher.update(block)
+                        if collected is not None:
+                            collected.extend(block)
         except httpx.HTTPError:
             raise PrivateEvidenceError(
                 "Private evidence service is unavailable."
@@ -180,9 +256,13 @@ def _verify(
 
         if collected is not None:
             verified = bytes(collected)
-            _CACHE[digest] = verified
+            _CACHE[digest] = _VerifiedEvidence(
+                verified, expected_size, first_chunk_etag
+            )
             return verified
-        _CACHE[digest] = True
+        _CACHE[digest] = _VerifiedEvidence(
+            None, expected_size, first_chunk_etag
+        )
         return None
 
 
