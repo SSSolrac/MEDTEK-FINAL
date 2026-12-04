@@ -4,7 +4,7 @@ import os
 from threading import Lock
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
@@ -240,7 +240,7 @@ def create_app():
 
 
     @app.get("/api/simulation/capstone/advisory")
-    def research_advisory_from_supabase():
+    def research_advisory_from_supabase(request: Request):
         """Serve integrity-checked archived research evidence without localhost proxy."""
         import hashlib
         import json
@@ -282,12 +282,34 @@ def create_app():
             str(root / "backend-test/.private/experiment-package/inputs/SCENARIO_A_FORECAST.csv"),
         )).expanduser()
 
+        remote_evidence = (
+            os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower()
+            == "supabase"
+        )
         try:
-            identities = (
-                evidence_identity(artifact_path),
-                evidence_identity(forecast_path),
-            )
-        except OSError as error:
+            if remote_evidence:
+                from supabase_private_evidence import (
+                    PrivateEvidenceError,
+                    read_verified_bytes,
+                    verify_streamed_object,
+                )
+
+                access_token = getattr(
+                    request.state, "medtek_storage_access_token", None
+                )
+                forecast_bytes = read_verified_bytes(
+                    access_token, forecast_hash, 7_919_391
+                )
+                identities = (
+                    verify_streamed_object(access_token, artifact_id, 577_592_908),
+                    (forecast_hash, len(forecast_bytes)),
+                )
+            else:
+                identities = (
+                    evidence_identity(artifact_path),
+                    evidence_identity(forecast_path),
+                )
+        except (OSError, RuntimeError) as error:
             raise HTTPException(
                 status_code=503,
                 detail="Verified research advisory evidence unavailable.",
@@ -364,7 +386,13 @@ def create_app():
             if artifact_rows[0][0] != 577592908:
                 raise ValueError("Unexpected artifact registration")
 
-            if (
+            if remote_evidence:
+                if identities != (
+                    (artifact_id, 577_592_908),
+                    (forecast_hash, 7_919_391),
+                ):
+                    raise ValueError("Private evidence integrity mismatch")
+            elif (
                 identities[0][3] != 577592908
                 or sha256_file(artifact_path) != artifact_id
                 or evidence_identity(artifact_path) != identities[0]
@@ -424,10 +452,10 @@ def create_app():
         )
 
     @app.get("/api/simulation/capstone/advisory-summary")
-    def research_advisory_summary():
+    def research_advisory_summary(request: Request):
         # Reuse the same integrity-checked record; only the compact projection
         # is sent to pages that need the recommendation label.
-        research_advisory_from_supabase()
+        research_advisory_from_supabase(request)
         with advisory_cache_lock:
             payload = advisory_cache["summary"]
         if not payload:

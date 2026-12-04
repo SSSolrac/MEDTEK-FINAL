@@ -635,6 +635,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
             )
 
         request.state.medtek_user = user
+        # Storage reads use the same short-lived user JWT under Storage RLS.
+        # Never forward it to the browser or include it in logs/responses.
+        request.state.medtek_storage_access_token = (
+            refreshed["access_token"] if refreshed else token
+        )
         response = await call_next(request)
         response.headers["Cache-Control"] = "private, no-store"
         if refreshed:

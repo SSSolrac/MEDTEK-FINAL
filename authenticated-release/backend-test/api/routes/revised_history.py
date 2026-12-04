@@ -10,7 +10,7 @@ from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 
 router = APIRouter(prefix="/api", tags=["Revised Historical Scenario"])
@@ -71,6 +71,27 @@ def build_revised_history(
     if not path.is_file():
         raise ValueError("Revised historical scenario source file is unavailable.")
     payload = _read_source(path, expected_size, expected_sha256)
+    return _build_revised_history_payload(payload, path.name)
+
+
+def build_revised_history_from_bytes(
+    payload: bytes,
+    *,
+    source_name: str,
+    expected_size: int,
+    expected_sha256: str,
+) -> dict:
+    """Aggregate bytes fetched from private storage after exact pin verification."""
+    if (
+        not isinstance(payload, bytes)
+        or len(payload) != expected_size
+        or hashlib.sha256(payload).hexdigest() != expected_sha256
+    ):
+        raise ValueError("Revised historical scenario source integrity verification failed.")
+    return _build_revised_history_payload(payload, source_name)
+
+
+def _build_revised_history_payload(payload: bytes, source_name: str) -> dict:
 
     totals = defaultdict(Decimal)
     products = defaultdict(set)
@@ -135,7 +156,7 @@ def build_revised_history(
 
     return {
         "scenario": "REVISED_2025_BASED_SCENARIO",
-        "source_file": path.name,
+        "source_file": source_name,
         "quantity_basis": "Eligible base-UOM quantity; units may differ by product.",
         "years": [
             {
@@ -167,8 +188,33 @@ def build_revised_history(
 
 
 @router.get("/analytics/revised-scenario")
-def revised_historical_scenario():
+def revised_historical_scenario(request: Request):
     try:
+        if os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower() == "supabase":
+            # Imported only in the authenticated serverless deployment. Local
+            # previews continue to use their pinned read-only source file.
+            from supabase_private_evidence import (
+                PrivateEvidenceError,
+                read_verified_bytes,
+            )
+
+            try:
+                payload = read_verified_bytes(
+                    getattr(request.state, "medtek_storage_access_token", None),
+                    EXPECTED_SOURCE_SHA256,
+                    EXPECTED_SOURCE_SIZE,
+                )
+            except PrivateEvidenceError:
+                raise HTTPException(
+                    503,
+                    detail="Revised historical scenario evidence is unavailable.",
+                ) from None
+            return build_revised_history_from_bytes(
+                payload,
+                source_name=SOURCE_FILE.name,
+                expected_size=EXPECTED_SOURCE_SIZE,
+                expected_sha256=EXPECTED_SOURCE_SHA256,
+            )
         return build_revised_history(
             SOURCE_FILE,
             expected_size=EXPECTED_SOURCE_SIZE,

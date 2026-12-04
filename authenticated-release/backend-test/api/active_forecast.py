@@ -10,7 +10,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from database.database import get_db
@@ -18,6 +18,8 @@ from api.forecast_history import datamart_weekly_history
 
 FORECAST_SHA256 = '985d1acaa5c0bea581ef19599bd89ef548946f017781613581b8255f0103c8d9'
 SELECTION_SHA256 = '54667a3fafebac38c3b80fedf43a54e70f0ec58684d762335d0b623e9705b8ba'
+FORECAST_SIZE = 7_919_391
+SELECTION_SIZE = 572_079
 PACKAGE_ID = 'a1fcd897594e670effd063b27a28b80e5394d35e82302a420febd033c17b4982'
 router = APIRouter(prefix='/api')
 MODEL_NAMES = {'SARIMA':'SARIMA', 'EXPONENTIAL_SMOOTHING':'Exponential Smoothing'}
@@ -33,7 +35,23 @@ def owner_acceptance():
     except (OSError,ValueError,KeyError):
         raise HTTPException(503,'Owner acceptance record is unavailable.') from None
 
-def verified_bytes(variable, expected):
+def verified_bytes(variable, expected, access_token=None):
+    if os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower() == "supabase":
+        size = {
+            FORECAST_SHA256: FORECAST_SIZE,
+            SELECTION_SHA256: SELECTION_SIZE,
+        }.get(expected)
+        if size is None:
+            raise HTTPException(503, 'Verified active Sales Forecast evidence unavailable.')
+        try:
+            from supabase_private_evidence import (
+                PrivateEvidenceError,
+                read_verified_bytes,
+            )
+
+            return read_verified_bytes(access_token, expected, size)
+        except (ImportError, RuntimeError):
+            raise HTTPException(503, 'Verified active Sales Forecast evidence unavailable. No archived forecast has been substituted.') from None
     path = Path(os.environ.get(variable, '')).resolve()
     try:
         stat = path.stat()
@@ -91,22 +109,24 @@ def parse_evidence(raw, selection_raw):
             raise ValueError('Selection model mismatch')
     return rows, products, weeks, metrics
 
-def evidence():
+def evidence(access_token=None):
     if owner_acceptance().get('research_selection')!='APPROVED':
         raise HTTPException(503,'Research forecast selection is not approved.')
-    raw=verified_bytes('MEDTEK_ACTIVE_FORECAST_PATH',FORECAST_SHA256)
-    selection=verified_bytes('MEDTEK_ACTIVE_SELECTION_PATH',SELECTION_SHA256)
+    raw=verified_bytes('MEDTEK_ACTIVE_FORECAST_PATH',FORECAST_SHA256,access_token)
+    selection=verified_bytes('MEDTEK_ACTIVE_SELECTION_PATH',SELECTION_SHA256,access_token)
     try:
         return parse_evidence(raw,selection)
     except (ValueError, KeyError, ArithmeticError):
         raise HTTPException(503,'Active Sales Forecast validation failed. No values have been substituted.') from None
 
 @router.get('/forecast-options')
-def options(include_default_forecast: bool = False):
-    rows,products,weeks,metrics=evidence()
+def options(request: Request, include_default_forecast: bool = False):
+    access_token = getattr(request.state, 'medtek_storage_access_token', None)
+    rows,products,weeks,metrics=evidence(access_token)
     response = {'periods':sorted({week[:4] for week in weeks}), 'products':['All Products',*sorted(products)], 'regions':['All Regions']}
     if include_default_forecast:
         response['defaultForecast'] = forecast(
+            request,
             period=max(week[:4] for week in weeks), product='All Products',
             region='All Regions', include_history=False, db=None,
         )
@@ -115,8 +135,9 @@ def options(include_default_forecast: bool = False):
     return response
 
 @router.get('/forecasts')
-def forecast(period: str=Query(...), product: str=Query(...), region: str=Query(...), include_history: bool=False, db: Session=Depends(get_db)):
-    rows,products,weeks,metrics=evidence()
+def forecast(request: Request, period: str=Query(...), product: str=Query(...), region: str=Query(...), include_history: bool=False, db: Session=Depends(get_db)):
+    access_token = getattr(request.state, 'medtek_storage_access_token', None)
+    rows,products,weeks,metrics=evidence(access_token)
     if period not in {week[:4] for week in weeks} or region!='All Regions':
         raise HTTPException(400,'Requested period or regional allocation is not available for the active Sales Forecast.')
     if product!='All Products' and product not in products:
@@ -157,6 +178,7 @@ def forecast(period: str=Query(...), product: str=Query(...), region: str=Query(
     }
 
 @router.get('/forecasts/export')
-def export_forecast():
-    evidence()
-    return Response(verified_bytes('MEDTEK_ACTIVE_FORECAST_PATH',FORECAST_SHA256),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="medtek-sales-forecast.csv"','Cache-Control':'private, no-store'})
+def export_forecast(request: Request):
+    access_token = getattr(request.state, 'medtek_storage_access_token', None)
+    evidence(access_token)
+    return Response(verified_bytes('MEDTEK_ACTIVE_FORECAST_PATH',FORECAST_SHA256,access_token),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="medtek-sales-forecast.csv"','Cache-Control':'private, no-store'})

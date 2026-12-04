@@ -17,7 +17,8 @@
     "backend": {
       "root": "authenticated-release",
       "framework": "fastapi",
-      "entrypoint": "vercel_entry:app"
+      "entrypoint": "vercel_entry:app",
+      "maxDuration": 300
     }
   },
   "rewrites": [
