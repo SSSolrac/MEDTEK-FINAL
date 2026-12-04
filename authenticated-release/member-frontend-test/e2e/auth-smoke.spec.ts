@@ -1,7 +1,23 @@
 import { expect, test } from "@playwright/test";
 
-test.beforeEach(async ({page}) => {
-  await page.route('**/api/acceptance', route=>route.fulfill({json:{company_implementation_approval:'GRANTED',public_deployment_approval:'NOT_GRANTED',scope:'Synthetic acceptance fixture',authority:'Test fixture'}}));
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/**", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Unconfigured API request in test." }),
+    }),
+  );
+  await page.route("**/api/acceptance", (route) =>
+    route.fulfill({
+      json: {
+        company_implementation_approval: "GRANTED",
+        public_deployment_approval: "NOT_GRANTED",
+        scope: "Synthetic acceptance fixture",
+        authority: "Test fixture",
+      },
+    }),
+  );
 });
 
 test("navigation preloads a lazy page when focused before it is opened", async ({ page }) => {

@@ -19,7 +19,11 @@ const bundle = await build({
   platform: "node",
   format: "cjs",
   packages: "external",
-  define: { "import.meta.env": "{}" },
+  define: {
+    "import.meta.env": JSON.stringify({
+      VITE_SIMULATION_API_URL: "https://dss.example.test/api",
+    }),
+  },
   plugins: [
     {
       name: "stored-analysis-context",

@@ -19,7 +19,11 @@ const bundle = await build({
   write: false,
   platform: "node",
   format: "esm",
-  define: { "import.meta.env": "{}" },
+  define: {
+    "import.meta.env": JSON.stringify({
+      VITE_SIMULATION_API_URL: "https://dss.example.test/api",
+    }),
+  },
 });
 const {
   simulationService,
@@ -282,7 +286,11 @@ const pagesBundle = await build({
   platform: "node",
   format: "cjs",
   packages: "external",
-  define: { "import.meta.env": "{}" },
+  define: {
+    "import.meta.env": JSON.stringify({
+      VITE_SIMULATION_API_URL: "https://dss.example.test/api",
+    }),
+  },
   plugins: [
     {
       name: "page-test-context",

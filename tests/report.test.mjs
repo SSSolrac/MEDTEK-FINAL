@@ -16,7 +16,11 @@ const bundle = await build({
   platform: "node",
   format: "cjs",
   packages: "external",
-  define: { "import.meta.env": "{}" },
+  define: {
+    "import.meta.env": JSON.stringify({
+      VITE_SIMULATION_API_URL: "https://dss.example.test/api",
+    }),
+  },
 });
 const module = { exports: {} };
 new Function("require", "exports", "module", bundle.outputFiles[0].text)(
