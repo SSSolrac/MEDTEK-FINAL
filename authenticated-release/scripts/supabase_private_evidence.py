@@ -8,6 +8,7 @@ artifacts are streamed for hashing and only their verified identity is cached.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -28,8 +29,13 @@ _LOGGER = logging.getLogger(__name__)
 def _safe_response_detail(response: httpx.Response) -> str:
     """Return a small, credential-scrubbed Storage error hint for server logs."""
     try:
-        payload = response.json()
-    except ValueError:
+        raw = bytearray()
+        for block in response.iter_bytes(1024):
+            if len(raw) + len(block) > 4096:
+                return ""
+            raw.extend(block)
+        payload = json.loads(raw)
+    except (ValueError, httpx.HTTPError, UnicodeDecodeError):
         return ""
     if not isinstance(payload, dict):
         return ""
