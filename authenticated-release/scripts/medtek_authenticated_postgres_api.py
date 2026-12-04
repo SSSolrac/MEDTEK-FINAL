@@ -26,10 +26,12 @@ def create_app():
         }, headers={"Cache-Control": "no-store", "Retry-After": "5"})
 
     @app.get("/healthz", include_in_schema=False)
+    @app.get("/api/healthz", include_in_schema=False)
     def liveness():
         return {"status": "ok"}
 
     @app.get("/readyz", include_in_schema=False)
+    @app.get("/api/readyz", include_in_schema=False)
     def readiness():
         try:
             with app.state.db_engine.connect() as connection:

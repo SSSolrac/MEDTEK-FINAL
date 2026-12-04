@@ -589,7 +589,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         settings = self.service.settings
         if request.method == "OPTIONS":
             return await call_next(request)
-        if path in {"/healthz", "/readyz"} and request.method in {"GET", "HEAD"}:
+        if path in {"/healthz", "/readyz", "/api/healthz", "/api/readyz"} and request.method in {"GET", "HEAD"}:
             return await call_next(request)
         if path.startswith("/api/auth/"):
             if request.method not in {"GET", "HEAD"}:
