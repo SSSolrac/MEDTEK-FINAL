@@ -23,7 +23,7 @@ export interface RevisedHistoricalScenario {
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 const sourceUrl =
   env.VITE_REVISED_HISTORY_API_URL ||
-  "/revised-history-api/api/analytics/revised-scenario";
+  "/api/analytics/revised-scenario";
 
 const cacheTtlMs = 60_000;
 let cachedScenario: { value: RevisedHistoricalScenario; expiresAt: number } | null = null;
@@ -71,7 +71,19 @@ async function loadRevisedHistoricalScenario(): Promise<RevisedHistoricalScenari
     throw new Error(message);
   }
 
-  const payload = (await response.json()) as RevisedHistoricalScenario;
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw new Error(
+      `The historical data service returned an unexpected response (HTTP ${response.status}).`,
+    );
+  }
+
+  let payload: RevisedHistoricalScenario;
+  try {
+    payload = (await response.json()) as RevisedHistoricalScenario;
+  } catch {
+    throw new Error("The historical data service returned invalid JSON.");
+  }
   if (
     payload.scenario !== "REVISED_2025_BASED_SCENARIO" ||
     !Array.isArray(payload.years) ||

@@ -492,6 +492,11 @@ test("revised-history client uses the authenticated unified API route", async ({
           product_count: 1,
           week_count: 1,
           evidence_status: "MODELED_SCENARIO_NOT_OBSERVED_HISTORY",
+          months: Array.from({ length: 12 }, (_, index) => ({
+            month: index + 1,
+            quantity: index === 0 ? 1 : 0,
+            evidence_status: "MODELED_ISO_WEEK_CALENDAR_DAY_ALLOCATION",
+          })),
         })),
         limitations: ["Test fixture; no research data was changed."],
       }),
