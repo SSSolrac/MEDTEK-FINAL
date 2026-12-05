@@ -36,6 +36,7 @@ function readUser(response: unknown): User | null {
   return { id: user.id, name: user.name, email: user.email };
 }
 const previewSessionKey = "medtek-preview-session";
+const idleTimeoutMs = 15 * 60 * 1000;
 let recoveryAccessToken: string | null = null;
 export function capturePasswordRecoveryToken(token: string) {
   recoveryAccessToken = token;
@@ -163,6 +164,44 @@ function useSession() {
     setUser(null);
     setError("");
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let timer = 0;
+    const resetIdleTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        // Start server-side logout, then end the local session immediately.
+        void logout().catch(() => undefined);
+        clearSimulationResponseCache();
+        clearRevisedHistoricalScenarioCache();
+        revision.current++;
+        setUser(null);
+        setError("You were signed out after 15 minutes of inactivity. Please sign in again.");
+      }, idleTimeoutMs);
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "touchstart",
+      "scroll",
+    ];
+    activityEvents.forEach((event) =>
+      window.addEventListener(event, resetIdleTimer, { passive: true }),
+    );
+    resetIdleTimer();
+
+    return () => {
+      window.clearTimeout(timer);
+      activityEvents.forEach((event) =>
+        window.removeEventListener(event, resetIdleTimer),
+      );
+    };
+  }, [user, logout]);
+
   return { user, loading, error, login, signup, logout, requestPasswordRecovery, completePasswordRecovery };
 }
 const AuthContext = createContext<ReturnType<typeof useSession> | null>(null);
