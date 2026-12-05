@@ -1,14 +1,17 @@
 """Isolated, read-only PostgreSQL compatibility test API."""
 
 import os
+import logging
 from threading import Lock
 from pathlib import Path
+from time import perf_counter
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 from research_evidence_integrity import sha256_file
+from performance_metrics import request_id_context
 
 # Importing the original database module must never select
 # the official SQLite database.
@@ -145,9 +148,26 @@ def create_app():
     def enforce_read_only(connection):
         connection.exec_driver_sql("SET TRANSACTION READ ONLY")
 
+    performance_logger = logging.getLogger("medtek.performance")
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def time_database_query(_connection, _cursor, _statement, _parameters, context, _executemany):
+        context._medtek_query_started = perf_counter()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def log_database_query(_connection, _cursor, _statement, _parameters, context, _executemany):
+        started = getattr(context, "_medtek_query_started", None)
+        if started is not None:
+            performance_logger.info(
+                "api_db_query request_id=%s duration_ms=%.1f",
+                request_id_context.get(),
+                (perf_counter() - started) * 1000,
+            )
+
     def postgres_session():
         with Session(engine) as session:
             try:
+                preflight_started = perf_counter()
                 mode, schema = session.execute(
                     text("""
                         SELECT
@@ -155,6 +175,11 @@ def create_app():
                             current_schema()
                     """)
                 ).one()
+                performance_logger.info(
+                    "api_db_session_preflight request_id=%s duration_ms=%.1f",
+                    request_id_context.get(),
+                    (perf_counter() - preflight_started) * 1000,
+                )
 
                 if mode != "on" or schema != "medtek_migration_v3":
                     raise RuntimeError(
@@ -453,8 +478,69 @@ def create_app():
 
     @app.get("/api/simulation/capstone/advisory-summary")
     def research_advisory_summary(request: Request):
-        # Reuse the same integrity-checked record; only the compact projection
-        # is sent to pages that need the recommendation label.
+        # Prefer a separately pinned private projection. The summary carries
+        # the immutable record, input artifact, forecast and full-response
+        # identities; its own hash is verified with the signed-in user's JWT.
+        # Until the object is uploaded, retain the old full-verification path.
+        remote_evidence = (
+            os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower()
+            == "supabase"
+        )
+        if remote_evidence:
+            from supabase_private_evidence import (
+                PrivateEvidenceNotFound,
+                PrivateEvidenceError,
+                read_verified_bytes_at_path,
+            )
+            from verified_advisory_summary import (
+                AdvisorySummaryError,
+                SUMMARY_BYTES,
+                SUMMARY_OBJECT_PATH,
+                SUMMARY_SHA256,
+                canonical_bytes,
+                validate_summary_bytes,
+            )
+
+            access_token = getattr(
+                request.state, "medtek_storage_access_token", None
+            )
+            try:
+                summary_bytes = read_verified_bytes_at_path(
+                    access_token,
+                    SUMMARY_SHA256,
+                    SUMMARY_BYTES,
+                    SUMMARY_OBJECT_PATH,
+                )
+            except PrivateEvidenceNotFound:
+                import logging
+
+                logging.getLogger(__name__).info(
+                    "Pinned advisory summary is not uploaded; using full evidence verification."
+                )
+            except PrivateEvidenceError as error:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Verified research advisory summary unavailable.",
+                ) from error
+            else:
+                try:
+                    summary = validate_summary_bytes(summary_bytes)
+                except AdvisorySummaryError as error:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Verified research advisory summary unavailable.",
+                    ) from error
+                from fastapi.responses import Response
+
+                return Response(
+                    content=canonical_bytes(summary),
+                    status_code=200,
+                    media_type="application/json",
+                    headers={"Cache-Control": "no-store"},
+                )
+
+        # Preserve the previous full-file verification behavior as a rollout
+        # fallback and as the local-mode implementation.
         research_advisory_from_supabase(request)
         with advisory_cache_lock:
             payload = advisory_cache["summary"]

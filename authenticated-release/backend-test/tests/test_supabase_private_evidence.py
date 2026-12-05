@@ -10,6 +10,7 @@ import httpx
 
 
 MODULE_PATH = Path(__file__).resolve().parents[2] / "scripts" / "supabase_private_evidence.py"
+sys.path.insert(0, str(MODULE_PATH.parent))
 SPEC = importlib.util.spec_from_file_location("supabase_private_evidence_test", MODULE_PATH)
 evidence = importlib.util.module_from_spec(SPEC)
 assert SPEC is not None and SPEC.loader is not None
@@ -266,6 +267,99 @@ class SupabaseChunkDownloadTests(unittest.TestCase):
                 evidence.PrivateEvidenceError, "could not be revalidated"
             ):
                 evidence.read_verified_bytes("approved-user-token", digest, len(raw))
+
+    def test_named_summary_is_verified_and_current_user_access_is_rechecked(self):
+        raw = b"pinned compact summary"
+        digest = hashlib.sha256(raw).hexdigest()
+        object_name = "sha256/" + "a" * 64 + "/summary/0000"
+        initial_requests = []
+        initial_client = self.client_with(
+            [
+                httpx.Response(
+                    200,
+                    headers={"etag": '"summary-v1"'},
+                    stream=httpx.ByteStream(raw),
+                ),
+            ],
+            initial_requests,
+        )
+        access_requests = []
+        access_client = self.client_with(
+            [
+                httpx.Response(
+                    206,
+                    headers={
+                        "content-range": f"bytes 0-0/{len(raw)}",
+                        "etag": '"summary-v1"',
+                    },
+                    stream=httpx.ByteStream(b"p"),
+                ),
+            ],
+            access_requests,
+        )
+        env = {
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test",
+        }
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=initial_client
+        ):
+            self.assertEqual(
+                evidence.read_verified_bytes_at_path(
+                    "first-user-token", digest, len(raw), object_name
+                ),
+                raw,
+            )
+
+        method, url, headers = initial_requests[0]
+        self.assertEqual(method, "GET")
+        self.assertTrue(url.endswith(object_name))
+        self.assertEqual(headers["Authorization"], "Bearer first-user-token")
+
+        evidence._HTTP_CLIENT = None
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=access_client
+        ):
+            self.assertEqual(
+                evidence.read_verified_bytes_at_path(
+                    "current-user-token", digest, len(raw), object_name
+                ),
+                raw,
+            )
+        method, url, headers = access_requests[0]
+        self.assertEqual(method, "GET")
+        self.assertTrue(url.endswith(object_name))
+        self.assertEqual(headers["Authorization"], "Bearer current-user-token")
+        self.assertEqual(headers["Range"], "bytes=0-0")
+        self.assertEqual(headers["If-Match"], '"summary-v1"')
+
+    def test_named_summary_rejects_unpinned_paths(self):
+        with self.assertRaisesRegex(
+            evidence.PrivateEvidenceError, "object path is invalid"
+        ):
+            evidence._named_object_url("sha256/" + "a" * 64 + "/../../private")
+
+    def test_named_summary_integrity_failure_is_not_cached(self):
+        raw = b"wrong summary bytes"
+        digest = hashlib.sha256(b"expected summary bytes").hexdigest()
+        requests = []
+        client = self.client_with(
+            [httpx.Response(200, stream=httpx.ByteStream(raw))], requests
+        )
+        env = {
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_test",
+        }
+        with patch.dict(evidence.os.environ, env), patch.object(
+            evidence.httpx, "Client", return_value=client
+        ):
+            with self.assertRaisesRegex(
+                evidence.PrivateEvidenceError, "integrity verification failed"
+            ):
+                evidence.read_verified_bytes_at_path(
+                    "user-token", digest, len(raw), "sha256/" + "a" * 64 + "/summary/0000"
+                )
+        self.assertEqual(evidence._CACHE, {})
 
 
 if __name__ == "__main__":

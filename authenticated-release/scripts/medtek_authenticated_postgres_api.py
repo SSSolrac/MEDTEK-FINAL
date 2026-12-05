@@ -1,4 +1,8 @@
 """Auth-protected wrapper for the read-only Supabase research compatibility API."""
+import logging
+import secrets
+from time import perf_counter
+
 from fastapi import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -7,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from api.auth import AuthMiddleware, AuthSettings, SupabaseAuthService, create_auth_router
 from medtek_postgres_test_api import create_app as create_research_app
+from performance_metrics import request_id_context
 
 
 def create_app():
@@ -52,5 +57,40 @@ def create_app():
         allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
         allow_headers=["Accept", "Content-Type"],
     )
+
+    @app.middleware("http")
+    async def request_performance_metrics(request, call_next):
+        request_id = secrets.token_hex(8)
+        context_token = request_id_context.set(request_id)
+        started = perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            elapsed_ms = (perf_counter() - started) * 1000
+            logging.getLogger("medtek.performance").warning(
+                "api_request request_id=%s method=%s status=500 duration_ms=%.1f",
+                request_id,
+                request.method,
+                elapsed_ms,
+            )
+            raise
+        finally:
+            request_id_context.reset(context_token)
+
+        elapsed_ms = (perf_counter() - started) * 1000
+        route = request.scope.get("route")
+        route_name = getattr(route, "path", "unmatched")
+        response.headers["X-Request-ID"] = request_id
+        response.headers["Server-Timing"] = f"app;dur={elapsed_ms:.1f}"
+        logging.getLogger("medtek.performance").info(
+            "api_request request_id=%s method=%s route=%s status=%d duration_ms=%.1f",
+            request_id,
+            request.method,
+            route_name,
+            response.status_code,
+            elapsed_ms,
+        )
+        return response
+
     app.router.on_shutdown.append(app.state.db_engine.dispose)
     return app

@@ -153,6 +153,24 @@ class AuthenticatedWrapperTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Original revised-history source"):
                 module.create_app()
 
+    def test_request_timing_headers_are_sanitized_and_present_on_public_health(self):
+        from fastapi.testclient import TestClient
+
+        module = load_script("medtek_authenticated_postgres_api")
+        fixture = AuthFixture()
+        research_app = FastAPI()
+        research_app.state.db_engine = SimpleNamespace(dispose=lambda: None)
+        with (
+            patch.object(module, "create_research_app", return_value=research_app),
+            patch.object(module.AuthSettings, "from_env", return_value=fixture.service.settings),
+        ):
+            app = module.create_app()
+
+        response = TestClient(app).get("/healthz")
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(response.headers["x-request-id"], r"^[0-9a-f]{16}$")
+        self.assertRegex(response.headers["server-timing"], r"^app;dur=\d+\.\d$")
+
 
 if __name__ == "__main__":
     unittest.main()
