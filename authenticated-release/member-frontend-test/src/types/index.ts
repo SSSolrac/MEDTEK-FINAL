@@ -66,6 +66,13 @@ export interface Forecast {
     biasUnit: string;
     biasDefinition: string;
   };
+  regionalAllocation?: {
+    source: string;
+    sha256: string;
+    coveragePercent: number;
+    unallocatedQuantity: number;
+    disclosure: string;
+  };
   horizon: number;
   provenance?: { artifact: string; sha256: string; packageId: string; selectionSha256: string; researchSelection: string; companyImplementationApproval: string; scope: string; modelDetails: Record<string,string>[] };
   series: {

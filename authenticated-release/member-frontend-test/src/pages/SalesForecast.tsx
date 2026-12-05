@@ -755,12 +755,6 @@ function ArchivedSalesForecast() {
           <SlidersHorizontal size={15} aria-hidden="true" /> Apply Filters
         </button>
       </form>
-      {catalog.data && regionalOptions.length === 1 && (
-        <p className="forecast-scope-label">
-          Regional filtering is unavailable because this forecast has no
-          verified regional allocation.
-        </p>
-      )}
       {f.loading || f.error || !f.data ? (
         <State
           loading={f.loading}
@@ -774,6 +768,13 @@ function ArchivedSalesForecast() {
             <p className="forecast-scope-label">
               Applied filters · {f.data.filters.period} ·{" "}
               {f.data.filters.product} · {f.data.filters.region}
+            </p>
+          )}
+          {f.data.regionalAllocation && (
+            <p className="forecast-scope-label" role="note">
+              Geographic share coverage: {f.data.regionalAllocation.coveragePercent.toFixed(1)}% of the national forecast.{" "}
+              {f.data.regionalAllocation.unallocatedQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}{" "}
+              units remain non-geographic or unmapped; regional estimates do not redistribute them.
             </p>
           )}
           <ForecastResults key={f.data.id} forecast={f.data} />

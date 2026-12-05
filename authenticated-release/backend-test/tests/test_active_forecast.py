@@ -15,9 +15,17 @@ class ActiveForecastTests(unittest.TestCase):
     def setUp(self):
         self.rows=[dict(Product_ID='P1',Forecast_Week=week,Forecast_Qty=quantity,
             Selected_Model='SARIMA',Final_Model_Used='EXPONENTIAL_SMOOTHING',
-            Final_Configuration_Used='Seasonal Only',Forecast_Status='READY',Final_Fit_Status='FALLBACK_ES')
+            Selected_Configuration='Seasonal Only',Final_Configuration_Used='Seasonal Only',
+            Forecast_Status='READY',Final_Fit_Status='FALLBACK_ES',Fallback_Reason='sample',
+            Training_Start_Week='2022-01-02',Training_End_Week='2025-12-28',Training_Weeks='208')
             for week,quantity in [('2026-01-04','0.1'),('2026-01-11','0.2')]]
-        self.selection=[{'Product_ID':'P1','Selected_Model':'SARIMA'}]
+        self.selection=[{'Product_ID':'P1','Selected_Model':'SARIMA','Backtest_Folds':'4'}]
+        self.shares={
+            'P1': {
+                'CENTRAL LUZON': active.Decimal('0.25'),
+                'MINDANAO': active.Decimal('0.50'),
+            }
+        }
 
     def test_metadata_keeps_final_fallback_distinct_from_selected_model(self):
         rows,products,weeks,metrics=active.parse_evidence(csv_bytes(self.rows),csv_bytes(self.selection))
@@ -51,5 +59,51 @@ class ActiveForecastTests(unittest.TestCase):
                 with self.assertRaises(HTTPException) as error:
                     active.verified_bytes('MEDTEK_ACTIVE_FORECAST_PATH',active.FORECAST_SHA256)
             self.assertEqual(error.exception.status_code,503)
+
+    def test_regional_share_parser_excludes_non_geographic_records(self):
+        rows = [
+            {'Product_ID':'P1','Customer_Region':'CENTRAL LUZON','Observed_Regional_Share':'0.25','Is_Geographic_Region':'True'},
+            {'Product_ID':'P1','Customer_Region':'INTERCO','Observed_Regional_Share':'0.75','Is_Geographic_Region':'False'},
+        ]
+        parsed = active.parse_regional_shares(csv_bytes(rows))
+        self.assertEqual(parsed, {'P1': {'CENTRAL LUZON': active.Decimal('0.25')}})
+
+    def test_regional_share_parser_rejects_duplicate_and_overallocated_shares(self):
+        duplicate = [
+            {'Product_ID':'P1','Customer_Region':'NCR','Observed_Regional_Share':'0.4','Is_Geographic_Region':'True'},
+            {'Product_ID':'P1','Customer_Region':'NCR','Observed_Regional_Share':'0.4','Is_Geographic_Region':'True'},
+        ]
+        with self.assertRaises(ValueError):
+            active.parse_regional_shares(csv_bytes(duplicate))
+        overallocated = [
+            {'Product_ID':'P1','Customer_Region':'NCR','Observed_Regional_Share':'0.8','Is_Geographic_Region':'True'},
+            {'Product_ID':'P1','Customer_Region':'MINDANAO','Observed_Regional_Share':'0.4','Is_Geographic_Region':'True'},
+        ]
+        with self.assertRaises(ValueError):
+            active.parse_regional_shares(csv_bytes(overallocated))
+
+    def test_forecast_filters_by_historical_share_without_changing_all_regions(self):
+        from starlette.requests import Request
+        request = Request({'type':'http','method':'GET','path':'/api/forecasts','headers':[], 'query_string':b''})
+        evidence = (
+            self.rows,
+            {'P1': self.rows},
+            ['2026-01-04','2026-01-11'],
+            {'P1': self.selection[0]},
+            self.shares,
+        )
+        with patch.object(active, 'evidence', return_value=evidence), patch.object(
+            active, 'owner_acceptance',
+            return_value={'research_selection':'APPROVED','company_implementation_approval':'NOT_GRANTED'},
+        ):
+            national = active.forecast(request, '2026', 'All Products', 'All Regions', False, None)
+            central = active.forecast(request, '2026', 'All Products', 'CENTRAL LUZON', False, None)
+        self.assertAlmostEqual(national['demand'], 0.3)
+        self.assertAlmostEqual(central['demand'], 0.075)
+        self.assertEqual(national['series'][0]['forecast'], 0.1)
+        self.assertEqual(central['series'][0]['forecast'], 0.025)
+        self.assertAlmostEqual(central['regionalAllocation']['coveragePercent'], 75.0)
+        self.assertAlmostEqual(central['regionalAllocation']['unallocatedQuantity'], 0.075)
+        self.assertEqual(national['filters']['region'], 'All Regions')
 
 if __name__=='__main__':unittest.main()

@@ -32,6 +32,14 @@
       "sha256": "13361abe83cb8980b189097cbe09439d08603fad1b22fdd07772c8f09043b738",
       "mount_path": "/app/backend-test/data/scenarios/revised_sales/Sales_SKU_Week_Scenarios.csv",
       "read_only": true
+    },
+    {
+      "purpose": "active_forecast_regional_shares",
+      "filename": "shares.csv",
+      "bytes": 208015,
+      "sha256": "77fb17945fb09376bc406fdebffafcef34ca011a5a892cc1d5429c62feaef3bf",
+      "mount_path": "/app/backend-test/.private/experiment-package/inputs/references/shares.csv",
+      "read_only": true
     }
   ]
 }

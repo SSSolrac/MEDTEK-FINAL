@@ -20,6 +20,12 @@ FORECAST_SHA256 = '985d1acaa5c0bea581ef19599bd89ef548946f017781613581b8255f0103c
 SELECTION_SHA256 = '54667a3fafebac38c3b80fedf43a54e70f0ec58684d762335d0b623e9705b8ba'
 FORECAST_SIZE = 7_919_391
 SELECTION_SIZE = 572_079
+REGIONAL_SHARES_SHA256 = '77fb17945fb09376bc406fdebffafcef34ca011a5a892cc1d5429c62feaef3bf'
+REGIONAL_SHARES_SIZE = 208_015
+GEOGRAPHIC_REGIONS = (
+    'CENTRAL LUZON', 'MINDANAO', 'NCR', 'NORTH LUZON',
+    'NORTH VISAYAS', 'SOUTH LUZON', 'SOUTH VISAYAS',
+)
 PACKAGE_ID = 'a1fcd897594e670effd063b27a28b80e5394d35e82302a420febd033c17b4982'
 router = APIRouter(prefix='/api')
 MODEL_NAMES = {'SARIMA':'SARIMA', 'EXPONENTIAL_SMOOTHING':'Exponential Smoothing'}
@@ -40,6 +46,7 @@ def verified_bytes(variable, expected, access_token=None):
         size = {
             FORECAST_SHA256: FORECAST_SIZE,
             SELECTION_SHA256: SELECTION_SIZE,
+            REGIONAL_SHARES_SHA256: REGIONAL_SHARES_SIZE,
         }.get(expected)
         if size is None:
             raise HTTPException(503, 'Verified active Sales Forecast evidence unavailable.')
@@ -109,21 +116,56 @@ def parse_evidence(raw, selection_raw):
             raise ValueError('Selection model mismatch')
     return rows, products, weeks, metrics
 
+@lru_cache(maxsize=1)
+def parse_regional_shares(raw):
+    reader = csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
+    required = {
+        'Product_ID', 'Customer_Region', 'Observed_Regional_Share',
+        'Is_Geographic_Region',
+    }
+    if not reader.fieldnames or not required.issubset(reader.fieldnames):
+        raise ValueError('Regional share evidence schema mismatch')
+    shares = defaultdict(dict)
+    for row in reader:
+        geographic = row['Is_Geographic_Region'].strip().lower()
+        if geographic not in {'true', 'false'}:
+            raise ValueError('Invalid geographic region flag')
+        if geographic == 'false':
+            continue
+        product = row['Product_ID']
+        region = row['Customer_Region']
+        share = Decimal(row['Observed_Regional_Share'])
+        if (not product or product.strip() != product or region not in GEOGRAPHIC_REGIONS
+                or not share.is_finite() or share <= 0 or share > 1
+                or region in shares[product]):
+            raise ValueError('Invalid regional share record')
+        shares[product][region] = share
+    if any(sum(regions.values(), Decimal('0')) > 1 for regions in shares.values()):
+        raise ValueError('Geographic shares exceed product total')
+    if not shares:
+        raise ValueError('No geographic shares in evidence')
+    return {product: dict(regions) for product, regions in shares.items()}
+
 def evidence(access_token=None):
     if owner_acceptance().get('research_selection')!='APPROVED':
         raise HTTPException(503,'Research forecast selection is not approved.')
     raw=verified_bytes('MEDTEK_ACTIVE_FORECAST_PATH',FORECAST_SHA256,access_token)
     selection=verified_bytes('MEDTEK_ACTIVE_SELECTION_PATH',SELECTION_SHA256,access_token)
+    shares_raw=verified_bytes('MEDTEK_REGIONAL_SHARES_PATH',REGIONAL_SHARES_SHA256,access_token)
     try:
-        return parse_evidence(raw,selection)
+        rows,products,weeks,metrics=parse_evidence(raw,selection)
+        shares=parse_regional_shares(shares_raw)
+        if not set(shares).issubset(products):
+            raise ValueError('Regional shares include products outside active forecast')
+        return rows,products,weeks,metrics,shares
     except (ValueError, KeyError, ArithmeticError):
         raise HTTPException(503,'Active Sales Forecast validation failed. No values have been substituted.') from None
 
 @router.get('/forecast-options')
 def options(request: Request, include_default_forecast: bool = False):
     access_token = getattr(request.state, 'medtek_storage_access_token', None)
-    rows,products,weeks,metrics=evidence(access_token)
-    response = {'periods':sorted({week[:4] for week in weeks}), 'products':['All Products',*sorted(products)], 'regions':['All Regions']}
+    rows,products,weeks,metrics,shares=evidence(access_token)
+    response = {'periods':sorted({week[:4] for week in weeks}), 'products':['All Products',*sorted(products)], 'regions':['All Regions',*GEOGRAPHIC_REGIONS]}
     if include_default_forecast:
         response['defaultForecast'] = forecast(
             request,
@@ -137,17 +179,28 @@ def options(request: Request, include_default_forecast: bool = False):
 @router.get('/forecasts')
 def forecast(request: Request, period: str=Query(...), product: str=Query(...), region: str=Query(...), include_history: bool=False, db: Session=Depends(get_db)):
     access_token = getattr(request.state, 'medtek_storage_access_token', None)
-    rows,products,weeks,metrics=evidence(access_token)
-    if period not in {week[:4] for week in weeks} or region!='All Regions':
-        raise HTTPException(400,'Requested period or regional allocation is not available for the active Sales Forecast.')
+    rows,products,weeks,metrics,shares=evidence(access_token)
+    if period not in {week[:4] for week in weeks} or region not in {'All Regions', *GEOGRAPHIC_REGIONS}:
+        raise HTTPException(400,'Requested period or region is not available for the active Sales Forecast.')
     if product!='All Products' and product not in products:
         raise HTTPException(404,'Product is not in the active Sales Forecast.')
     selected={key:group for key,group in products.items() if product=='All Products' or key==product}
     totals=defaultdict(Decimal)
+    national_totals=defaultdict(Decimal)
+    geographic_totals=defaultdict(Decimal)
     for group in selected.values():
         for row in group:
             if row['Forecast_Week'].startswith(period+'-'):
-                totals[row['Forecast_Week']]+=Decimal(row['Forecast_Qty'])
+                week = row['Forecast_Week']
+                quantity = Decimal(row['Forecast_Qty'])
+                national_totals[week] += quantity
+                product_shares = shares.get(row['Product_ID'], {})
+                for allocated_region, share in product_shares.items():
+                    geographic_totals[week] += quantity * share
+                    if region == allocated_region:
+                        totals[week] += quantity * share
+                if region == 'All Regions':
+                    totals[week] += quantity
     series=[{'period':week,'forecast':float(total)} for week,total in sorted(totals.items())]
     performance=[]
     if product!='All Products':
@@ -159,17 +212,25 @@ def forecast(request: Request, period: str=Query(...), product: str=Query(...), 
                 item[output]=float(number) if number is not None and number.is_finite() else None
             performance.append(item)
     history,context=datamart_weekly_history(db,date.fromisoformat(series[0]['period']),region,len(selected)) if include_history else ([],None)
+    national_quantity = sum(national_totals.values())
+    geographical_quantity = sum(geographic_totals.values())
+    unallocated_quantity = max(Decimal('0'), national_quantity - geographical_quantity)
+    regional_coverage = float(geographical_quantity / national_quantity * 100) if national_quantity else 0.0
     return {
         'id':f'sales-forecast:{FORECAST_SHA256}:{period}:{product}:{region}',
         'filters':{'period':period,'product':product,'region':region},
         'demand':float(sum(totals.values())), 'products':len(selected), 'horizon':len(series),
-        'simulationDemand':None,'simulationEligibleProducts':None,'regions':None,
+        'simulationDemand':None,'simulationEligibleProducts':None,
+        'regions':len(GEOGRAPHIC_REGIONS) if region == 'All Regions' else 1,
         'selectedModel':MODEL_NAMES[selected[product][0]['Final_Model_Used']] if product!='All Products' else 'Per-product selection',
         'productModels':[{'product':key,'model':MODEL_NAMES[group[0]['Final_Model_Used']]} for key,group in sorted(selected.items())],
-        'methodology':{'frequency':'weekly','forecastYear':int(period),'demandBasis':'Verified saved product × week forecast; mixed base units, not revenue. Regional allocation is not activated.',
+        'methodology':{'frequency':'weekly','forecastYear':int(period),'demandBasis':'Verified saved product × week forecast; mixed base units, not revenue. Regional quantities use observed product-region sales shares from the verified 2021–2025 history; non-geographic and unmapped demand is not redistributed.',
             'initialTrainingWeeks':None,'validationHorizonWeeks':None,'completedFolds':int(metrics[product]['Backtest_Folds']) if product!='All Products' else None,
             'biasUnit':'base units','biasDefinition':'Mean(actual - forecast); positive means underforecasting. Metrics are saved per-product backtests, not forecast-year realized accuracy.'},
         'series':history+series,'performance':performance,
+        'regionalAllocation':{'source':'Observed_Regional_Share from verified 2021–2025 historical sales','sha256':REGIONAL_SHARES_SHA256,
+            'coveragePercent':regional_coverage,'unallocatedQuantity':float(unallocated_quantity),
+            'disclosure':'Regional totals include only observed geographic shares; non-geographic and unmapped demand is not redistributed.'},
         **({'historicalContext':context} if include_history else {}),
         'provenance':{'artifact':'SCENARIO_A_FORECAST.csv','sha256':FORECAST_SHA256,'packageId':PACKAGE_ID,'selectionSha256':SELECTION_SHA256,
             'researchSelection':owner_acceptance()['research_selection'],'companyImplementationApproval':owner_acceptance()['company_implementation_approval'],
