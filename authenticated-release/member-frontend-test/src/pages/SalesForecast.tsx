@@ -690,9 +690,6 @@ function ArchivedSalesForecast() {
   const periods = catalog.data?.periods ?? [];
   const singlePeriod = periods.length === 1 ? periods[0] : null;
   const regionalOptions = catalog.data?.regions ?? [];
-  const hasRegionalBreakdown = regionalOptions.some(
-    (region) => region !== "All Regions",
-  );
   const controls = [
     {
       key: "period",
@@ -728,11 +725,7 @@ function ArchivedSalesForecast() {
         }}
       >
         {controls
-          .filter(
-            ({ key }) =>
-              (key !== "period" || !singlePeriod) &&
-              (key !== "region" || hasRegionalBreakdown),
-          )
+          .filter(({ key }) => key !== "period" || !singlePeriod)
           .map((control) => (
             <label key={control.key}>
               {control.label}
@@ -762,7 +755,7 @@ function ArchivedSalesForecast() {
           <SlidersHorizontal size={15} aria-hidden="true" /> Apply Filters
         </button>
       </form>
-      {catalog.data && !hasRegionalBreakdown && (
+      {catalog.data && regionalOptions.length === 1 && (
         <p className="forecast-scope-label">
           Regional filtering is unavailable because this forecast has no
           verified regional allocation.
