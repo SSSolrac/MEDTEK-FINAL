@@ -22,6 +22,10 @@ FORECAST_SIZE = 7_919_391
 SELECTION_SIZE = 572_079
 REGIONAL_SHARES_SHA256 = '77fb17945fb09376bc406fdebffafcef34ca011a5a892cc1d5429c62feaef3bf'
 REGIONAL_SHARES_SIZE = 208_015
+# Observed share values are stored to 18 decimal places. Their exact decimal
+# sum can exceed 1 by a few units in the final stored place due to rounding.
+# Accept only that representation noise; do not normalize or alter any share.
+REGIONAL_SHARE_ROUNDING_TOLERANCE = Decimal('0.000000000000001')
 GEOGRAPHIC_REGIONS = (
     'CENTRAL LUZON', 'MINDANAO', 'NCR', 'NORTH LUZON',
     'NORTH VISAYAS', 'SOUTH LUZON', 'SOUTH VISAYAS',
@@ -140,7 +144,10 @@ def parse_regional_shares(raw):
                 or region in shares[product]):
             raise ValueError('Invalid regional share record')
         shares[product][region] = share
-    if any(sum(regions.values(), Decimal('0')) > 1 for regions in shares.values()):
+    if any(
+        sum(regions.values(), Decimal('0')) > 1 + REGIONAL_SHARE_ROUNDING_TOLERANCE
+        for regions in shares.values()
+    ):
         raise ValueError('Geographic shares exceed product total')
     if not shares:
         raise ValueError('No geographic shares in evidence')

@@ -82,6 +82,19 @@ class ActiveForecastTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             active.parse_regional_shares(csv_bytes(overallocated))
 
+    def test_regional_share_parser_allows_only_stored_precision_rounding(self):
+        rounded_total = [
+            {'Product_ID':'P1','Customer_Region':'NCR','Observed_Regional_Share':'0.50000000000000010','Is_Geographic_Region':'True'},
+            {'Product_ID':'P1','Customer_Region':'MINDANAO','Observed_Regional_Share':'0.50000000000000010','Is_Geographic_Region':'True'},
+        ]
+        self.assertIn('P1', active.parse_regional_shares(csv_bytes(rounded_total)))
+        substantive_overallocation = [
+            {'Product_ID':'P1','Customer_Region':'NCR','Observed_Regional_Share':'0.500000000000001','Is_Geographic_Region':'True'},
+            {'Product_ID':'P1','Customer_Region':'MINDANAO','Observed_Regional_Share':'0.500000000000001','Is_Geographic_Region':'True'},
+        ]
+        with self.assertRaises(ValueError):
+            active.parse_regional_shares(csv_bytes(substantive_overallocation))
+
     def test_forecast_filters_by_historical_share_without_changing_all_regions(self):
         from starlette.requests import Request
         request = Request({'type':'http','method':'GET','path':'/api/forecasts','headers':[], 'query_string':b''})
