@@ -689,6 +689,10 @@ function ArchivedSalesForecast() {
   useEffect(() => setDraft(filters), [filters]);
   const periods = catalog.data?.periods ?? [];
   const singlePeriod = periods.length === 1 ? periods[0] : null;
+  const regionalOptions = catalog.data?.regions ?? [];
+  const hasRegionalBreakdown = regionalOptions.some(
+    (region) => region !== "All Regions",
+  );
   const controls = [
     {
       key: "period",
@@ -699,7 +703,7 @@ function ArchivedSalesForecast() {
     {
       key: "region",
       label: "Region",
-      options: catalog.data?.regions ?? [],
+      options: regionalOptions,
     },
   ] as const;
   return (
@@ -724,7 +728,11 @@ function ArchivedSalesForecast() {
         }}
       >
         {controls
-          .filter(({ key }) => key !== "period" || !singlePeriod)
+          .filter(
+            ({ key }) =>
+              (key !== "period" || !singlePeriod) &&
+              (key !== "region" || hasRegionalBreakdown),
+          )
           .map((control) => (
             <label key={control.key}>
               {control.label}
@@ -754,6 +762,12 @@ function ArchivedSalesForecast() {
           <SlidersHorizontal size={15} aria-hidden="true" /> Apply Filters
         </button>
       </form>
+      {catalog.data && !hasRegionalBreakdown && (
+        <p className="forecast-scope-label">
+          Regional filtering is unavailable because this forecast has no
+          verified regional allocation.
+        </p>
+      )}
       {f.loading || f.error || !f.data ? (
         <State
           loading={f.loading}
