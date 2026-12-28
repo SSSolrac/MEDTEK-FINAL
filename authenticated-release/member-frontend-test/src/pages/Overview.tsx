@@ -100,7 +100,7 @@ function CurrentOverview() {
           : "Not Ready";
   const statuses = [
     {
-      label: "Sales Forecast",
+      label: "Demand Forecast",
       status: forecastStatus,
       icon: ChartNoAxesCombined,
       detail: forecast

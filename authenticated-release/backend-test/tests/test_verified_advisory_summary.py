@@ -2,10 +2,12 @@ import hashlib
 import json
 import sys
 import unittest
+import certifi
 from pathlib import Path
 from unittest.mock import patch
 
 from fastapi import Request
+from sqlalchemy import create_engine
 
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
@@ -100,10 +102,12 @@ class VerifiedAdvisorySummaryTests(unittest.TestCase):
             "PGDATABASE": "postgres",
             "PGUSER": "readonly-test",
             "PGPASSWORD": "test-only-unused",
-            "PGSSLROOTCERT": "/etc/ssl/certs/ca-certificates.crt",
+            "PGSSLROOTCERT": certifi.where(),
             "MEDTEK_EVIDENCE_STORAGE_MODE": "supabase",
         }
-        with patch.dict(os.environ, safe_env):
+        with patch.dict(os.environ, safe_env), patch.object(
+            module, "create_engine", return_value=create_engine("sqlite:///:memory:")
+        ):
             app = module.create_app()
         route = next(
             route for route in app.routes

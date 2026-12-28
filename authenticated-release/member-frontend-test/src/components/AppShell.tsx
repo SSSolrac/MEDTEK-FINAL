@@ -26,7 +26,7 @@ const groups = [
   {
     label: "FORECASTING",
     items: [
-      { to: "/forecast", label: "Sales Forecast", icon: ChartNoAxesCombined },
+      { to: "/forecast", label: "Demand Forecast", icon: ChartNoAxesCombined },
     ],
   },
   {

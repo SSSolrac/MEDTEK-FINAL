@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", (route) =>
@@ -32,7 +33,7 @@ test("navigation preloads a lazy page when focused before it is opened", async (
   );
 
   await page.goto("/");
-  const salesLink = page.getByRole("link", { name: "Sales Forecast" });
+  const salesLink = page.getByRole("link", { name: "Demand Forecast" });
   await expect(salesLink).toBeVisible();
   const pageModuleRequest = page.waitForRequest((request) =>
     request.url().includes("/src/pages/SalesForecast.tsx"),
@@ -515,6 +516,29 @@ test("Decision Support skips the exploratory fallback when verified research is 
   await page.goto("/decision");
   await expect(page.getByRole("heading", { name: "Recommended Distribution Model" })).toBeVisible();
   await expect(page.locator(".decision-model")).toHaveText("Centralized");
+
+  // The bandwidth fix must retain full detail for both results screens and
+  // downloads; replacing the detailed response with a summary would fail here.
+  await page.goto("/simulation");
+  await expect(page.getByRole("heading", { name: "Logistics Simulation" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Simulation KPI Results" })).toBeVisible();
+  await page.locator(".simulation-export summary").click();
+  const evidenceDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Detailed Evidence (.json)" }).click();
+  const evidenceFile = await evidenceDownload;
+  expect(evidenceFile.suggestedFilename()).toBe(`medtek-weighted-kpi-evaluation-${advisory.advisory_id}.json`);
+  expect(JSON.parse(await readFile((await evidenceFile.path())!, "utf8"))).toEqual(advisory);
+
+  await page.goto("/comparison");
+  await expect(page.getByRole("heading", { name: "Scenario Comparison", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Weighted Criteria" })).toBeVisible();
+  const evaluationDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export Evaluation (CSV)" }).click();
+  const evaluationFile = await evaluationDownload;
+  const csv = await readFile((await evaluationFile.path())!, "utf8");
+  expect(csv).toContain("Centralized");
+  expect(csv).toContain("Decentralized");
+  expect(csv).toContain("Total Logistics Cost");
   expect(exploratoryRequests).toBe(0);
 });
 

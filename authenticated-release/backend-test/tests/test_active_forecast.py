@@ -32,6 +32,11 @@ class ActiveForecastTests(unittest.TestCase):
         self.assertEqual(products['P1'][0]['Final_Model_Used'],'EXPONENTIAL_SMOOTHING')
         self.assertEqual(metrics['P1']['Selected_Model'],'SARIMA')
         self.assertEqual(weeks,['2026-01-04','2026-01-11'])
+        counts = active.model_assignment_counts(products)
+        self.assertEqual(counts['products'], 1)
+        self.assertEqual(counts['selected']['SARIMA'], 1)
+        self.assertEqual(counts['final']['EXPONENTIAL_SMOOTHING'], 1)
+        self.assertEqual(counts['fallbacks'], 1)
 
     def test_duplicate_and_incomplete_weeks_are_rejected(self):
         with self.assertRaises(ValueError):active.parse_evidence(csv_bytes(self.rows+self.rows[:1]),csv_bytes(self.selection))
@@ -112,11 +117,23 @@ class ActiveForecastTests(unittest.TestCase):
             national = active.forecast(request, '2026', 'All Products', 'All Regions', False, None)
             central = active.forecast(request, '2026', 'All Products', 'CENTRAL LUZON', False, None)
         self.assertAlmostEqual(national['demand'], 0.3)
+        self.assertEqual(national['modelAssignmentCounts']['fallbacks'], 1)
         self.assertAlmostEqual(central['demand'], 0.075)
         self.assertEqual(national['series'][0]['forecast'], 0.1)
         self.assertEqual(central['series'][0]['forecast'], 0.025)
         self.assertAlmostEqual(central['regionalAllocation']['coveragePercent'], 75.0)
         self.assertAlmostEqual(central['regionalAllocation']['unallocatedQuantity'], 0.075)
         self.assertEqual(national['filters']['region'], 'All Regions')
+
+    def test_missing_regional_allocation_is_not_reported_as_zero(self):
+        from starlette.requests import Request
+        request = Request({'type':'http','method':'GET','path':'/api/forecasts','headers':[], 'query_string':b''})
+        evidence = (self.rows, {'P1': self.rows}, ['2026-01-04','2026-01-11'],
+                    {'P1': self.selection[0]}, self.shares)
+        with patch.object(active, 'evidence', return_value=evidence):
+            with self.assertRaises(HTTPException) as error:
+                active.forecast(request, '2026', 'P1', 'NCR', True, None)
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertIn('No verified regional allocation', error.exception.detail)
 
 if __name__=='__main__':unittest.main()

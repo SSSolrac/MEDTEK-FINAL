@@ -53,7 +53,16 @@ export function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
     isAvailable(row.historical),
   );
   const hasForecast = forecast.series.some((row) => isAvailable(row.forecast));
-  if (hasHistorical || !hasForecast) return null;
+  if (hasHistorical) {
+    return (
+      <p className="chart-note" role="note">
+        {forecast.historicalContext?.source || "Historical sales context"}.
+        {" "}{forecast.historicalContext?.reason ||
+          "Historical coverage and its relationship to the forecast cohort have not been supplied."}
+      </p>
+    );
+  }
+  if (!hasForecast) return null;
   return (
     <p className="chart-note">
       {forecast.historicalContext?.reason ||

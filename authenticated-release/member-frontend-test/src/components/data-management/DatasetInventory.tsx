@@ -35,7 +35,8 @@ export function DatasetInventory() {
     if (!run || !data || runEvidence.loading || runEvidence.error) return;
     downloadCsv(
       `medtek-stored-simulation-${run.simulationRunId}-evidence.csv`,
-      ["Run", "Input", "Scenario", "Value", "Unit", "Applied", "Availability"],
+      ["Run context", "Input", "Scenario", "Value", "Unit", "Applied", "Readiness",
+        "Source ID", "Evidence group", "Source status", "Notes"],
       data.assumptions.map((input) => [
         run.simulationRunId,
         input.parameter,
@@ -46,6 +47,10 @@ export function DatasetInventory() {
         input.unit,
         input.applied,
         csvAvailability(input.readiness),
+        input.sourceId,
+        input.group,
+        input.rawStatus,
+        input.notes,
       ]),
     );
   };
@@ -138,6 +143,18 @@ export function DatasetInventory() {
           </tr>
         </tbody>
       </table>
+      {forecast.data?.provenance && (
+        <section className="management-references" aria-label="Forecast source provenance">
+          <h3>Forecast source provenance</h3>
+          <dl>
+            <dt>Artifact</dt><dd>{forecast.data.provenance.artifact}</dd>
+            <dt>SHA256</dt><dd>{forecast.data.provenance.sha256}</dd>
+            <dt>Research selection</dt><dd>{forecast.data.provenance.researchSelection}</dd>
+            <dt>Company implementation approval</dt><dd>{forecast.data.provenance.companyImplementationApproval}</dd>
+            <dt>Scope</dt><dd>{forecast.data.provenance.scope}</dd>
+          </dl>
+        </section>
+      )}
       <section
         className="management-references"
         aria-labelledby={referencesHeadingId}
@@ -194,7 +211,7 @@ export function DatasetInventory() {
               onClick={downloadRunEvidenceCsv}
               disabled={runEvidence.loading || !data}
             >
-              Export stored simulation evidence (CSV)
+              Export simulation evidence references (CSV)
             </button>
           ))}
         {groups.length > 0 && (

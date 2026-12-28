@@ -19,12 +19,12 @@ const scenarios: Scenario[] = ["Centralized", "Decentralized"];
 const flowFor = (scenario: Scenario) =>
   scenario === "Centralized"
     ? "Supplier → Manila → Customer"
-    : "Supplier → Distribution Hubs (Manila and Regional) → Customer";
+    : "Supplier → Manila → Regional Hub → Customer";
 function Network({ scenario }: { scenario: Scenario }) {
   const nodes =
     scenario === "Centralized"
       ? ["Supplier", "Manila Hub", "Customer"]
-      : ["Supplier", "Manila & Regional Hubs", "Customer"];
+      : ["Supplier", "Manila Hub", "Regional Hub", "Customer"];
   return (
     <div
       className={`distribution-diagram ${scenario.toLowerCase()}`}
@@ -60,7 +60,7 @@ function Network({ scenario }: { scenario: Scenario }) {
   );
 }
 
-function Configuration({ scenario }: { scenario: Scenario }) {
+function Configuration({ scenario, evidence }: { scenario: Scenario; evidence?: NetworkEvidence }) {
   return (
     <Card className={`distribution-model ${scenario.toLowerCase()}`}>
       <div className="distribution-model-heading">
@@ -68,6 +68,15 @@ function Configuration({ scenario }: { scenario: Scenario }) {
         <span>Model Design</span>
       </div>
       <Network scenario={scenario} />
+      <div className="distribution-network-evidence">
+        <p>{evidence?.flow ?? "Saved network flow unavailable."}</p>
+        {evidence && <>
+          <p>Source: {evidence.sourceId || "Not supplied"}. {evidence.runBinding
+            ? "Bound to the saved run."
+            : "Current configuration reference. Historical run binding is unverified."}</p>
+          {evidence.fallbackRules.map((rule) => <p key={rule}>{rule}</p>)}
+        </>}
+      </div>
     </Card>
   );
 }
@@ -215,7 +224,7 @@ export default function DistributionModels() {
       <PageHeader eyebrow="" title="Distribution Models" />
       <div className="grid distribution-model-grid">
         {scenarios.map((scenario) => (
-          <Configuration key={scenario} scenario={scenario} />
+          <Configuration key={scenario} scenario={scenario} evidence={data?.networks.find((network) => network.scenario === scenario)} />
         ))}
       </div>
       {resource.loading ? (

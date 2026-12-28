@@ -4,7 +4,7 @@ import hashlib
 import io
 import json
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
@@ -33,6 +33,24 @@ GEOGRAPHIC_REGIONS = (
 PACKAGE_ID = 'a1fcd897594e670effd063b27a28b80e5394d35e82302a420febd033c17b4982'
 router = APIRouter(prefix='/api')
 MODEL_NAMES = {'SARIMA':'SARIMA', 'EXPONENTIAL_SMOOTHING':'Exponential Smoothing'}
+
+def model_assignment_counts(products):
+    """Count each SKU once, keeping selection and actual fallback separate."""
+    selected = Counter()
+    final = Counter()
+    fallbacks = 0
+    for rows in products.values():
+        row = rows[0]
+        selected[row['Selected_Model']] += 1
+        final[row['Final_Model_Used']] += 1
+        if row['Final_Fit_Status'].startswith('FALLBACK'):
+            fallbacks += 1
+    return {
+        'products': len(products),
+        'selected': {name: selected[name] for name in sorted(set(MODEL_NAMES) | set(selected))},
+        'final': {name: final[name] for name in sorted(set(MODEL_NAMES) | set(final))},
+        'fallbacks': fallbacks,
+    }
 
 @router.get('/acceptance')
 def owner_acceptance():
@@ -209,6 +227,8 @@ def forecast(request: Request, period: str=Query(...), product: str=Query(...), 
                 if region == 'All Regions':
                     totals[week] += quantity
     series=[{'period':week,'forecast':float(total)} for week,total in sorted(totals.items())]
+    if not series:
+        raise HTTPException(404, 'No verified regional allocation is available for this selection.')
     performance=[]
     if product!='All Products':
         for prefix,label in [('ES','Exponential Smoothing'),('SARIMA','SARIMA')]:
@@ -230,6 +250,7 @@ def forecast(request: Request, period: str=Query(...), product: str=Query(...), 
         'simulationDemand':None,'simulationEligibleProducts':None,
         'regions':len(GEOGRAPHIC_REGIONS) if region == 'All Regions' else 1,
         'selectedModel':MODEL_NAMES[selected[product][0]['Final_Model_Used']] if product!='All Products' else 'Per-product selection',
+        'modelAssignmentCounts':model_assignment_counts(selected),
         'productModels':[{'product':key,'model':MODEL_NAMES[group[0]['Final_Model_Used']]} for key,group in sorted(selected.items())],
         'methodology':{'frequency':'weekly','forecastYear':int(period),'demandBasis':'Verified saved product × week forecast; mixed base units, not revenue. Regional quantities use observed product-region sales shares from the verified 2021–2025 history; non-geographic and unmapped demand is not redistributed.',
             'initialTrainingWeeks':None,'validationHorizonWeeks':None,'completedFolds':int(metrics[product]['Backtest_Folds']) if product!='All Products' else None,

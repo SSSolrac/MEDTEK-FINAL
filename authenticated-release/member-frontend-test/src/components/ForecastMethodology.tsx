@@ -18,7 +18,7 @@ export function ForecastMethodology({
       </p>
       <p className="muted">
         Forecasting configuration reference from the selected forecast;
-        product-specific evaluation results remain in Sales Forecast.
+        product-specific evaluation results remain in Demand Forecast.
       </p>
       <p className="muted">
         {loading

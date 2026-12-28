@@ -254,6 +254,38 @@ def create_app():
     advisory_cache = {"identities": None, "payload": None, "summary": None}
     advisory_cache_lock = Lock()
 
+    def private_advisory_summary(request: Request):
+        """Check the user's Storage access and the offline-verified source binding.
+
+        A missing projection must never trigger an archive download. Its pinned
+        full-response digest also protects every field on the detailed pages.
+        """
+        from supabase_private_evidence import (
+            PrivateEvidenceError,
+            read_verified_bytes_at_path,
+        )
+        from verified_advisory_summary import (
+            AdvisorySummaryError,
+            SUMMARY_BYTES,
+            SUMMARY_OBJECT_PATH,
+            SUMMARY_SHA256,
+            validate_summary_bytes,
+        )
+
+        try:
+            payload = read_verified_bytes_at_path(
+                getattr(request.state, "medtek_storage_access_token", None),
+                SUMMARY_SHA256,
+                SUMMARY_BYTES,
+                SUMMARY_OBJECT_PATH,
+            )
+            return validate_summary_bytes(payload)
+        except (PrivateEvidenceError, AdvisorySummaryError) as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Verified research advisory summary unavailable.",
+            ) from error
+
     def evidence_identity(path):
         if path.is_symlink():
             raise OSError("Evidence path must not be a symlink")
@@ -274,28 +306,19 @@ def create_app():
 
         from fastapi.responses import Response
         from services.capstone_results import conditional_advisory_response
+        from verified_advisory_summary import SOURCE, SUMMARY_SHA256
 
-        advisory_id = (
-            "ebf1bb35def7334298e2e95bebd39ea577a016d58998f193b0cca8bbc48016e1"
-        )
-        artifact_id = (
-            "42119bf1f4b27355067f3173298b8949b17facc1843b07e3ab1f52ec01bc26b9"
-        )
+        advisory_id = SOURCE["advisory_id"]
+        artifact_id = SOURCE["artifact_sha256"]
         forecast_package = (
             "a1fcd897594e670effd063b27a28b80e5394d35e82302a420febd033c17b4982"
         )
-        forecast_hash = (
-            "985d1acaa5c0bea581ef19599bd89ef548946f017781613581b8255f0103c8d9"
-        )
+        forecast_hash = SOURCE["forecast_sha256"]
         code_hash = (
             "dcf954aac74f6061e17795cfe168e259256ef6bd342bec0385fd5404ae9796f1"
         )
-        input_hash = (
-            "5535ab57b4e73e90dee82f19f08e7cd27497d65a97a8b70e8687717f7d202990"
-        )
-        response_hash = (
-            "84284bd38dc83ea12eb1ee71e15a8ed24428330906dbae74346abaf2daa00d7a"
-        )
+        input_hash = SOURCE["input_tables_sha256"]
+        response_hash = SOURCE["full_response_sha256"]
 
         root = Path(__file__).resolve().parents[1]
         artifact_path = Path(os.environ.get(
@@ -313,22 +336,11 @@ def create_app():
         )
         try:
             if remote_evidence:
-                from supabase_private_evidence import (
-                    PrivateEvidenceError,
-                    read_verified_bytes,
-                    verify_streamed_object,
-                )
-
-                access_token = getattr(
-                    request.state, "medtek_storage_access_token", None
-                )
-                forecast_bytes = read_verified_bytes(
-                    access_token, forecast_hash, 7_919_391
-                )
-                identities = (
-                    verify_streamed_object(access_token, artifact_id, 577_592_908),
-                    (forecast_hash, len(forecast_bytes)),
-                )
+                # The release builder verifies the original archive and forecast
+                # once. Online requests verify its small, pinned projection with
+                # the current user's JWT, even before serving a cached response.
+                verified_summary = private_advisory_summary(request)
+                identities = ("private-summary", SUMMARY_SHA256)
             else:
                 identities = (
                     evidence_identity(artifact_path),
@@ -408,20 +420,14 @@ def create_app():
             if record.get("official") is not False:
                 raise ValueError("Unexpected official approval state")
 
-            if artifact_rows[0][0] != 577592908:
+            if artifact_rows[0][0] != SOURCE["artifact_bytes"]:
                 raise ValueError("Unexpected artifact registration")
 
-            if remote_evidence:
-                if identities != (
-                    (artifact_id, 577_592_908),
-                    (forecast_hash, 7_919_391),
-                ):
-                    raise ValueError("Private evidence integrity mismatch")
-            elif (
-                identities[0][3] != 577592908
+            if not remote_evidence and (
+                identities[0][3] != SOURCE["artifact_bytes"]
                 or sha256_file(artifact_path) != artifact_id
                 or evidence_identity(artifact_path) != identities[0]
-                or identities[1][3] != 7919391
+                or identities[1][3] != SOURCE["forecast_bytes"]
                 or sha256_file(forecast_path) != forecast_hash
                 or evidence_identity(forecast_path) != identities[1]
             ):
@@ -456,6 +462,8 @@ def create_app():
                 "final_recommendation": response["final_recommendation"],
             }
             summary_payload = canonical(summary)
+            if remote_evidence and summary != verified_summary:
+                raise ValueError("Private summary differs from the full advisory")
 
         except Exception as error:
             # Never return confidential artifact contents or internal errors.
@@ -481,66 +489,23 @@ def create_app():
         # Prefer a separately pinned private projection. The summary carries
         # the immutable record, input artifact, forecast and full-response
         # identities; its own hash is verified with the signed-in user's JWT.
-        # Until the object is uploaded, retain the old full-verification path.
+        # No remote fallback: a missing summary must not consume archive egress.
         remote_evidence = (
             os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower()
             == "supabase"
         )
         if remote_evidence:
-            from supabase_private_evidence import (
-                PrivateEvidenceNotFound,
-                PrivateEvidenceError,
-                read_verified_bytes_at_path,
-            )
-            from verified_advisory_summary import (
-                AdvisorySummaryError,
-                SUMMARY_BYTES,
-                SUMMARY_OBJECT_PATH,
-                SUMMARY_SHA256,
-                canonical_bytes,
-                validate_summary_bytes,
+            from verified_advisory_summary import canonical_bytes
+            from fastapi.responses import Response
+
+            return Response(
+                content=canonical_bytes(private_advisory_summary(request)),
+                status_code=200,
+                media_type="application/json",
+                headers={"Cache-Control": "no-store"},
             )
 
-            access_token = getattr(
-                request.state, "medtek_storage_access_token", None
-            )
-            try:
-                summary_bytes = read_verified_bytes_at_path(
-                    access_token,
-                    SUMMARY_SHA256,
-                    SUMMARY_BYTES,
-                    SUMMARY_OBJECT_PATH,
-                )
-            except PrivateEvidenceNotFound:
-                import logging
-
-                logging.getLogger(__name__).info(
-                    "Pinned advisory summary is not uploaded; using full evidence verification."
-                )
-            except PrivateEvidenceError as error:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Verified research advisory summary unavailable.",
-                ) from error
-            else:
-                try:
-                    summary = validate_summary_bytes(summary_bytes)
-                except AdvisorySummaryError as error:
-                    raise HTTPException(
-                        status_code=503,
-                        detail="Verified research advisory summary unavailable.",
-                    ) from error
-                from fastapi.responses import Response
-
-                return Response(
-                    content=canonical_bytes(summary),
-                    status_code=200,
-                    media_type="application/json",
-                    headers={"Cache-Control": "no-store"},
-                )
-
-        # Preserve the previous full-file verification behavior as a rollout
-        # fallback and as the local-mode implementation.
+        # Local mounted-evidence mode still verifies source files on disk.
         research_advisory_from_supabase(request)
         with advisory_cache_lock:
             payload = advisory_cache["summary"]

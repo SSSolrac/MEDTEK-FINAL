@@ -12,12 +12,51 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
-from api.assumptions_evidence import CONFIG_DIRECTORY, configuration_directory
+from api.assumptions_evidence import configuration_directory
 from api.routes.assumptions import router
 from database.database import Base, get_db
 from database.models import (
     CostResult, ForecastDemandAllocation, ForecastRun, KPIResult, ScenarioResult, SimulationRun,
 )
+
+def write_synthetic_references(directory):
+    """Minimal synthetic configuration for API tests, never production evidence."""
+    tables = {
+        "SIM_ASSUMPTION_REGISTER.csv": (
+            ["Parameter", "Value", "Unit", "Status", "Applied_Flag", "Notes"],
+            [
+                ["Supplier_to_Satellite_Lead_Time_Days", "", "days", "NOT_READY", "False", "Synthetic"],
+                ["Target_Service_Level", ".95", "ratio", "PROVISIONAL", "False", "Synthetic"],
+                ["Z_Value", "1.645", "number", "PROVISIONAL", "False", "Synthetic"],
+                ["Fast_Moving_Min_Active_Months", "9", "months", "MODEL_DESIGN_PROXY", "True", "Synthetic"],
+                ["Holding_Cost_Rate_Annual", ".20", "ratio", "NOT_READY", "False", "Synthetic"],
+            ],
+        ),
+        "SIM_CLIENT_LEAD_TIME_RULES.csv": (
+            ["Movement_Class", "Transport_Mode", "Min_Lead_Time_Days", "Max_Lead_Time_Days", "Status", "Direct_Model_Use_Flag", "Notes"],
+            [["SUPPLIER_TO_MANILA", "IMPORT", "2", "5", "READY", "True", "Synthetic"],
+             ["SUPPLIER_TO_SATELLITE", "UNSPECIFIED", "", "", "NOT_READY", "False", "Synthetic"]],
+        ),
+        "SIM_SCENARIO_CONFIG.csv": (
+            ["Scenario", "Network_Flow", "Inventory_Policy", "Manila_Fallback", "Satellite_Stocking_Rule"],
+            [["CENTRALIZED", "SUPPLIER->MANILA->CUSTOMER", "Synthetic", "False", "Synthetic"],
+             ["DECENTRALIZED", "SUPPLIER->MANILA->SATELLITE->CUSTOMER;MANILA_FALLBACK_FOR_NON_STOCKED_PRODUCTS", "Synthetic", "True", "Synthetic"]],
+        ),
+        "SIM_HUB_REGION_MAP.csv": (
+            ["Scenario", "Region", "Primary_Hub", "Allocation_Share", "Fallback_Hub", "Active_Flag", "Mapping_Status", "Notes"],
+            [["CENTRALIZED", "NCR", "Manila", "1", "", "True", "PROVISIONAL", "Synthetic"],
+             ["DECENTRALIZED", "NCR", "Manila", "1", "Manila", "True", "PROVISIONAL", "Synthetic"]],
+        ),
+        "SIM_INVENTORY_POLICY.csv": (
+            ["Scenario", "Policy_Type", "Replenishment_Source", "Policy_Status", "Required_Policy_Flag", "Notes"],
+            [["CENTRALIZED", "Synthetic", "Manila", "PROVISIONAL", "True", "proxy for simulation initialization"]],
+        ),
+    }
+    for name, (headers, rows) in tables.items():
+        with (directory / name).open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(headers)
+            writer.writerows(rows)
 
 
 class AssumptionsAPITests(unittest.TestCase):
@@ -25,12 +64,14 @@ class AssumptionsAPITests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name) / "references"
         self.directory.mkdir()
+        original_directory = Path(self.temp.name) / "original-fixtures"
+        original_directory.mkdir()
+        write_synthetic_references(original_directory)
+        self.original_directory = original_directory
         self.original_hashes = {}
-        for name in ["SIM_ASSUMPTION_REGISTER.csv", "SIM_CLIENT_LEAD_TIME_RULES.csv", "SIM_SCENARIO_CONFIG.csv",
-                     "SIM_HUB_REGION_MAP.csv", "SIM_INVENTORY_POLICY.csv"]:
-            original = CONFIG_DIRECTORY / name
-            self.original_hashes[name] = hashlib.sha256(original.read_bytes()).hexdigest()
-            shutil.copy2(original, self.directory / name)
+        for original in original_directory.iterdir():
+            self.original_hashes[original.name] = hashlib.sha256(original.read_bytes()).hexdigest()
+            shutil.copy2(original, self.directory / original.name)
         self.engine = create_engine(f"sqlite:///{Path(self.temp.name) / 'test.db'}", connect_args={"check_same_thread": False})
         Base.metadata.create_all(self.engine)
         self.db = Session(self.engine)
@@ -76,7 +117,7 @@ class AssumptionsAPITests(unittest.TestCase):
         self.db.close()
         self.engine.dispose()
         for name, expected in self.original_hashes.items():
-            self.assertEqual(hashlib.sha256((CONFIG_DIRECTORY / name).read_bytes()).hexdigest(), expected)
+            self.assertEqual(hashlib.sha256((self.original_directory / name).read_bytes()).hexdigest(), expected)
         self.temp.cleanup()
 
     def get(self):

@@ -18,6 +18,7 @@ import {
   whole,
 } from "../utils/format";
 import type { Forecast } from "../types";
+import { downloadCsv } from "../utils/csv";
 import {
   getRevisedForecastScenarios,
   toRevisedForecast,
@@ -81,6 +82,7 @@ const displayForecastQuantity = (value: unknown) =>
 
 function ForecastResults({ forecast }: { forecast: Forecast }) {
   const [month, setMonth] = useState("");
+  const [periodView, setPeriodView] = useState<"weekly" | "monthly" | "annual">("weekly");
   const allProducts = forecast.filters.product === "All Products";
   const regional = forecast.filters.region !== "All Regions";
   const selectedModel =
@@ -97,15 +99,64 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
   const selectedPerformance = forecast.performance.find(
     (model) => model.model === selectedModel,
   );
+  const productTrace = !allProducts
+    ? forecast.provenance?.modelDetails.find((model) => model.Product_ID === forecast.filters.product)
+    : undefined;
+  function exportModelTrace() {
+    const models = forecast.provenance?.modelDetails ?? [];
+    downloadCsv("medtek-forecast-model-trace.csv",
+      ["Product", "Selected model", "Selected configuration", "Final model", "Final configuration",
+        "Fit status", "Fallback reason", "Training start", "Training end", "Training weeks", "Source SHA256"],
+      models.map((model) => [
+        model.Product_ID, model.Selected_Model, model.Selected_Configuration, model.Final_Model_Used,
+        model.Final_Configuration_Used, model.Final_Fit_Status, model.Fallback_Reason,
+        model.Training_Start_Week, model.Training_End_Week, model.Training_Weeks,
+        forecast.provenance?.sha256,
+      ]));
+  }
   const series = [...forecast.series].sort((a, b) =>
     a.period.localeCompare(b.period),
   );
-  const rows = series.filter((row) => row.forecast !== undefined);
+  const rows = series.filter((row) => "forecast" in row);
+  // Assign each weekly quantity to its week-start month/year. No daily
+  // observations or within-week allocation are inferred.
+  const periodTotals = new Map<string, { total: number; weeks: number; incomplete: boolean }>();
+  for (const row of rows) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(row.period)) continue;
+    const key = row.period.slice(0, periodView === "annual" ? 4 : 7);
+    const entry = periodTotals.get(key) ?? { total: 0, weeks: 0, incomplete: false };
+    entry.weeks += 1;
+    if (isAvailable(row.forecast)) entry.total += row.forecast as number;
+    else entry.incomplete = true;
+    periodTotals.set(key, entry);
+  }
   const months = [...new Set(rows.map((row) => monthKey(row.period)))];
   const selectedMonth = months.includes(month) ? month : (months[0] ?? "");
   const visibleRows = rows.filter(
     (row) => monthKey(row.period) === selectedMonth,
   );
+  function exportCurrentView() {
+    const entries = periodView === "weekly"
+      ? visibleRows.map((row) => ({
+          period: row.period,
+          quantity: isAvailable(row.forecast) ? row.forecast : null,
+          weeks: 1,
+          status: isAvailable(row.forecast) ? "Available" : "Incomplete",
+        }))
+      : [...periodTotals.entries()].map(([period, entry]) => ({
+          period,
+          quantity: entry.incomplete ? null : entry.total,
+          weeks: entry.weeks,
+          status: entry.incomplete ? "Incomplete" : "Available",
+        }));
+    downloadCsv(`medtek-forecast-${periodView}.csv`,
+      ["Period", "View", "Product filter", "Region filter", "Quantity", "Weeks", "Status", "Unit basis", "Grouping", "Source SHA256"],
+      entries.map((entry) => [
+        entry.period, periodView, forecast.filters.product, forecast.filters.region,
+        entry.quantity, entry.weeks, entry.status, quantityUnit,
+        "Week start", forecast.provenance?.sha256 ?? "Not supplied",
+      ]));
+  }
   const monthMaximum = Math.max(
     0,
     ...visibleRows
@@ -132,9 +183,30 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
   ];
   return (
     <div className="forecast-results">
+      <p className="forecast-scope-label" role="note">
+        Forecasts show product quantities. The saved forecast uses historical sales quantities
+        as its basis. Unfulfilled demand may not be represented. Regional quantities use
+        historical sales shares where available.
+      </p>
       {forecast.provenance && <div className="forecast-actions">
-        <a className="secondary" href="/api/forecasts/export" download>Download product-week forecast CSV</a>
+        <a className="secondary" href="/api/forecasts/export" download>Download full source product-week CSV</a>
+        <details>
+          <summary>Forecast source and approval</summary>
+          <dl>
+            <dt>Source artifact</dt><dd>{forecast.provenance.artifact}</dd>
+            <dt>Source SHA256</dt><dd>{forecast.provenance.sha256}</dd>
+            <dt>Research selection</dt><dd>{forecast.provenance.researchSelection}</dd>
+            <dt>Company implementation approval</dt><dd>{forecast.provenance.companyImplementationApproval}</dd>
+            <dt>Scope</dt><dd>{forecast.provenance.scope}</dd>
+          </dl>
+        </details>
+        {!!forecast.provenance.modelDetails.length && <button type="button" className="secondary" onClick={exportModelTrace}>
+          Download model trace CSV
+        </button>}
         {!allProducts && forecast.provenance.modelDetails.map(model => <dl key={model.Product_ID}>
+          <dt>Selected model</dt><dd>{model.Selected_Model}</dd>
+          <dt>Selected configuration</dt><dd>{model.Selected_Configuration}</dd>
+          <dt>Final model used</dt><dd>{model.Final_Model_Used}</dd>
           <dt>Final model configuration</dt><dd>{model.Final_Configuration_Used}</dd>
           <dt>Fit status</dt><dd>{model.Final_Fit_Status}</dd>
           <dt>Fallback reason</dt><dd>{model.Fallback_Reason || 'No fallback recorded'}</dd>
@@ -159,7 +231,7 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
         />
         <ForecastStat
           icon={<ChartNoAxesCombined size={18} aria-hidden="true" />}
-          label={allProducts ? "Forecast Models" : "Selected Forecast Model"}
+          label={allProducts ? "Forecast Models" : "Final Forecast Model"}
           value={
             allProducts
               ? modelFamilies.length > 0
@@ -172,8 +244,8 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
       </div>
       <div className="saved-forecast-visuals">
         <Card
-          title={`Forecasted Sales Trend (${forecast.filters.period})`}
-          subtitle={`Weekly sales quantity · ${quantityUnit}`}
+          title={`Demand Forecast Trend (${forecast.filters.period})`}
+          subtitle={`Weekly forecast quantity · ${quantityUnit}`}
           className="forecast-trend-panel"
         >
           <ForecastHistoryNotice forecast={forecast} />
@@ -181,8 +253,14 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
         </Card>
         <Card className="forecast-breakdown-panel">
           <div className="card-heading saved-forecast-breakdown-heading">
-            <h2>Weekly Forecast Breakdown</h2>
-            {months.length > 0 && (
+            <h2>{periodView === "weekly" ? "Weekly" : periodView === "monthly" ? "Monthly" : "Annual"} Forecast Breakdown</h2>
+            <select aria-label="Forecast time view" value={periodView}
+              onChange={(event) => setPeriodView(event.target.value as typeof periodView)}>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="annual">Annual</option>
+            </select>
+            {periodView === "weekly" && months.length > 0 && (
               <select
                 aria-label="Forecast month"
                 value={selectedMonth}
@@ -196,7 +274,31 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
               </select>
             )}
           </div>
-          {months.length ? (
+          <button type="button" className="secondary" onClick={exportCurrentView}
+            disabled={periodView === "weekly" ? !visibleRows.length : !periodTotals.size}>
+            Download current view CSV
+          </button>
+          <p className="forecast-week-caption">Weekly export follows the selected month. Monthly and annual exports include all displayed periods.</p>
+          {periodView !== "weekly" ? (
+            <>
+              <p className="forecast-week-caption">
+                Sum of forecast weeks by week-start {periodView === "annual" ? "year" : "month"} · {quantityUnit}.
+                Boundary weeks belong to their start period. Coverage may be partial.
+              </p>
+              {periodTotals.size ? (
+                <ul className="forecast-week-list" aria-label={`${periodView} forecast totals`}>
+                  {[...periodTotals.entries()].map(([period, entry]) => (
+                    <li className="forecast-week-row" key={period}>
+                      <div className="forecast-week-labels">
+                        <span>{periodView === "monthly" ? monthLabel(period) : period} · {entry.weeks} weeks</span>
+                        <strong>{entry.incomplete ? "Incomplete data" : displayForecastQuantity(entry.total)}</strong>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="muted">No dated forecast rows available.</p>}
+            </>
+          ) : months.length ? (
             <>
               <p className="forecast-week-caption">
                 Week beginning · {quantityUnit}
@@ -242,6 +344,26 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
       >
         <summary>Model Performance</summary>
         <div className="forecast-performance-content">
+          {forecast.modelAssignmentCounts && (
+            <div className="table-scroll" role="region" aria-label="Model assignment counts" tabIndex={0}>
+              <table>
+                <caption>Model assignments for {forecast.modelAssignmentCounts.products} products</caption>
+                <thead><tr><th>Model</th><th>Selected</th><th>Final used</th></tr></thead>
+                <tbody>
+                  {[...Object.keys(forecast.modelAssignmentCounts.selected), ...Object.keys(forecast.modelAssignmentCounts.final)]
+                    .filter((key, index, keys) => keys.indexOf(key) === index)
+                    .map((key) => [key, key === "EXPONENTIAL_SMOOTHING" ? "Exponential Smoothing" : key] as const)
+                    .map(([key, label]) => (
+                    <tr key={key}><th scope="row">{label}</th>
+                      <td>{whole(forecast.modelAssignmentCounts!.selected[key] ?? 0)}</td>
+                      <td>{whole(forecast.modelAssignmentCounts!.final[key] ?? 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p>Fallback products · {whole(forecast.modelAssignmentCounts.fallbacks)}</p>
+            </div>
+          )}
           {allProducts ? (
             <p className="forecast-performance-empty">
               Select a product to view its saved validation metrics. These are backtest errors, not observed forecast-year accuracy; MAPE excludes zero actuals and can exceed 100%.
@@ -294,6 +416,9 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
                             <th>
                               {model.model}
                               {model.model === selectedModel && (
+                                <small className="selected">Final used</small>
+                              )}
+                              {productTrace?.Selected_Model === (model.model === "Exponential Smoothing" ? "EXPONENTIAL_SMOOTHING" : model.model) && (
                                 <small className="selected">Selected</small>
                               )}
                             </th>
@@ -585,7 +710,7 @@ function CurrentSalesForecast() {
     <div className="sales-forecast-page sales-forecast-dashboard">
       <PageHeader
         eyebrow=""
-        title="Sales Forecast"
+        title="Demand Forecast"
         action={
           <Link className="sales-archive-link" to="/forecast?source=legacy">
             Archived Forecasts <ArrowRight size={14} />
@@ -707,7 +832,7 @@ function ArchivedSalesForecast() {
     <div className="sales-forecast-page saved-forecast-dashboard">
       <PageHeader
         eyebrow=""
-        title="Sales Forecast"
+        title="Demand Forecast"
         action={
           singlePeriod && (
             <span className="saved-forecast-period">

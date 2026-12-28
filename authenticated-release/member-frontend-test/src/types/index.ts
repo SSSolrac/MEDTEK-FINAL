@@ -55,6 +55,12 @@ export interface Forecast {
   simulationEligibleProducts: number | null;
   regions: number | null;
   selectedModel: Model | "Per-product selection";
+  modelAssignmentCounts?: {
+    products: number;
+    selected: Record<string, number>;
+    final: Record<string, number>;
+    fallbacks: number;
+  };
   productModels: { product: string; model: Model }[];
   methodology: {
     frequency: "weekly";

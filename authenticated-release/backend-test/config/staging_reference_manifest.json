@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "policy_mode": "FIXED_EXISTING",
+  "rule_version": "EXISTING_MEDTEK_RULES_V1",
+  "required_roles": ["master", "base_uom_evidence", "policy", "hub_map", "lead_times", "satellite_policy", "routes", "shares", "assumptions", "operating_costs", "inbound", "two_go_rates", "two_go_land_map", "two_go_port_map", "shipping_weights"],
+  "statistic_basis": "AVAILABLE_RECORDED_GEOGRAPHIC_WEEKS_NO_ABSENT_WEEK_ZERO_FILL",
+  "initial_stock_basis": "EXISTING_MEAN_WEEKLY_SALES_TIMES_60_OVER_7_PROXY_NOT_OBSERVED_STOCK",
+  "customer_mode_basis": "EXISTING_MODEL_DESIGN_GEOGRAPHY_PROXY",
+  "stocking_basis": "EXISTING_NINE_ACTIVE_MONTH_PROXY_AND_MANILA_FALLBACK",
+  "regional_basis": "EXISTING_OBSERVED_SHARES_WITH_INTERCO_AND_UNKNOWN_RESIDUAL_NO_RENORMALIZATION",
+  "signoff_status": "PENDING",
+  "signoff_conflict": "HUB_MAP_APPROVED_LABEL_VERSUS_GENERAL_TRACKER_PENDING_NOT_RESOLVED_BY_SOFTWARE",
+  "quantities_recomputed": false,
+  "official_selection_status": "PENDING"
+}

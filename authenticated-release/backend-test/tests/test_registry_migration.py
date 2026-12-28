@@ -72,7 +72,12 @@ class RegistryMigrationTests(unittest.TestCase):
 
     def test_symlink_confirmation_and_default_protection(self):
         alias = self.path.parent / "alias.db"
-        alias.symlink_to(self.path)
+        try:
+            alias.symlink_to(self.path)
+        except OSError as error:
+            if getattr(error, "winerror", None) == 1314:
+                self.skipTest("Windows symlink creation privilege is unavailable")
+            raise
         with patch("database.migrate_import_registry.PRODUCTION_DATABASE", self.path), patch(
             "database.import_manifest.PRODUCTION_DATABASE", self.path,
         ):

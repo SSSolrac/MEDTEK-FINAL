@@ -109,7 +109,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" | "recover
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              Sales forecasting
+              Demand forecasting
             </span>
             <span>
               <Network size={19} strokeWidth={1.5} aria-hidden="true" />
@@ -133,7 +133,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" | "recover
               height="362"
             />
             <div className="auth-product-name">MedTek DSS</div>
-            <p>Sales forecasting and distribution planning.</p>
+            <p>Demand forecasting and distribution planning.</p>
           </header>
           {signup || success ? (
             <div className="auth-success" role="status">
