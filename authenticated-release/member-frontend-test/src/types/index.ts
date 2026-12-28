@@ -80,7 +80,7 @@ export interface Forecast {
     disclosure: string;
   };
   horizon: number;
-  provenance?: { artifact: string; sha256: string; packageId: string; selectionSha256: string; researchSelection: string; companyImplementationApproval: string; scope: string; modelDetails: Record<string,string>[] };
+  provenance?: { artifact: string; sha256: string; packageId: string; selectionSha256: string; researchSelection: string; companyImplementationApproval: string; scope: string; modelDetails?: Record<string,string>[] };
   series: {
     period: string;
     historical?: number | null;
@@ -289,7 +289,15 @@ export interface Historical {
   }[];
 }
 
+export type SalesCategory = {
+  group: string;
+  status: "Verified" | "Provisional" | "Conflicting" | "Unclassified";
+  labels: string[];
+};
+
 export interface ForecastOptions {
+  salesCategories?: Record<string, SalesCategory>;
+  localForecastContext?: boolean;
   periods: string[];
   products: string[];
   regions: string[];

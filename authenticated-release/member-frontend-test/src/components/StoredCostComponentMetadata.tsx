@@ -1,3 +1,4 @@
+import { displayLabel, evidenceText } from "../utils/displayLabels";
 import type { AssumptionsData, Comparison } from "../types";
 
 // Supplements existing assumption rows instead of repeating their values and notes.
@@ -78,7 +79,7 @@ export function StoredCostComponentMetadata({
                     <div>
                       <dt>Component readiness / stored status</dt>
                       <dd>
-                        {cost.status} · {cost.rawStatus ?? "Not supplied"}
+                        {displayLabel(cost.status)}{cost.rawStatus && cost.rawStatus !== cost.status && ` · ${displayLabel(cost.rawStatus)}`}
                       </dd>
                     </div>
                   )}
@@ -101,7 +102,7 @@ export function StoredCostComponentMetadata({
                   <p>Missing-input reason: {cost.blockerMessage}</p>
                 )}
                 {cost.notes && !knownText.has(cost.notes) && (
-                  <p>Supporting evidence: {cost.notes}</p>
+                  <p>Supporting evidence: {evidenceText(cost.notes)}</p>
                 )}
               </details>
             );

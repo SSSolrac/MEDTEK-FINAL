@@ -1,3 +1,4 @@
+import { evidenceText } from "./displayLabels";
 import type {
   Comparison,
   DataStatus,
@@ -16,7 +17,7 @@ export const distributionPaths: Record<Scenario, string> = {
 
 // Presentation-only terminology; stored evidence and export fields stay intact.
 export function simulationEvidenceText(text: string) {
-  return text
+  return evidenceText(text)
     .replace(
       /MONTHS_OF_EXPECTED_DEMAND/g,
       "months of forecasted-sales coverage",

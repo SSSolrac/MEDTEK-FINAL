@@ -38,8 +38,8 @@ export function SimulationSummary({
       Icon: PackageCheck,
     },
     {
-      label: paired ? "Replications per Scenario" : "Replications",
-      value: isAvailable(replications) ? whole(replications) : "Not available",
+      label: paired ? "Independent replications" : "Replications",
+      value: isAvailable(replications) ? whole(replications) : paired ? "Unverified" : "Not available",
       Icon: Layers3,
     },
   ];
@@ -114,7 +114,7 @@ export function SimulationResultsActions({
             type="button"
             onClick={(event) => {
               download(
-                simulationResultsCsv(comparison),
+                simulationResultsCsv(comparison, evidence),
                 "medtek-simulation-results.csv",
                 "text/csv;charset=utf-8",
               );

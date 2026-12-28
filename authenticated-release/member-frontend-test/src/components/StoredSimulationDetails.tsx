@@ -1,3 +1,4 @@
+import { displayLabel } from "../utils/displayLabels";
 import type { Comparison, Forecast, StoredRunMetadata } from "../types";
 import { storedPeriod, storedSelectionWarning } from "../utils/storedRun";
 import { State } from "./ui";
@@ -22,7 +23,7 @@ export function StoredSimulationDetails({
         <div>
           <dt>Simulation status</dt>
           <dd>
-            {run.status} · {run.rawStatus ?? "Not supplied"}
+            {displayLabel(run.status)}{run.rawStatus && run.rawStatus !== run.status && ` · ${displayLabel(run.rawStatus)}`}
           </dd>
         </div>
         <div>
@@ -118,7 +119,7 @@ export function CostReadinessDetails({
                 <dl className="details">
                   <div>
                     <dt>Stored status</dt>
-                    <dd>{cost.rawStatus ?? "Not supplied"}</dd>
+                    <dd>{displayLabel(cost.rawStatus ?? "Not supplied")}</dd>
                   </div>
                   <div>
                     <dt>Provisional flag</dt>

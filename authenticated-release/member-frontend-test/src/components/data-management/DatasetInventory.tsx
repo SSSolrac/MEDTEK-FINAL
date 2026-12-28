@@ -1,3 +1,6 @@
+import { datasetName, displayLabel, evidenceText } from "../../utils/displayLabels";
+import { ResearchInputs } from "../ResearchInputs";
+import { getRevisedHistoricalScenario } from "../../services/revisedHistory";
 import { useId } from "react";
 import { Card } from "../ui";
 import { analyticsService, assumptionsService } from "../../services/api";
@@ -9,7 +12,9 @@ import { csvAvailability, downloadCsv } from "../../utils/csv";
 import { stagingFeaturesEnabled } from "../../services/stagingAvailability";
 
 export function DatasetInventory() {
-  const { comparison, portfolioForecast: forecast } = useAnalysisContext();
+  const { comparison, portfolioForecast: forecast, researchAdvisory } = useAnalysisContext();
+  const advisory = researchAdvisory.data;
+  const modeled = useResource(() => getRevisedHistoricalScenario());
   const forecastPeriods = forecast.data?.series
     ?.filter((point) => isAvailable(point.forecast))
     .map((point) => point.period)
@@ -36,21 +41,22 @@ export function DatasetInventory() {
     downloadCsv(
       `medtek-stored-simulation-${run.simulationRunId}-evidence.csv`,
       ["Run context", "Input", "Scenario", "Value", "Unit", "Applied", "Readiness",
-        "Source ID", "Evidence group", "Source status", "Notes"],
+        "Source", "Input group", "Source status", "Notes", "Applies to"],
       data.assumptions.map((input) => [
         run.simulationRunId,
-        input.parameter,
+        displayLabel(input.parameter),
         input.scenario,
         typeof input.value === "object" && input.value !== null
           ? JSON.stringify(input.value)
-          : input.value,
-        input.unit,
+          : typeof input.value === "string" ? displayLabel(input.value) : input.value,
+        input.unit && displayLabel(input.unit),
         input.applied,
         csvAvailability(input.readiness),
-        input.sourceId,
-        input.group,
-        input.rawStatus,
-        input.notes,
+        input.sourceId && displayLabel(input.sourceId),
+        displayLabel(input.group),
+        input.rawStatus && displayLabel(input.rawStatus),
+        input.notes && evidenceText(input.notes),
+        "Saved simulation only. The 476-product comparison uses separate inputs.",
       ]),
     );
   };
@@ -74,10 +80,33 @@ export function DatasetInventory() {
   const downloadPackageEvidenceCsv = () => {
     downloadCsv(
       "medtek-package-evidence.csv",
-      ["Reference", "Coverage"],
-      groups.map((group) => [group.name, group.scope]),
+      ["Reference", "Coverage", "Package ID", "Role", "SHA256", "Run binding"],
+      groups.flatMap(group => (references.data ?? []).flatMap(pkg =>
+        group.roles.filter(role => pkg.references[role]).map(role =>
+          [group.name, group.scope, pkg.package_id, role, pkg.references[role], "Unverified"]))),
     );
   };
+  const provenance = [
+    ...(historical.data?.sources ?? []).map(source => [
+      datasetName(source.name), source.periodFrom?.startsWith("2025-") ? "Observed sales" : "Historical sales reference", source.periodFrom, source.periodTo,
+      source.sourceRecordCount, "source records", "Historical sales records", null,
+    ]),
+    ...(modeled.data?.years ?? []).map(year => [
+      datasetName(modeled.data?.source_file ?? "Modeled Historical Data"), "Modeled from 2025 sales", year.year, year.year, year.record_count,
+      "SKU-week records", "Revised historical scenario", null,
+    ]),
+    ...(advisory ? [
+      ["Logistics simulation", "Modeled network comparison", 0,
+        advisory.result.Scenario_Costs.CENTRALIZED[0].Simulation_Horizon_Days,
+        advisory.products, "products (end day excluded)", advisory.advisory_id, advisory.input_tables_artifact],
+      ["Sensitivity", "Estimates based on saved results", null, null,
+        advisory.research_sensitivity?.one_at_a_time?.length, "individual cases",
+        advisory.advisory_id, advisory.research_sensitivity_sha256],
+    ] : []),
+    ...(forecast.data?.provenance ? [[datasetName(forecast.data.provenance.artifact), "Forecast estimates",
+      firstForecastWeek, lastForecastWeek, forecast.data.products, "products",
+      forecast.data.provenance.packageId, forecast.data.provenance.sha256]] : []),
+  ];
   return (
     <Card title="Source datasets" className="management-datasets">
       <table>
@@ -143,15 +172,34 @@ export function DatasetInventory() {
           </tr>
         </tbody>
       </table>
+      <section className="management-references">
+        <h3>Dataset coverage and sources</h3>
+        <p>Read-only. Observed 2025 sales are separate from the revised 2021-2024 modeled scenario.
+          Simulation costs are estimates. Input assumptions and stored run references have separate sources.</p>
+        <div className="table-scroll"><table>
+          <thead><tr><th>Dataset</th><th>Basis</th><th>Period</th><th>Coverage</th></tr></thead>
+          <tbody>{provenance.map((row, index) => <tr key={index}>
+            <th>{row[0]}</th><td>{row[1]}</td><td>{row[2]}{row[3] !== row[2] && <> to {row[3]}</>}</td>
+            <td>{row[4] ?? "Unavailable"} {row[5]}</td>
+          </tr>)}</tbody>
+        </table></div>
+        {(modeled.error || researchAdvisory.error) && <p>Some sources are unavailable. The list includes only available sources.</p>}
+        <button className="secondary" disabled={!provenance.length || historical.loading || modeled.loading || researchAdvisory.loading || forecast.loading}
+          onClick={() => downloadCsv("medtek-source-manifest.csv",
+            ["Dataset", "Basis", "From", "To", "Count", "Unit", "Reference", "SHA256"], provenance)}>
+          Export dataset list (CSV)
+        </button>
+        {advisory && <ResearchInputs data={advisory} inventory />}
+      </section>
       {forecast.data?.provenance && (
-        <section className="management-references" aria-label="Forecast source provenance">
-          <h3>Forecast source provenance</h3>
+        <section className="management-references" aria-label="Forecast source and approval">
+          <h3>Forecast source and approval</h3>
           <dl>
-            <dt>Artifact</dt><dd>{forecast.data.provenance.artifact}</dd>
-            <dt>SHA256</dt><dd>{forecast.data.provenance.sha256}</dd>
-            <dt>Research selection</dt><dd>{forecast.data.provenance.researchSelection}</dd>
-            <dt>Company implementation approval</dt><dd>{forecast.data.provenance.companyImplementationApproval}</dd>
-            <dt>Scope</dt><dd>{forecast.data.provenance.scope}</dd>
+            <dt>Dataset</dt><dd>{datasetName(forecast.data.provenance.artifact)}</dd>
+            <dt>Source checksum (SHA-256)</dt><dd>{forecast.data.provenance.sha256}</dd>
+            <dt>Research selection</dt><dd>{displayLabel(forecast.data.provenance.researchSelection)}</dd>
+            <dt>Company implementation approval</dt><dd>{displayLabel(forecast.data.provenance.companyImplementationApproval)}</dd>
+            <dt>Scope</dt><dd>{displayLabel(forecast.data.provenance.scope)}</dd>
           </dl>
         </section>
       )}
@@ -159,7 +207,7 @@ export function DatasetInventory() {
         className="management-references"
         aria-labelledby={referencesHeadingId}
       >
-        <h3 id={referencesHeadingId}>Simulation Source References</h3>
+        <h3 id={referencesHeadingId}>Additional source references</h3>
         {groups.length > 0 ? (
           <table aria-labelledby={referencesHeadingId}>
             <thead>
@@ -195,7 +243,7 @@ export function DatasetInventory() {
         )}
         {groups.length > 0 && (
           <p className="management-scope-note">
-            Use of these references in the stored simulation is unverified.
+            These sources have not been verified for the saved simulation.
           </p>
         )}
       </section>
@@ -211,12 +259,12 @@ export function DatasetInventory() {
               onClick={downloadRunEvidenceCsv}
               disabled={runEvidence.loading || !data}
             >
-              Export simulation evidence references (CSV)
+              Export simulation sources (CSV)
             </button>
           ))}
         {groups.length > 0 && (
           <button className="secondary" onClick={downloadPackageEvidenceCsv}>
-            Export package evidence (CSV)
+            Export additional sources (CSV)
           </button>
         )}
       </div>

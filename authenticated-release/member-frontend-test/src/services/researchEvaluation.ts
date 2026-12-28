@@ -13,8 +13,8 @@ const definitions: Array<[string, string, string, KPI["unit"], KPI["direction"]]
 ];
 const costNames: Record<string, string> = {
   SUPPLIER_INBOUND: "Supplier inbound freight", CUSTOMER_DELIVERY: "Customer delivery freight",
-  INVENTORY_HOLDING: "Inventory holding", FACILITY_WAREHOUSE: "Facility utilities",
-  LOGISTICS_LABOUR: "Logistics payroll", OTHER_LOGISTICS: "Other facility allowance",
+  STOCK_TRANSFER: "Stock transfer", INVENTORY_HOLDING: "Inventory holding", FACILITY_WAREHOUSE: "Facility and warehouse",
+  LOGISTICS_LABOUR: "Logistics payroll", OTHER_LOGISTICS: "Other logistics",
 };
 
 // A read-only presentation adapter. No stored simulation/forecast IDs are assigned.
@@ -38,11 +38,11 @@ export function researchComparison(data: ResearchAdvisoryResponse): Comparison {
   const direct = data.result.Scenario_Costs.PROPOSED_DECENTRALIZED_SUPPLIER_DIRECT_TO_HUB[0].Conditional_Cost_Components;
   return {
     id: `research-advisory:${data.advisory_id}`, createdAt: null, forecast: null, storedRun: null,
-    settings: { replications: 1 }, kpis,
+    settings: {}, kpis,
     costs: Object.entries(costNames).map(([code, name]) => ({name, Centralized: central[code] ?? null, Decentralized: direct[code] ?? null})),
     costEvidence: (["Centralized", "Decentralized"] as const).map(scenario => ({
       scenario, status: "READY", rawStatus: "RESEARCH_SCENARIO_ONLY", costs: [
-        {code: "TOTAL_LOGISTICS_COST", name: "Modeled Total Logistics Cost", amount: amount(scenario === "Centralized" ? c : d, "TOTAL_LOGISTICS_COST"), currency: "PHP", status: "READY", rawStatus: "RESEARCH_SCENARIO_ONLY", provisional: false, costBasis: "Complete within the documented six-component research boundary.", blockerMessage: null, notes: "Assumption-based modeled costs; not observed company expenses."},
+        {code: "TOTAL_LOGISTICS_COST", name: "Modeled Total Logistics Cost", amount: amount(scenario === "Centralized" ? c : d, "TOTAL_LOGISTICS_COST"), currency: "PHP", status: "READY", rawStatus: "RESEARCH_SCENARIO_ONLY", provisional: false, costBasis: "Complete within the documented seven-component research boundary.", blockerMessage: null, notes: "Assumption-based modeled costs; not observed company expenses."},
         ...Object.entries(costNames).map(([code, name]) => ({code, name, amount: (scenario === "Centralized" ? central : direct)[code] ?? null, currency: "PHP", status: "READY" as const, rawStatus: "RESEARCH_SCENARIO_ONLY", provisional: false, costBasis: "Documented research cost component.", blockerMessage: null, notes: null})),
       ],
     })), recommendation: null,

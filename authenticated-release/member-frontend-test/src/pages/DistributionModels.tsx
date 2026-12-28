@@ -1,3 +1,4 @@
+import { displayLabel } from "../utils/displayLabels";
 import { Fragment, useState } from "react";
 import { regionName } from "../components/distribution/display";
 import {
@@ -10,7 +11,8 @@ import "../styles/distribution-models.css";
 import { ArrowRight, Package, Users, Warehouse } from "lucide-react";
 import { Card, PageHeader, State } from "../components/ui";
 import { assumptionsService } from "../services/api";
-import { useResource } from "../services/state";
+import { ResearchInputs } from "../components/ResearchInputs";
+import { useAnalysisContext, useResource } from "../services/state";
 import { isAvailable } from "../utils/format";
 import type { AssumptionsData, Scenario } from "../types";
 
@@ -19,12 +21,12 @@ const scenarios: Scenario[] = ["Centralized", "Decentralized"];
 const flowFor = (scenario: Scenario) =>
   scenario === "Centralized"
     ? "Supplier → Manila → Customer"
-    : "Supplier → Manila → Regional Hub → Customer";
+    : "Supplier → Receiving Hub → Customer";
 function Network({ scenario }: { scenario: Scenario }) {
   const nodes =
     scenario === "Centralized"
       ? ["Supplier", "Manila Hub", "Customer"]
-      : ["Supplier", "Manila Hub", "Regional Hub", "Customer"];
+      : ["Supplier", "Receiving Hub", "Customer"];
   return (
     <div
       className={`distribution-diagram ${scenario.toLowerCase()}`}
@@ -60,21 +62,24 @@ function Network({ scenario }: { scenario: Scenario }) {
   );
 }
 
-function Configuration({ scenario, evidence }: { scenario: Scenario; evidence?: NetworkEvidence }) {
+function Configuration({ scenario, evidence, verified }: { scenario: Scenario; evidence?: NetworkEvidence; verified: boolean }) {
   return (
     <Card className={`distribution-model ${scenario.toLowerCase()}`}>
       <div className="distribution-model-heading">
         <h2>{scenario}</h2>
-        <span>Model Design</span>
+        <span>{verified ? "Research design" : "Configuration"}</span>
       </div>
-      <Network scenario={scenario} />
+      {verified && <Network scenario={scenario} />}
       <div className="distribution-network-evidence">
+        {verified && <p>{scenario === "Centralized" ? "Manila serves all regions." :
+          "Suppliers deliver directly to Manila, Cebu, CDO or Davao. The paired design has no inter-hub transfer."}</p>}
+        {verified && <strong>Separate configuration reference</strong>}
         <p>{evidence?.flow ?? "Saved network flow unavailable."}</p>
         {evidence && <>
-          <p>Source: {evidence.sourceId || "Not supplied"}. {evidence.runBinding
+          <p>Source: {displayLabel(evidence.sourceId || "Not supplied")}. {evidence.runBinding
             ? "Bound to the saved run."
             : "Current configuration reference. Historical run binding is unverified."}</p>
-          {evidence.fallbackRules.map((rule) => <p key={rule}>{rule}</p>)}
+          {evidence.fallbackRules.map((rule) => <p key={rule}>{displayLabel(rule)}</p>)}
         </>}
       </div>
     </Card>
@@ -217,6 +222,7 @@ function Allocation({ networks }: { networks: NetworkEvidence[] }) {
 }
 
 export default function DistributionModels() {
+  const { researchAdvisory } = useAnalysisContext();
   const resource = useResource(() => assumptionsService.latest());
   const data = resource.data ?? null;
   return (
@@ -224,9 +230,12 @@ export default function DistributionModels() {
       <PageHeader eyebrow="" title="Distribution Models" />
       <div className="grid distribution-model-grid">
         {scenarios.map((scenario) => (
-          <Configuration key={scenario} scenario={scenario} evidence={data?.networks.find((network) => network.scenario === scenario)} />
+          <Configuration verified={!!researchAdvisory.data} key={scenario} scenario={scenario} evidence={data?.networks.find((network) => network.scenario === scenario)} />
         ))}
       </div>
+      {researchAdvisory.data ? <ResearchInputs data={researchAdvisory.data} network /> :
+        <p>{researchAdvisory.loading ? "Checking research evidence..." : "Saved research binding unavailable."}</p>}
+      <p>Regional comparison below uses the configuration reference. Its shares describe primary assignments before SKU fallback. Historical run binding requires separate evidence.</p>
       {resource.loading ? (
         <State loading />
       ) : resource.error ? (

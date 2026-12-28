@@ -4,7 +4,7 @@ const expected = [
   ["LEAD_TIME",15,"days"], ["ORDER_FULFILLMENT_RATE",15,"%"],
   ["PRODUCT_AVAILABILITY",10,"%"], ["STOCKOUT_EVENT_RATE",5,"%"], ["RESOURCE_UTILIZATION",5,"%"],
 ] as const;
-const components = ["SUPPLIER_INBOUND","CUSTOMER_DELIVERY","INVENTORY_HOLDING","FACILITY_WAREHOUSE","LOGISTICS_LABOUR","OTHER_LOGISTICS"];
+const components = ["STOCK_TRANSFER","SUPPLIER_INBOUND","CUSTOMER_DELIVERY","INVENTORY_HOLDING","FACILITY_WAREHOUSE","LOGISTICS_LABOUR","OTHER_LOGISTICS"];
 const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
 export function validateResearchAdvisory(value: ResearchAdvisoryResponse): ResearchAdvisoryResponse {
   if (value?.evaluation_status !== "READY" || value.evaluation_scope !== "RESEARCH_SCENARIO_ONLY" || value.official !== false ||
@@ -22,6 +22,15 @@ export function validateResearchAdvisory(value: ResearchAdvisoryResponse): Resea
     }
     const score=key==="CENTRALIZED" ? value.weighted_scores?.centralized : value.weighted_scores?.decentralized;
     if (!finite(score) || Math.abs(score-evidence.overall_score)>1e-9) throw new Error("Weighted score evidence mismatch.");
+    let points = 0;
+    for (const item of evidence.items) {
+      if (!finite(item.normalized_score) || item.normalized_score > 100 ||
+          !finite(item.weighted_contribution) ||
+          Math.abs(item.weighted_contribution - item.normalized_score * item.weight / 100) > 1e-8)
+        throw new Error("Inconsistent saved KPI contribution.");
+      points += item.weighted_contribution;
+    }
+    if (Math.abs(points - score) > 1e-8) throw new Error("Saved contributions do not reconcile.");
     const costs=value.result?.Scenario_Costs?.[key==="CENTRALIZED" ? key : "PROPOSED_DECENTRALIZED_SUPPLIER_DIRECT_TO_HUB"]?.[0];
     if (!costs || !components.every(c=>finite(costs.Conditional_Cost_Components?.[c]))) throw new Error("Incomplete logistics cost components.");
     const total=costs.Conditional_Total_Logistics_Cost;

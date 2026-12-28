@@ -1,4 +1,6 @@
 import type { ResearchAdvisoryResponse } from "../../services/api";
+import { researchColumns, researchValues } from "../../utils/researchExport";
+import { ResearchScope } from "../ResearchInputs";
 import { researchComparison } from "../../services/researchEvaluation";
 import { evaluationPresentation } from "../comparison/evaluationPresentation";
 import {
@@ -14,7 +16,7 @@ const labels = {
   INVENTORY_HOLDING: "Inventory Holding",
   FACILITY_WAREHOUSE: "Facility and Warehouse",
   LOGISTICS_LABOUR: "Logistics Payroll",
-  OTHER_LOGISTICS: "Other Facility Allowance",
+  OTHER_LOGISTICS: "Other Logistics",
 };
 
 export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
@@ -41,7 +43,7 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
     values: costs.map(
       (cost) =>
         cost?.Conditional_Cost_Components[key] ??
-        (key === "STOCK_TRANSFER" && cost ? ("Not applicable" as const) : null),
+        null,
     ),
   }));
   const individual = sensitivity?.one_at_a_time ?? [];
@@ -70,6 +72,10 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
         "Score / 100",
         recommendation,
       ],
+      ...view.rows.flatMap(row => [
+        ["KPI weight", row.label, row.weight, row.weight, "%", null],
+        ["Weighted contribution", row.label, ...row.values.map(value => value.contribution), "points", null],
+      ]),
       ...components.map(({ label, values }) => [
         "Simulated Cost",
         label,
@@ -99,6 +105,14 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
         "PHP",
         null,
       ]),
+      ...joint.flatMap((entry, index) => Object.entries(entry.assumptions ?? {}).map(([key, amount]) =>
+        ["Combined assumptions", cases[index].label + " / " + key, amount, amount,
+          key === "minutes" ? "minutes" : key === "p16" ? "PHP" : key === "hold" || key === "overhead" ? "fraction" : "multiplier", null])),
+      ...Object.entries(sensitivity?.fixed_1_2_3_team_per_hub_capacity_sensitivity ?? {}).flatMap(([scenario, items]) =>
+        Object.values(items).map(item => ["Capacity stress test", item.teams_per_hub + " team(s) per hub",
+          scenario === "CENTRALIZED" ? item.network_utilization_percent : null,
+          scenario === "DECENTRALIZED" ? item.network_utilization_percent : null,
+          "% utilization / " + (item.capacity_valid ? "valid" : "capacity exceeded"), null])),
       ...individual.map(({ name, score }) => [
         "Individual Sensitivity",
         name,
@@ -109,8 +123,8 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
       ]),
     ];
     const csv = rows
-      .map((row) =>
-        row
+      .map((row, index) =>
+        [...row, ...(index ? researchValues(data) : researchColumns)]
           .map((value) => {
             if (value == null) return "";
             const text =
@@ -138,6 +152,8 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
   }
 
   return (
+    <>
+    <ResearchScope data={data} />
     <DecisionDashboard
       comparison={comparison}
       recommendation={recommendation}
@@ -149,5 +165,21 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
       individualReversals={reversals}
       onExport={exportDecision}
     />
+    <details className="card">
+      <summary>Sensitivity assumptions and limits</summary>
+      <p>These estimates use the saved simulation results for both networks. These tests have no assigned probabilities.
+        They do not represent independent replications or approved operating settings.</p>
+      {joint.map((entry, i) => <p key={i}>{cases[i].label}: {preferredLabel(entry.score.winner)}.
+        {entry.assumptions && <> Annual holding {entry.assumptions.hold * 100}%,
+          handling {entry.assumptions.minutes} minutes, overhead {entry.assumptions.overhead * 100}%.</>}</p>)}
+      <p>One-at-a-time cases: {individual.length}. Preference reversals: {reversals}.</p>
+      {Object.entries(sensitivity?.fixed_1_2_3_team_per_hub_capacity_sensitivity ?? {}).map(([scenario, entries]) =>
+        <p key={scenario}>{preferredLabel(scenario)} capacity stress tests: {Object.values(entries).map(item =>
+          `${item.teams_per_hub} team(s) per hub, ${item.network_utilization_percent.toFixed(2)}% utilization (${item.capacity_valid ? "within capacity" : "capacity exceeded"})`
+        ).join(" / ")}.</p>)}
+      <p>Baseline cost scoring uses the saved normalization limits.
+        A cost above the upper limit receives zero cost points. Modeled cost differences are estimates.</p>
+    </details>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { datasetName, displayLabel } from "../utils/displayLabels";
 import {
   createContext,
   useContext,
@@ -108,7 +109,7 @@ function Shell() {
             header={
               <>
                 <div className="integration-banner">
-                  <strong>Planning Preview</strong> · Forecast-workload execution disabled
+                  <strong>Planning Preview</strong> · Forecast runs are disabled
                 </div>
                 <div className="integration-selector">
                   <strong>Saved Forecast</strong>
@@ -428,7 +429,7 @@ function Historical() {
                 <Table rows={d.regions} columns={["label", "quantity"]} />
               ) : (
                 <p>
-                  Unavailable: selected-year saved mart contains portfolio
+                  Unavailable: saved dataset for the selected year contains portfolio
                   aggregates only.
                 </p>
               )}
@@ -842,26 +843,26 @@ function AutomationPage() {
   return (
     <>
       <Header
-        title="Data Marts & Automation"
-        description="Incoming records → ingestion → cleaning → transformation → warehouse → five separate marts → gated forecast and simulation preparation → KPI → DSS."
+        title="Datasets & Automation"
+        description="Review the five datasets used for forecasting, simulation and decision support."
       />
       <Load r={r}>
         {r.data && (
           <>
-            <Card title="Output-specific marts">
+            <Card title="Available datasets">
               <Table
                 rows={r.data.marts.map((m) => ({
-                  mart: m.name,
-                  status: m.status,
+                  dataset: datasetName(m.name),
+                  status: displayLabel(m.status),
                   versions: m.versions.length,
                 }))}
-                columns={["mart", "status", "versions"]}
+                columns={["dataset", "status", "versions"]}
               />
-              <Evidence data={r.data.marts} title="Immutable mart versions" />
+              <Evidence data={r.data.marts} title="Saved dataset versions" />
             </Card>
-            <Card title="Safe pipeline validation">
+            <Card title="Data checks">
               <button onClick={validate} disabled={busy}>
-                {busy ? "Validating…" : "Validate pipeline (no execution)"}
+                {busy ? "Validating…" : "Check data without running the analysis"}
               </button>
               {err && <p role="alert">{err}</p>}
               {validation !== undefined && (

@@ -17,6 +17,18 @@ from performance_metrics import request_id_context
 def create_app():
     app = create_research_app()
     auth_service = SupabaseAuthService(AuthSettings.from_env())
+    return secure_api(app, auth_service, postgres_ready)
+
+
+def postgres_ready(connection):
+    mode, schema = connection.execute(
+        text("SELECT current_setting('transaction_read_only'), current_schema()")
+    ).one()
+    if mode != "on" or schema != "medtek_migration_v3":
+        raise RuntimeError("Database safety preflight failed")
+
+
+def secure_api(app, auth_service, check_ready):
     app.state.auth_service = auth_service
     app.include_router(create_auth_router(auth_service))
 
@@ -40,11 +52,7 @@ def create_app():
     def readiness():
         try:
             with app.state.db_engine.connect() as connection:
-                mode, schema = connection.execute(
-                    text("SELECT current_setting('transaction_read_only'), current_schema()")
-                ).one()
-            if mode != "on" or schema != "medtek_migration_v3":
-                raise RuntimeError("Database safety preflight failed")
+                check_ready(connection)
         except Exception:
             raise HTTPException(status_code=503, detail="Service is not ready.") from None
         return {"status": "ready"}

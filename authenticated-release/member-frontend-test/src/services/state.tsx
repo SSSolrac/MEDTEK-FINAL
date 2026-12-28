@@ -159,7 +159,7 @@ const Context = createContext<AnalysisContextValue | null>(null);
 export function AnalysisProvider({ children }: { children: ReactNode }) {
   const state = useAnalysis();
   const { pathname } = useLocation();
-  const researchEnabled = ["/simulation", "/comparison", "/decision"].includes(pathname);
+  const researchEnabled = ["/simulation", "/comparison", "/decision", "/models", "/data-management"].includes(pathname);
   const researchAdvisory = useResource(() =>
     researchEnabled
       ? simulationService.advisory()

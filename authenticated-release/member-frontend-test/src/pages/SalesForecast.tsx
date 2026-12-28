@@ -1,3 +1,4 @@
+import { datasetName, displayLabel, evidenceText } from "../utils/displayLabels";
 import { useEffect, useState, type ReactNode } from "react";
 import "../styles/sales-forecast.css";
 import {
@@ -17,7 +18,10 @@ import {
   twoDecimalQuantity,
   whole,
 } from "../utils/format";
-import type { Forecast } from "../types";
+import type { Forecast, SalesCategory } from "../types";
+import { productCategoryLabel } from "../utils/historicalPresentation";
+import { request } from "../services/http";
+import { calendarWeeks, periodSums } from "../utils/forecastPeriods";
 import { downloadCsv } from "../utils/csv";
 import {
   getRevisedForecastScenarios,
@@ -80,7 +84,74 @@ const monthLabel = (key: string) =>
 const displayForecastQuantity = (value: unknown) =>
   isAvailable(value) ? analyticalNumber(value, 3) : "Not available";
 
-function ForecastResults({ forecast }: { forecast: Forecast }) {
+type ForecastContext = {
+  categoryGroups: string[];
+  categoryStatuses: string[];
+  categoryFilter: string;
+  categorySource: string;
+  selectionReason: string | null;
+  classifications: Record<string, SalesCategory>;
+  unit: string | null;
+  units: Record<string, number>;
+  eligible: number;
+  unresolved: number;
+  products: number;
+  unitHash: string;
+  total: number;
+  coverage: number | null;
+  unallocated: number;
+  series: Forecast["series"];
+  history: Forecast["series"];
+  observedProducts: number;
+  members: string[];
+  recordedSkuWeeks: number;
+  missing: string[];
+  missingMape: number;
+  folds: number | null;
+  observations: number | null;
+};
+
+function LocalForecast({ source, category, classifications }: {
+  source: Forecast; category: string; classifications: Record<string, SalesCategory>;
+}) {
+  const [unit, setUnit] = useState("");
+  const query = new URLSearchParams({ ...source.filters, unit, category });
+  const { data, loading, error, retry } = useResource(
+    () => request<Omit<ForecastContext, "classifications">>("/forecast-context?" + query), [source.id, unit, category],
+  );
+  if (loading || !data || (unit && data.unit !== unit))
+    return <State loading={loading} error={error} retry={retry} />;
+  const portfolio = source.filters.product === "All Products";
+  const classification = classifications[source.filters.product];
+  const scoped = {
+    ...source, demand: data.total, products: data.products,
+    series: [...data.history, ...data.series],
+  };
+  return <>
+    <p className="forecast-scope-label">
+      {portfolio ? <>Applied category: {category ? productCategoryLabel(category) : "All categories"}.</> :
+        classification && <>Category: {classification.labels.map(productCategoryLabel).join(" / ") || "Unclassified"} ({classification.status}).</>}
+      {" "}Source: {data.categorySource}. Only approved SKU mappings qualify as verified.
+    </p>
+    {portfolio && <p className="forecast-scope-label">
+      <label>Base unit{" "}
+        <select value={data.unit ?? ""} onChange={(event) => setUnit(event.target.value)}>
+          {Object.entries(data.units).map(([code, count]) =>
+            <option key={code} value={code}>{code} ({count} {count === 1 ? "SKU" : "SKUs"})</option>)}
+        </select>
+      </label>{" "}
+      Quantities cover {data.products} of {data.eligible} SKUs with a forecast for this region.
+      {" "}{data.unresolved} lack a confirmed unit and are available individually. No approved pack conversions are available.
+    </p>}
+    {data.coverage !== null && <p className="forecast-scope-label">
+      Geographic shares cover {data.coverage.toFixed(1)}% of the national forecast for these SKUs.
+      {" "}{displayForecastQuantity(data.unallocated)} {data.unit ?? "source quantities"} remain unallocated.
+    </p>}
+    <ForecastResults key={data.unit} forecast={scoped} context={{ ...data, classifications }} />
+  </>;
+}
+
+function ForecastResults({ forecast, context }: { forecast: Forecast; context?: ForecastContext }) {
   const [month, setMonth] = useState("");
   const [periodView, setPeriodView] = useState<"weekly" | "monthly" | "annual">("weekly");
   const allProducts = forecast.filters.product === "All Products";
@@ -95,41 +166,38 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
     ...new Set(forecast.productModels?.map(({ model }) => model) ?? []),
   ];
   const quantityUnit =
-    allProducts && forecast.products > 1 ? "Mixed Base Units" : "Base Units";
-  const selectedPerformance = forecast.performance.find(
-    (model) => model.model === selectedModel,
-  );
+    context ? context.unit ?? "Source quantity · unit unresolved" :
+      allProducts && forecast.products > 1 ? "Mixed Base Units" : "Base Units";
   const productTrace = !allProducts
-    ? forecast.provenance?.modelDetails.find((model) => model.Product_ID === forecast.filters.product)
+    ? forecast.provenance?.modelDetails?.find((model) => model.Product_ID === forecast.filters.product)
     : undefined;
+  const validationModel = productTrace?.Selected_Model === "EXPONENTIAL_SMOOTHING"
+    ? "Exponential Smoothing" : productTrace?.Selected_Model ?? selectedModel;
+  const selectedPerformance = forecast.performance.find((model) => model.model === validationModel);
   function exportModelTrace() {
-    const models = forecast.provenance?.modelDetails ?? [];
+    const members = context && new Set(context.members);
+    const models = (forecast.provenance?.modelDetails ?? []).filter(
+      (model) => !members || members.has(model.Product_ID),
+    );
     downloadCsv("medtek-forecast-model-trace.csv",
       ["Product", "Selected model", "Selected configuration", "Final model", "Final configuration",
-        "Fit status", "Fallback reason", "Training start", "Training end", "Training weeks", "Source SHA256"],
+        "Fit status", "Fallback reason", "Training start", "Training end", "Training weeks", "Source SHA256", "Selection SHA256", "Region filter", "Forecast year", "Unit basis", "Category", "Category status", "Category source"],
       models.map((model) => [
         model.Product_ID, model.Selected_Model, model.Selected_Configuration, model.Final_Model_Used,
-        model.Final_Configuration_Used, model.Final_Fit_Status, model.Fallback_Reason,
+        model.Final_Configuration_Used, model.Final_Fit_Status, evidenceText(model.Fallback_Reason ?? ""),
         model.Training_Start_Week, model.Training_End_Week, model.Training_Weeks,
-        forecast.provenance?.sha256,
+        forecast.provenance?.sha256, forecast.provenance?.selectionSha256,
+        forecast.filters.region, forecast.filters.period, quantityUnit,
+        context?.classifications[model.Product_ID]?.labels.map(productCategoryLabel).join(" / ") || "Unclassified",
+        context?.classifications[model.Product_ID]?.status ?? "Unavailable", context?.categorySource,
       ]));
   }
   const series = [...forecast.series].sort((a, b) =>
     a.period.localeCompare(b.period),
   );
-  const rows = series.filter((row) => "forecast" in row);
-  // Assign each weekly quantity to its week-start month/year. No daily
-  // observations or within-week allocation are inferred.
-  const periodTotals = new Map<string, { total: number; weeks: number; incomplete: boolean }>();
-  for (const row of rows) {
-    if (!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(row.period)) continue;
-    const key = row.period.slice(0, periodView === "annual" ? 4 : 7);
-    const entry = periodTotals.get(key) ?? { total: 0, weeks: 0, incomplete: false };
-    entry.weeks += 1;
-    if (isAvailable(row.forecast)) entry.total += row.forecast as number;
-    else entry.incomplete = true;
-    periodTotals.set(key, entry);
-  }
+  const forecastRows = series.filter((row) => "forecast" in row);
+  const rows = context ? calendarWeeks(forecastRows, forecast.filters.period) : forecastRows;
+  const periodTotals = periodSums(rows, periodView === "annual");
   const months = [...new Set(rows.map((row) => monthKey(row.period)))];
   const selectedMonth = months.includes(month) ? month : (months[0] ?? "");
   const visibleRows = rows.filter(
@@ -150,11 +218,15 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
           status: entry.incomplete ? "Incomplete" : "Available",
         }));
     downloadCsv(`medtek-forecast-${periodView}.csv`,
-      ["Period", "View", "Product filter", "Region filter", "Quantity", "Weeks", "Status", "Unit basis", "Grouping", "Source SHA256"],
+      ["Period", "View", "Product filter", "Region filter", "Quantity", "Weeks", "Status", "Unit basis", "Grouping", "Source SHA256", "SKU count", "Unit reference SHA256", "Regional shares SHA256", "Category status", "Category filter", "Categories included", "Category source"],
       entries.map((entry) => [
         entry.period, periodView, forecast.filters.product, forecast.filters.region,
         entry.quantity, entry.weeks, entry.status, quantityUnit,
-        "Week start", forecast.provenance?.sha256 ?? "Not supplied",
+        "Sunday start", forecast.provenance?.sha256 ?? "Not supplied",
+        forecast.products, context?.unitHash, regional ? forecast.regionalAllocation?.sha256 : "",
+        context?.categoryStatuses.join(" / ") ?? "Unavailable",
+        context?.categoryFilter ? productCategoryLabel(context.categoryFilter) : "All categories",
+        context?.categoryGroups.map(productCategoryLabel).join(" / "), context?.categorySource,
       ]));
   }
   const monthMaximum = Math.max(
@@ -164,11 +236,11 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
       .map((row) => Math.abs(row.forecast as number)),
   );
   const metrics = [
-    { label: "MAE", value: accuracy(selectedPerformance?.mae), unit: "Units" },
+    { label: "MAE", value: accuracy(selectedPerformance?.mae), unit: quantityUnit },
     {
       label: "RMSE",
       value: accuracy(selectedPerformance?.rmse),
-      unit: "Units",
+      unit: quantityUnit,
     },
     {
       label: "MAPE",
@@ -178,38 +250,41 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
     {
       label: "Forecast Bias",
       value: accuracy(selectedPerformance?.bias),
-      unit: forecast.methodology.biasUnit || "Unit not available",
+      unit: quantityUnit,
     },
   ];
   return (
     <div className="forecast-results">
       <p className="forecast-scope-label" role="note">
-        Forecasts show product quantities. The saved forecast uses historical sales quantities
-        as its basis. Unfulfilled demand may not be represented. Regional quantities use
-        historical sales shares where available.
+        Weekly quantities estimate demand using historical sales as a proxy. Sales can omit
+        lost orders and unmet demand during stockouts. Regional estimates apply historical
+        sales shares to national product forecasts.
       </p>
       {forecast.provenance && <div className="forecast-actions">
-        <a className="secondary" href="/api/forecasts/export" download>Download full source product-week CSV</a>
+        <a className="secondary" href="/api/forecasts/export" download>Download full source product-week CSV (unfiltered)</a>
         <details>
           <summary>Forecast source and approval</summary>
+          <p>Training histories vary by product and end on December 28, 2025. The research
+            history includes modeled quantities for 2021–2024 based on 2025 sales. Observed 2025
+            sales provide context. Forecasts are estimates, not orders or observed future sales.</p>
           <dl>
-            <dt>Source artifact</dt><dd>{forecast.provenance.artifact}</dd>
-            <dt>Source SHA256</dt><dd>{forecast.provenance.sha256}</dd>
-            <dt>Research selection</dt><dd>{forecast.provenance.researchSelection}</dd>
-            <dt>Company implementation approval</dt><dd>{forecast.provenance.companyImplementationApproval}</dd>
-            <dt>Scope</dt><dd>{forecast.provenance.scope}</dd>
+            <dt>Dataset</dt><dd>{datasetName(forecast.provenance.artifact)}</dd>
+            <dt>Source checksum (SHA-256)</dt><dd>{forecast.provenance.sha256}</dd>
+            <dt>Research selection</dt><dd>{displayLabel(forecast.provenance.researchSelection)}</dd>
+            <dt>Company implementation approval</dt><dd>{displayLabel(forecast.provenance.companyImplementationApproval)}</dd>
+            <dt>Scope</dt><dd>{displayLabel(forecast.provenance.scope)}</dd>
           </dl>
         </details>
-        {!!forecast.provenance.modelDetails.length && <button type="button" className="secondary" onClick={exportModelTrace}>
+        {!!forecast.provenance.modelDetails?.length && <button type="button" className="secondary" onClick={exportModelTrace}>
           Download model trace CSV
         </button>}
-        {!allProducts && forecast.provenance.modelDetails.map(model => <dl key={model.Product_ID}>
-          <dt>Selected model</dt><dd>{model.Selected_Model}</dd>
+        {!allProducts && forecast.provenance.modelDetails?.map(model => <dl key={model.Product_ID}>
+          <dt>Selected model</dt><dd>{displayLabel(model.Selected_Model)}</dd>
           <dt>Selected configuration</dt><dd>{model.Selected_Configuration}</dd>
-          <dt>Final model used</dt><dd>{model.Final_Model_Used}</dd>
+          <dt>Final model used</dt><dd>{displayLabel(model.Final_Model_Used)}</dd>
           <dt>Final model configuration</dt><dd>{model.Final_Configuration_Used}</dd>
-          <dt>Fit status</dt><dd>{model.Final_Fit_Status}</dd>
-          <dt>Fallback reason</dt><dd>{model.Fallback_Reason || 'No fallback recorded'}</dd>
+          <dt>Fit status</dt><dd>{displayLabel(model.Final_Fit_Status)}</dd>
+          <dt>Fallback reason</dt><dd>{evidenceText(model.Fallback_Reason || 'No fallback recorded')}</dd>
           <dt>Training period</dt><dd>{model.Training_Start_Week}–{model.Training_End_Week} · {model.Training_Weeks} weeks</dd>
         </dl>)}
       </div>}
@@ -248,7 +323,16 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
           subtitle={`Weekly forecast quantity · ${quantityUnit}`}
           className="forecast-trend-panel"
         >
-          <ForecastHistoryNotice forecast={forecast} />
+          {context ? <div className="chart-note">
+            <p>Observed 2025 sales · {context.observedProducts} of {context.products} forecast SKUs
+              have eligible records for this region. {53 - context.missing.length} of 53 Sunday-start
+              weeks have records. Boundary weeks include only 2025 dates. Missing weeks stay blank.
+              {allProducts && ` Records cover ${context.recordedSkuWeeks.toLocaleString()} of ${(53 * context.products).toLocaleString()} SKU-weeks. Weekly totals include only recorded sales.`}</p>
+            {!!context.missing.length && <details><summary>Missing weeks ({context.missing.length})</summary>
+              {context.missing.join(", ")}</details>}
+            <p>The 2021–2024 revised scenario is modeled and uses ISO weeks. It is excluded from observed sales.
+              {!context.unit && " Unit not confirmed. Historical quantities cannot be compared."}</p>
+          </div> : <ForecastHistoryNotice forecast={forecast} />}
           <ForecastChart forecast={{ ...forecast, series }} dashboard />
         </Card>
         <Card className="forecast-breakdown-panel">
@@ -347,7 +431,7 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
           {forecast.modelAssignmentCounts && (
             <div className="table-scroll" role="region" aria-label="Model assignment counts" tabIndex={0}>
               <table>
-                <caption>Model assignments for {forecast.modelAssignmentCounts.products} products</caption>
+                <caption>National model assignments for {forecast.modelAssignmentCounts.products} products{allProducts && " · all units"}</caption>
                 <thead><tr><th>Model</th><th>Selected</th><th>Final used</th></tr></thead>
                 <tbody>
                   {[...Object.keys(forecast.modelAssignmentCounts.selected), ...Object.keys(forecast.modelAssignmentCounts.final)]
@@ -364,13 +448,21 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
               <p>Fallback products · {whole(forecast.modelAssignmentCounts.fallbacks)}</p>
             </div>
           )}
+          <p>Saved national SKU backtests. MAPE excludes zero actuals. Bias is mean(actual − forecast); positive values indicate underforecasting. Rolling validation compares predictions against later weeks. The model with more wins on MAE,
+            RMSE and absolute bias is selected for each product. RMSE breaks ties. MAPE is descriptive.</p>
+          {context?.selectionReason && <p>Why this model was selected: {context.selectionReason.replace(/\bES\b/g, "Exponential Smoothing")}</p>}
           {allProducts ? (
             <p className="forecast-performance-empty">
-              Select a product to view its saved validation metrics. These are backtest errors, not observed forecast-year accuracy; MAPE excludes zero actuals and can exceed 100%.
+              Select a product to compare saved errors. MAPE can exceed 100%.
+              {context && ` ${context.missingMape} products lack MAPE for both families.`}
             </p>
           ) : (
             <>
-              {selectedModel && <ModelLabel model={selectedModel} />}
+              {selectedPerformance && <ModelLabel model={selectedPerformance.model} />}
+              <p>Selected-model validation.
+                {context && ` ${context.folds} folds · ${context.observations} observations.`}
+                {productTrace?.Final_Fit_Status === "FALLBACK_ES" && " Final fit fell back to Exponential Smoothing. The scores below belong to the original SARIMA selection."}
+              </p>
               <dl className="forecast-metrics">
                 {metrics.map((metric) => (
                   <div key={metric.label}>
@@ -399,13 +491,12 @@ function ForecastResults({ forecast }: { forecast: Forecast }) {
                       <thead>
                         <tr>
                           <th>Model</th>
-                          <th>MAE (units)</th>
-                          <th>RMSE (units)</th>
+                          <th>MAE ({quantityUnit})</th>
+                          <th>RMSE ({quantityUnit})</th>
                           <th>MAPE</th>
                           <th>
                             Forecast Bias (
-                            {forecast.methodology.biasUnit ||
-                              "Unit not available"}
+                            {quantityUnit}
                             )
                           </th>
                         </tr>
@@ -811,6 +902,12 @@ function CurrentSalesForecast() {
 function ArchivedSalesForecast() {
   const { filters, setFilters, catalog, forecast: f } = useAnalysisContext();
   const [draft, setDraft] = useState(filters);
+  const [category, setCategory] = useState("");
+  const [pendingCategory, setPendingCategory] = useState("");
+  const classifications = catalog.data?.salesCategories;
+  const categories = [...new Set(Object.values(classifications ?? {}).map(item => item.group))].sort();
+  const productOptions = (catalog.data?.products ?? []).filter(sku =>
+    sku === "All Products" || !pendingCategory || classifications?.[sku]?.group === pendingCategory);
   useEffect(() => setDraft(filters), [filters]);
   const periods = catalog.data?.periods ?? [];
   const singlePeriod = periods.length === 1 ? periods[0] : null;
@@ -821,7 +918,7 @@ function ArchivedSalesForecast() {
       label: "Forecast Period",
       options: periods,
     },
-    { key: "product", label: "Product", options: catalog.data?.products ?? [] },
+    { key: "product", label: "Product", options: productOptions },
     {
       key: "region",
       label: "Region",
@@ -843,12 +940,26 @@ function ArchivedSalesForecast() {
         }
       />
       <form
-        className={`card filters forecast-filters${singlePeriod ? " single-period" : ""}`}
+        className={`card filters forecast-filters${singlePeriod && !classifications ? " single-period" : ""}`}
         onSubmit={(event) => {
           event.preventDefault();
+          setCategory(pendingCategory);
           setFilters({ ...draft });
         }}
       >
+        {classifications && <label>Category
+          <select aria-label="Category" value={pendingCategory} onChange={event => {
+            const next = event.target.value;
+            setPendingCategory(next);
+            if (next && classifications[draft.product]?.group !== next)
+              setDraft({ ...draft, product: "All Products" });
+          }}>
+            <option value="">All categories</option>
+            {categories.map(group => <option key={group} value={group}>
+              {productCategoryLabel(group)} ({Object.values(classifications).filter(item => item.group === group).length})
+            </option>)}
+          </select>
+        </label>}
         {controls
           .filter(({ key }) => key !== "period" || !singlePeriod)
           .map((control) => (
@@ -880,6 +991,13 @@ function ArchivedSalesForecast() {
           <SlidersHorizontal size={15} aria-hidden="true" /> Apply Filters
         </button>
       </form>
+      {classifications && <details className="forecast-scope-label">
+        <summary>How products are classified</summary>
+        A consistent sales category is provisional. Products without a label are unclassified.
+        Conflicting records include a named category alongside a missing or different label.
+        These groups remain separate. Counts cover all regions and units. No approved product
+        category list is available.
+      </details>}
       {f.loading || f.error || !f.data ? (
         <State
           loading={f.loading}
@@ -895,14 +1013,16 @@ function ArchivedSalesForecast() {
               {f.data.filters.product} · {f.data.filters.region}
             </p>
           )}
-          {f.data.regionalAllocation && (
+          {!catalog.data?.localForecastContext && f.data.regionalAllocation && (
             <p className="forecast-scope-label" role="note">
               Geographic share coverage: {f.data.regionalAllocation.coveragePercent.toFixed(1)}% of the national forecast.{" "}
               {f.data.regionalAllocation.unallocatedQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}{" "}
               units remain non-geographic or unmapped; regional estimates do not redistribute them.
             </p>
           )}
-          <ForecastResults key={f.data.id} forecast={f.data} />
+          {catalog.data?.localForecastContext
+            ? <LocalForecast key={JSON.stringify([f.data.id, category])} source={f.data} category={category} classifications={classifications ?? {}} />
+            : <ForecastResults key={f.data.id} forecast={f.data} />}
         </>
       )}
     </div>

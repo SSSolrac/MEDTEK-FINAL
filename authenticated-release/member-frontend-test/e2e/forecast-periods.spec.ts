@@ -47,9 +47,9 @@ test("forecast period views reconcile saved weekly quantities", async ({ page })
   await page.goto("/forecast");
   const view = page.getByLabel("Forecast time view");
   await expect(view).toBeVisible();
-  await expect(page.getByRole("note").filter({ hasText: "Synthetic sales context" }))
+  await expect(page.getByRole("note").filter({ hasText: "Illustrative sales context" }))
     .toContainText("Historical coverage is not product-matched.");
-  await expect(page.getByLabel("Model assignment counts")).toContainText("Model assignments for 2 products");
+  await expect(page.getByLabel("Model assignment counts")).toContainText("National model assignments for 2 products · all units");
   await expect(page.getByText("Fallback products · 1")).toBeVisible();
   await view.selectOption("monthly");
   await expect(page.getByRole("heading", { name: "Monthly Forecast Breakdown" })).toBeVisible();
@@ -65,7 +65,7 @@ test("forecast period views reconcile saved weekly quantities", async ({ page })
   ]);
   const annualCsv = await readFile((await annualDownload.path())!, "utf8");
   expect(annualCsv).toContain('"2026","annual","All Products","All Regions","60","3","Available"');
-  expect(annualCsv).toContain('"Week start","synthetic-hash"');
+  expect(annualCsv).toContain('"Sunday start","synthetic-hash"');
   const [traceDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download model trace CSV" }).click(),

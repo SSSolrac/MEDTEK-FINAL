@@ -190,6 +190,12 @@ def create_app():
             finally:
                 session.rollback()
 
+    app = build_research_api(engine, postgres_session)
+    register_postgres_health(app, engine)
+    return app
+
+
+def build_research_api(engine, read_session):
     app = FastAPI(
         title="MedTek PostgreSQL Compatibility Test",
         docs_url=None,
@@ -198,7 +204,7 @@ def create_app():
     )
     app.state.db_engine = engine
 
-    app.dependency_overrides[get_db] = postgres_session
+    app.dependency_overrides[get_db] = read_session
     app.dependency_overrides[forecast_history_provider] = lambda: (
         lambda db, run, products, region, first_week:
             datamart_weekly_history(db, first_week, region, len(products))
@@ -484,6 +490,25 @@ def create_app():
             headers={"Cache-Control": "no-store"},
         )
 
+    @app.get("/api/simulation/capstone/references")
+    def research_references(request: Request):
+        from research_references import project
+        from verified_advisory_summary import SOURCE
+
+        if os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower() == "supabase":
+            raise HTTPException(503, "Detailed input archive is not mounted.")
+        research_advisory_from_supabase(request)
+        default = Path(__file__).resolve().parents[1] / "archive-cache/sha256" / SOURCE["artifact_sha256"]
+        path = Path(os.environ.get("MEDTEK_ADVISORY_ARTIFACT_PATH", default)).expanduser()
+        try:
+            identity = evidence_identity(path)
+            projection = project(path, identity)
+            if identity != evidence_identity(path):
+                raise ValueError("Input archive changed")
+            return projection
+        except (OSError, KeyError, ValueError, TypeError, RuntimeError):
+            raise HTTPException(503, "Verified input references unavailable.") from None
+
     @app.get("/api/simulation/capstone/advisory-summary")
     def research_advisory_summary(request: Request):
         # Prefer a separately pinned private projection. The summary carries
@@ -522,6 +547,10 @@ def create_app():
             headers={"Cache-Control": "no-store"},
         )
 
+    return app
+
+
+def register_postgres_health(app, engine):
     @app.get("/__test/health")
     def test_health():
         with engine.connect() as connection:

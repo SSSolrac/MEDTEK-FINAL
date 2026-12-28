@@ -127,16 +127,43 @@ def parse_evidence(raw, selection_raw):
     for group in products.values():
         if sorted(row['Forecast_Week'] for row in group)!=weeks:
             raise ValueError('Inconsistent product coverage')
-        for key in ('Selected_Model','Final_Model_Used','Final_Configuration_Used','Final_Fit_Status'):
+        for key in ('Selected_Model','Selected_Configuration','Final_Model_Used','Final_Configuration_Used','Final_Fit_Status'):
             if len({row[key] for row in group})!=1:
                 raise ValueError('Inconsistent product model')
     metrics={row['Product_ID']:row for row in selection}
     if len(metrics)!=len(selection) or set(metrics)!=set(products):
         raise ValueError('Selection coverage mismatch')
     for product,group in products.items():
-        if metrics[product]['Selected_Model']!=group[0]['Selected_Model']:
+        record = metrics[product]
+        if (record['Selected_Model'] != group[0]['Selected_Model']
+                or record['Selected_Configuration'] != group[0]['Selected_Configuration']):
             raise ValueError('Selection model mismatch')
+        validate_assignment(record, group[0])
     return rows, products, weeks, metrics
+
+
+def validate_assignment(record, row):
+    selected = record['Selected_Model']
+    fallback = row['Final_Fit_Status'] == 'FALLBACK_ES'
+    if selected not in MODEL_NAMES or (fallback and selected != 'SARIMA'):
+        raise ValueError('Unknown model selection or fallback')
+    if row['Final_Model_Used'] != ('EXPONENTIAL_SMOOTHING' if fallback else selected):
+        raise ValueError('Final model does not match fit status')
+    folds = int(record['Backtest_Folds'])
+    if (folds <= 0 or int(record['Backtest_Observations']) != folds * 13
+            or int(record['SARIMA_Valid_Folds']) != folds):
+        raise ValueError('Incompatible validation coverage')
+    prefix = 'ES' if selected == 'EXPONENTIAL_SMOOTHING' else selected
+    for metric in ('MAE', 'RMSE', 'MAPE', 'Forecast_Bias'):
+        if record['Selected_' + metric] != record[prefix + '_' + metric]:
+            raise ValueError('Selected validation metric mismatch')
+        for family in ('ES', 'SARIMA'):
+            value = record[family + '_' + metric]
+            if not value and metric == 'MAPE':
+                continue
+            number = Decimal(value)
+            if not number.is_finite() or (metric != 'Forecast_Bias' and number < 0):
+                raise ValueError('Invalid saved validation metric')
 
 @lru_cache(maxsize=1)
 def parse_regional_shares(raw):
@@ -183,7 +210,7 @@ def evidence(access_token=None):
         if not set(shares).issubset(products):
             raise ValueError('Regional shares include products outside active forecast')
         return rows,products,weeks,metrics,shares
-    except (ValueError, KeyError, ArithmeticError):
+    except (ValueError, KeyError, ArithmeticError, TypeError):
         raise HTTPException(503,'Active Sales Forecast validation failed. No values have been substituted.') from None
 
 @router.get('/forecast-options')
@@ -191,6 +218,14 @@ def options(request: Request, include_default_forecast: bool = False):
     access_token = getattr(request.state, 'medtek_storage_access_token', None)
     rows,products,weeks,metrics,shares=evidence(access_token)
     response = {'periods':sorted({week[:4] for week in weeks}), 'products':['All Products',*sorted(products)], 'regions':['All Regions',*GEOGRAPHIC_REGIONS]}
+    if getattr(request.app.state, 'local_forecast_context', False):
+        response['localForecastContext'] = True
+        if include_default_forecast:
+            catalog = request.app.state.forecast_categories()
+            response['salesCategories'] = {
+                sku: catalog.get(sku, {"group": "Unclassified", "status": "Unclassified", "labels": []})
+                for sku in products
+            }
     if include_default_forecast:
         response['defaultForecast'] = forecast(
             request,

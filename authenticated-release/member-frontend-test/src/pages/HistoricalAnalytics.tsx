@@ -55,7 +55,7 @@ export default function HistoricalAnalytics() {
       year: row.year,
       quantity: row.quantity,
       source: "2025-based modeled scenario",
-      evidence: "Modeled historical estimate (not observed history)",
+      evidence: "Modeled Historical Data",
     })) ?? []),
     (() => {
       const months =
@@ -76,8 +76,8 @@ export default function HistoricalAnalytics() {
         quantity: complete
           ? months.reduce((sum, row) => sum + row.sales, 0)
           : null,
-        source: "Historical Data Mart",
-        evidence: "Historical reference",
+        source: "Observed sales",
+        evidence: "Observed sales",
       };
     })(),
   ];
@@ -100,7 +100,7 @@ export default function HistoricalAnalytics() {
           sales: row.quantity,
           recordCount: null,
           sourceRecordCount: null,
-          evidence: "Modeled ISO-week calendar-day allocation",
+          evidence: "Modeled sales allocated by calendar day",
         })) ?? null
       : null;
   const selectedMonthlyAvailable =
@@ -146,6 +146,7 @@ export default function HistoricalAnalytics() {
         availableMonths,
         reference,
         selectedModelYear?.quantity,
+        revised.data?.source_file,
       );
     }
   };
@@ -170,6 +171,8 @@ export default function HistoricalAnalytics() {
           </button>
         }
       />
+      <p className="history-chart-context">Historical totals combine product-specific units.
+        Use them for sales trends only. They cannot establish a pack count or shipment size.</p>
       <div className="history-toolbar">
         <label>
           View

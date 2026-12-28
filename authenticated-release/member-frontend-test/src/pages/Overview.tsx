@@ -1,3 +1,4 @@
+import { evidenceText } from "../utils/displayLabels";
 import { lazy, Suspense, useEffect } from "react";
 import {
   ArrowRight,
@@ -32,7 +33,7 @@ function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
   if (hasHistorical || !hasForecast) return null;
   return (
     <p className="chart-note">
-      {forecast.historicalContext?.reason ||
+      {evidenceText(forecast.historicalContext?.reason ?? "") ||
         "Historical weekly values are not included with this forecast; only forecast values are shown."}
     </p>
   );
@@ -185,7 +186,7 @@ function CurrentOverview() {
         <Card
           className="overview-trend"
           title="Historical & Forecast Sales"
-          subtitle="Weekly quantities · product-level base UOM"
+          subtitle="Weekly trend · mixed product units"
         >
           <div className="overview-chart-toolbar">
             <span>
@@ -229,11 +230,11 @@ function CurrentOverview() {
               )}
               <div className="overview-chart-notes">
                 {chartForecast?.historicalContext?.status === "AVAILABLE" && (
-                  <p role="note">{chartForecast.historicalContext.reason}</p>
+                  <p role="note">{evidenceText(chartForecast.historicalContext.reason ?? "")}</p>
                 )}
                 <p>
-                  Base-UOM quantities are combined across products with
-                  different units; this is not revenue.
+                  This trend combines different base units. It cannot be used as a count of
+                  interchangeable items or packs. Use Demand Forecast for totals by unit.
                 </p>
               </div>
             </>

@@ -128,10 +128,16 @@ export interface ResearchKpiItem {
   unit: string;
   weight: number;
   weighted_contribution: number;
+  normalized_score?: number;
 }
 
 export interface ResearchAdvisoryResponse {
   advisory_id: string;
+  central_random_seed?: number;
+  random_seed?: number;
+  input_tables_artifact?: string;
+  demand_sha256?: string;
+  research_sensitivity_sha256?: string;
   official: false;
   forecast_package_id: string;
   scope: string;
@@ -153,6 +159,9 @@ export interface ResearchAdvisoryResponse {
     { items: ResearchKpiItem[]; overall_score: number }
   >;
   result: {
+    Strict_Operational_TLC_Status?: string;
+    Final_Operating_Recommendation_Status?: string;
+    Strict_Weighted_Evaluation?: { evaluation_status: string; evaluation_blockers: unknown[] };
     Conditional_Cost_Comparison: {
       Centralized_Full_TLC: number;
       Proposed_Decentralized_Full_TLC: number;
@@ -197,6 +206,7 @@ export interface ResearchAdvisoryResponse {
         Conditional_Total_Logistics_Cost: number;
         Conditional_Cost_Components: Record<string, number>;
         Conditional_Cost_Detail_Count: number;
+        Simulation_Horizon_Days?: number;
       }>
     >;
     research_model_scope: Record<string, unknown>;
@@ -208,7 +218,12 @@ export interface ResearchAdvisoryResponse {
       costs: Record<string, number>;
       score: { centralized: number; decentralized: number; winner: string };
     }>;
+    fixed_1_2_3_team_per_hub_capacity_sensitivity?: Record<string, Record<string, {
+      teams_per_hub: number; network_utilization_percent: number; capacity_valid: boolean;
+    }>>;
+    independent_transport_reconciliation?: Record<string, { counts: Record<string, number> }>;
     joint_assumption_corners: Array<{
+      assumptions?: Record<string, number>;
       centralized_TLC_php: number;
       decentralized_TLC_php: number;
       score: { centralized: number; decentralized: number; winner: string };

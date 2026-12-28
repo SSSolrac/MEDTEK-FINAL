@@ -9,6 +9,7 @@ import {
   PartialEvidenceNotice,
 } from "../components/ui";
 import { useAnalysisContext } from "../services/state";
+import { ResearchScope } from "../components/ResearchInputs";
 import { exportEvaluationCsv } from "../components/comparison/evaluationCsv";
 import { whole } from "../utils/format";
 import { scenarios } from "../utils/logistics";
@@ -129,6 +130,7 @@ export default function ScenarioComparison() {
                 ? `${whole(research.products)} Evaluated Products${view.horizonDays === null ? "" : ` · ${view.horizonDays} Days`} · Matched Workload`
                 : `Stored run · ${storedPeriod(c.storedRun)} · ${view.profile ? weightingProfileLabel(view.profile, false) : "Weights not supplied"}${view.ranked ? "" : " · No final ranking."}`}
             </p>
+            {research && <ResearchScope data={research} />}
             <div className="comparison-score-grid">
               {scenarios.map((scenario, index) => (
                 <div key={scenario}>

@@ -60,7 +60,7 @@ export function HistoricalTrendChart({ data }: { data: Historical }) {
       <div
         className="chart historical-trend-chart"
         role="img"
-        aria-label="Monthly historical sales volume in base-UOM units"
+        aria-label="Monthly historical sales in base units"
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
@@ -197,7 +197,7 @@ export function HistoricalCategoryChart({
         aria-label={
           region
             ? "Historical customer-region volume in units"
-            : "Historical product-category volume in base-UOM units"
+            : "Historical sales by product category in base units"
         }
         style={{ height: Math.max(190, rows.length * 40 + 35) }}
       >
@@ -388,7 +388,7 @@ export function RevisedScenarioAnnualChart({
             <Line
               type="linear"
               dataKey="quantity"
-              name="Annual base-UOM quantity"
+              name="Annual quantity in base units"
               stroke="var(--scenario-centralized)"
               strokeWidth={2.5}
               dot={{ r: 4 }}

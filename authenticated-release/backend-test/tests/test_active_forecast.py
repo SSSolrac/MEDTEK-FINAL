@@ -19,7 +19,11 @@ class ActiveForecastTests(unittest.TestCase):
             Forecast_Status='READY',Final_Fit_Status='FALLBACK_ES',Fallback_Reason='sample',
             Training_Start_Week='2022-01-02',Training_End_Week='2025-12-28',Training_Weeks='208')
             for week,quantity in [('2026-01-04','0.1'),('2026-01-11','0.2')]]
-        self.selection=[{'Product_ID':'P1','Selected_Model':'SARIMA','Backtest_Folds':'4'}]
+        self.selection=[{'Product_ID':'P1','Selected_Model':'SARIMA','Backtest_Folds':'4',
+                         'Selected_Configuration':'Seasonal Only',
+                         'Backtest_Observations':'52','SARIMA_Valid_Folds':'4',
+                         **{key+'_'+metric:'0' for key in ('Selected','ES','SARIMA')
+                            for metric in ('MAE','RMSE','MAPE','Forecast_Bias')}}]
         self.shares={
             'P1': {
                 'CENTRAL LUZON': active.Decimal('0.25'),
@@ -42,6 +46,21 @@ class ActiveForecastTests(unittest.TestCase):
         with self.assertRaises(ValueError):active.parse_evidence(csv_bytes(self.rows+self.rows[:1]),csv_bytes(self.selection))
         self.rows[1]['Forecast_Week']='2026-01-18'
         with self.assertRaises(ValueError):active.parse_evidence(csv_bytes(self.rows),csv_bytes(self.selection))
+
+    def test_selected_scores_are_not_replaced_by_fallback_scores(self):
+        self.selection[0]['ES_MAE'] = '1'
+        active.parse_evidence(csv_bytes(self.rows), csv_bytes(self.selection))
+        self.selection[0]['Selected_MAE'] = '1'
+        with self.assertRaises(ValueError):
+            active.parse_evidence(csv_bytes(self.rows), csv_bytes(self.selection))
+
+    def test_missing_mape_is_distinct_from_zero_and_missing_folds(self):
+        for key in ('Selected_MAPE', 'SARIMA_MAPE', 'ES_MAPE'):
+            self.selection[0][key] = ''
+        active.parse_evidence(csv_bytes(self.rows), csv_bytes(self.selection))
+        self.selection[0]['SARIMA_Valid_Folds'] = '3'
+        with self.assertRaises(ValueError):
+            active.parse_evidence(csv_bytes(self.rows), csv_bytes(self.selection))
 
     def test_selection_mismatch_is_rejected(self):
         self.selection[0]['Selected_Model']='EXPONENTIAL_SMOOTHING'

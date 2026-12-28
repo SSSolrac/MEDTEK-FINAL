@@ -1,3 +1,4 @@
+import { datasetName } from "./displayLabels";
 import type { Historical } from "../types";
 import type { RevisedHistoricalScenario } from "../services/revisedHistory";
 import type { RevisedAnnualRow } from "../components/HistoricalCharts";
@@ -28,13 +29,17 @@ export function monthlyRowsForYear(data: Historical, year: number) {
       sales: row && isAvailable(row.sales) ? row.sales : null,
       recordCount: row ? row.recordCount : null,
       sourceRecordCount: row ? row.sourceRecordCount : null,
-      evidence: "Historical Reference",
+      evidence: year === 2025 ? "Observed sales" : "Historical sales reference",
     } satisfies HistoricalMonthRow;
   });
 }
 
-const modeled = "Modeled Estimate";
-const observed = "Historical reference";
+const modeled = "Modeled Historical Data";
+const observed = "Historical sales reference";
+const sourceNames = (data?: Historical | null, year?: number) =>
+  data?.sources?.filter(source => !year || !source.periodFrom || !source.periodTo ||
+    (source.periodFrom.slice(0, 4) <= String(year) && source.periodTo.slice(0, 4) >= String(year)))
+    .map(source => datasetName(source.name)).join(" | ") || "Historical sales records";
 
 export function downloadAnnualSalesCsv(
   rows: RevisedAnnualRow[],
@@ -52,7 +57,7 @@ export function downloadAnnualSalesCsv(
       "Records",
       "Products",
       "Weeks",
-      "Source records",
+      "Source records", "Source",
     ],
     rows.map((row) => {
       const model = scenario.years.find((item) => item.year === row.year);
@@ -64,13 +69,14 @@ export function downloadAnnualSalesCsv(
         row.year,
         row.quantity,
         row.year === 2025 ? reference?.quantityBasis : "Eligible Base Units",
-        row.year === 2025 ? observed : modeled,
+        row.year === 2025 ? "Observed sales" : modeled,
         isAvailable(row.quantity) ? "Available" : "Unavailable",
         model?.record_count ??
           months?.reduce((sum, item) => sum + item.recordCount, 0),
         model?.product_count,
         model?.week_count,
         months?.reduce((sum, item) => sum + item.sourceRecordCount, 0),
+        row.year === 2025 ? sourceNames(reference, 2025) : datasetName(scenario.source_file),
       ];
     }),
   );
@@ -81,8 +87,10 @@ export function downloadMonthlySalesCsv(
   rows: HistoricalMonthRow[] | null,
   reference: Historical | null | undefined,
   annualQuantity?: number,
+  modeledFile?: string,
 ) {
-  const classification = year === 2025 ? observed : modeled;
+  const source = year === 2025 ? sourceNames(reference, year) : modeledFile ? datasetName(modeledFile) : modeled;
+  const classification = year === 2025 ? "Observed sales" : modeled;
   downloadCsv(
     `medtek-historical-monthly-${year}.csv`,
     [
@@ -94,7 +102,7 @@ export function downloadMonthlySalesCsv(
       "Eligible records",
       "Source records",
       "Classification",
-      "Availability",
+      "Availability", "Source",
     ],
     rows
       ? rows.map((row) => [
@@ -104,7 +112,7 @@ export function downloadMonthlySalesCsv(
           null,
           year === 2025
             ? reference?.quantityBasis
-            : "Eligible base units; ISO-week quantity prorated by calendar-day overlap",
+            : "Eligible base units allocated by calendar days in each ISO week",
           row.recordCount,
           row.sourceRecordCount,
           classification,
@@ -113,6 +121,7 @@ export function downloadMonthlySalesCsv(
               ? "Not reported"
               : csvAvailability(reference?.availability.monthly.status)
             : "Modeled allocation",
+          source,
         ])
       : [
           [
@@ -125,6 +134,7 @@ export function downloadMonthlySalesCsv(
             null,
             classification,
             "Unavailable",
+            source,
           ],
         ],
   );
@@ -144,7 +154,7 @@ export function downloadHistoricalBreakdownCsv(data: Historical) {
       "Eligible records",
       "Source records",
       "Classification",
-      "Availability",
+      "Availability", "Applied period", "Source",
     ],
     [
       [
@@ -217,6 +227,6 @@ export function downloadHistoricalBreakdownCsv(data: Historical) {
         observed,
         csvAvailability(availability.products.status),
       ]),
-    ],
+    ].map(row => [...row, period, sourceNames(data, data.period.from.slice(0, 4) === data.period.to.slice(0, 4) ? Number(data.period.from.slice(0, 4)) : undefined)]),
   );
 }

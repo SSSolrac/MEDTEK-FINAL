@@ -1,3 +1,4 @@
+import { evidenceText } from "../utils/displayLabels";
 import { useState } from "react";
 import {
   forecastChartStyle,
@@ -56,8 +57,8 @@ export function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
   if (hasHistorical) {
     return (
       <p className="chart-note" role="note">
-        {forecast.historicalContext?.source || "Historical sales context"}.
-        {" "}{forecast.historicalContext?.reason ||
+        {evidenceText(forecast.historicalContext?.source ?? "") || "Historical sales context"}.
+        {" "}{evidenceText(forecast.historicalContext?.reason ?? "") ||
           "Historical coverage and its relationship to the forecast cohort have not been supplied."}
       </p>
     );
@@ -65,7 +66,7 @@ export function ForecastHistoryNotice({ forecast }: { forecast: Forecast }) {
   if (!hasForecast) return null;
   return (
     <p className="chart-note">
-      {forecast.historicalContext?.reason ||
+      {evidenceText(forecast.historicalContext?.reason ?? "") ||
         "Historical weekly values are not included with this forecast; only forecast values are shown."}
     </p>
   );

@@ -1,3 +1,4 @@
+import { displayLabel } from "../utils/displayLabels";
 import type { Comparison, Forecast } from "../types";
 import { salesQuantity } from "./ui";
 import { scenarios, simulationEvidenceText } from "../utils/logistics";
@@ -54,7 +55,7 @@ export function SimulationRunEvidence({
           </div>
           <div>
             <dt>Stored raw run status</dt>
-            <dd>{run?.rawStatus ?? "Not supplied"}</dd>
+            <dd>{displayLabel(run?.rawStatus ?? "Not supplied")}</dd>
           </div>
           <div>
             <dt>Workload hash</dt>
@@ -85,7 +86,7 @@ export function SimulationRunEvidence({
         {run?.scenarios?.map((scenario) => (
           <p key={scenario.scenarioResultId}>
             {scenario.scenario} · Result {scenario.scenarioResultId} ·{" "}
-            {scenario.rawStatus ?? "Not supplied"}
+            {displayLabel(scenario.rawStatus ?? "Not supplied")}
           </p>
         ))}
       </details>
@@ -166,10 +167,7 @@ export function KpiEvidenceSummary({ comparison }: { comparison: Comparison }) {
                           : kpi.decentralized,
                     )}{" "}
                     · {kpi.unit} · Status:{" "}
-                    {evidence?.rawStatus ??
-                      evidence?.status ??
-                      kpi.status ??
-                      "Not supplied"}
+                    {displayLabel(evidence?.rawStatus ?? evidence?.status ?? kpi.status ?? "Not supplied")}
                   </p>
                   <p>
                     {simulationEvidenceText(

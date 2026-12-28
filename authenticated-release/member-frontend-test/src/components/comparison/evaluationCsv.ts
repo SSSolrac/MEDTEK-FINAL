@@ -1,5 +1,6 @@
 import type { ResearchAdvisoryResponse } from "../../services/api";
 import type { Comparison } from "../../types";
+import { researchColumns, researchValues } from "../../utils/researchExport";
 import { scenarios } from "../../utils/logistics";
 import { finalRecommendationReadiness } from "../../utils/recommendation";
 import {
@@ -50,6 +51,7 @@ export function exportEvaluationCsv(
     "Evaluation Status",
     "Scoring Profile",
     "Missing-Evidence Policy",
+    ...(advisory ? researchColumns : ["Stored run ID"]),
   ];
   const rows = view.rows.flatMap((row) =>
     scenarios.map((scenario, index) => {
@@ -144,7 +146,8 @@ export function exportEvaluationCsv(
     "\uFEFF" +
     [
       header,
-      ...rows.map((row) => [...row, missingEvidenceLabel(view.missingPolicy)]),
+      ...rows.map((row) => [...row, missingEvidenceLabel(view.missingPolicy),
+        ...(advisory ? researchValues(advisory) : [comparison.storedRun?.simulationRunId ?? null])]),
     ]
       .map((row) => row.map(csvCell).join(","))
       .join("\r\n") +

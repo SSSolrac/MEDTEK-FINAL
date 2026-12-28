@@ -95,7 +95,10 @@ function csvCell(value: string | number | null) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-export function simulationResultsCsv(comparison: Comparison) {
+import type { ResearchAdvisoryResponse } from "../services/api";
+import { researchColumns, researchValues } from "./researchExport";
+
+export function simulationResultsCsv(comparison: Comparison, evidence?: ResearchAdvisoryResponse) {
   const { primary, diagnostic } = simulationDisplayRows(comparison);
   const rows = diagnostic ? [...primary, diagnostic] : primary;
   const data = rows.map(({ label, values, unit, basis }) => [
@@ -103,10 +106,11 @@ export function simulationResultsCsv(comparison: Comparison) {
     ...values.map(({ amount }) => amount),
     csvUnits[unit],
     basis,
+    ...(evidence ? researchValues(evidence) : [comparison.storedRun?.simulationRunId ?? null]),
   ]);
   return (
     "\uFEFF" +
-    [["Metric", ...scenarios, "Unit", "Measurement basis"], ...data]
+    [["Metric", ...scenarios, "Unit", "Measurement basis", ...(evidence ? researchColumns : ["Stored run ID"])], ...data]
       .map((row) => row.map(csvCell).join(","))
       .join("\r\n") +
     "\r\n"

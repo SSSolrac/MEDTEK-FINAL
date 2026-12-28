@@ -416,11 +416,14 @@ test("Decision Support skips the exploratory fallback when verified research is 
       weight,
       unit,
       raw_value: kpi_code === "TOTAL_LOGISTICS_COST" ? cost : raw_value,
+      normalized_score: score,
+      weighted_contribution: score * weight / 100,
     })),
   });
   const costs = (cost: number) => ({
     Conditional_Total_Logistics_Cost: cost,
     Conditional_Cost_Components: {
+      STOCK_TRANSFER: 0,
       SUPPLIER_INBOUND: cost / 6,
       CUSTOMER_DELIVERY: cost / 6,
       INVENTORY_HOLDING: cost / 6,
