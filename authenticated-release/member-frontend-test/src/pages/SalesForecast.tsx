@@ -109,15 +109,18 @@ type ForecastContext = {
   missingMape: number;
   folds: number | null;
   observations: number | null;
+  conversionTargets?: string[];
+  conversion?: { target: string; total: string | null; products: number; sha256: string } | null;
 };
 
 function LocalForecast({ source, category, classifications }: {
   source: Forecast; category: string; classifications: Record<string, SalesCategory>;
 }) {
   const [unit, setUnit] = useState("");
-  const query = new URLSearchParams({ ...source.filters, unit, category });
+  const [targetUnit, setTargetUnit] = useState("");
+  const query = new URLSearchParams({ ...source.filters, unit, category, target_unit: targetUnit });
   const { data, loading, error, retry } = useResource(
-    () => request<Omit<ForecastContext, "classifications">>("/forecast-context?" + query), [source.id, unit, category],
+    () => request<Omit<ForecastContext, "classifications">>("/forecast-context?" + query), [source.id, unit, category, targetUnit],
   );
   if (loading || !data || (unit && data.unit !== unit))
     return <State loading={loading} error={error} retry={retry} />;
@@ -141,7 +144,19 @@ function LocalForecast({ source, category, classifications }: {
         </select>
       </label>{" "}
       Quantities cover {data.products} of {data.eligible} SKUs with a forecast for this region.
-      {" "}{data.unresolved} lack a confirmed unit and are available individually. No approved pack conversions are available.
+      {" "}{data.unresolved} lack a confirmed unit and are available individually.
+      {!data.conversionTargets?.length && " No reviewed pack conversions are configured."}
+    </p>}
+    {!!data.conversionTargets?.length && <p className="forecast-scope-label">
+      <label>Conversion preview{" "}
+        <select value={targetUnit} onChange={event => setTargetUnit(event.target.value)}>
+          <option value="">Source units</option>
+          {data.conversionTargets.map(code => <option key={code} value={code}>{code}</option>)}
+        </select>
+      </label>{" "}
+      {data.conversion && (data.conversion.total === null
+        ? "Conversion unavailable for this entire selection. Some SKUs lack confirmed units or factors."
+        : `Full filtered selection: ${displayForecastQuantity(Number(data.conversion.total))} ${data.conversion.target} across ${data.conversion.products} SKUs. Reference ${data.conversion.sha256}.`)}
     </p>}
     {data.coverage !== null && <p className="forecast-scope-label">
       Geographic shares cover {data.coverage.toFixed(1)}% of the national forecast for these SKUs.
@@ -995,8 +1010,8 @@ function ArchivedSalesForecast() {
         <summary>How products are classified</summary>
         A consistent sales category is provisional. Products without a label are unclassified.
         Conflicting records include a named category alongside a missing or different label.
-        These groups remain separate. Counts cover all regions and units. No approved product
-        category list is available.
+        These groups remain separate. Counts cover all regions and units. Reviewed SKU mappings
+        are marked Verified when a reviewed mapping is configured.
       </details>}
       {f.loading || f.error || !f.data ? (
         <State

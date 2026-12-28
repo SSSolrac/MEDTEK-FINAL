@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
@@ -90,15 +91,24 @@ def install_forecast_context(app, path):
     def categories():
         # The local engine opens the pinned, immutable sales database read-only.
         with app.state.db_engine.connect() as connection:
-            return classify_sales(connection.execute(text("""
+            catalog = classify_sales(connection.execute(text("""
                 SELECT DISTINCT product_id, subcategory FROM sales_fact
                 WHERE forecast_eligible = 1 AND invoice_date BETWEEN '2025-01-01' AND '2025-12-31'
             """)))
+        path = os.getenv("MEDTEK_APPROVED_CATEGORY_PATH")
+        if path:
+            from api.review_mappings import categories as approved_categories
+            try:
+                catalog.update(approved_categories(path, os.environ["MEDTEK_APPROVED_CATEGORY_SHA256"], catalog))
+            except (OSError, ValueError, KeyError):
+                raise HTTPException(503, "Reviewed category mapping is unavailable or invalid.") from None
+        return catalog
 
     app.state.forecast_categories = categories
 
     @app.get("/api/forecast-context")
-    def context(product: str, period: str, region: str, unit: str = "", category: str = "", db=Depends(get_db)):
+    def context(product: str, period: str, region: str, unit: str = "", category: str = "",
+                target_unit: str = "", db=Depends(get_db)):
         _, products, weeks, metrics, shares = evidence()
         if period != "2026" or region not in ("All Regions", *GEOGRAPHIC_REGIONS):
             raise HTTPException(400, "Unsupported forecast scope.")
@@ -146,9 +156,39 @@ def install_forecast_context(app, path):
             raise HTTPException(503, "Incomplete forecast calendar.")
         groups = sorted({catalog.get(s, {}).get("group", "Unclassified") for s in cohort})
         statuses = sorted({catalog.get(s, {}).get("status", "Unclassified") for s in cohort})
+        conversion = None
+        targets = set()
+        conversion_path = os.getenv("MEDTEK_APPROVED_CONVERSION_PATH")
+        if conversion_path:
+            from api.review_mappings import conversions, converted_total
+            try:
+                factors = conversions(conversion_path, os.environ["MEDTEK_APPROVED_CONVERSION_SHA256"], units)
+                targets = {target for _, target in factors}
+                if target_unit:
+                    if target_unit not in targets:
+                        raise ValueError("Unknown conversion target")
+                    # Conversion covers the full filtered portfolio, including
+                    # other base units. Never silently omit unresolved SKUs.
+                    scope = {product} if single else eligible
+                    quantities = {}
+                    for sku in scope:
+                        share = Decimal(1) if region == "All Regions" else shares[sku][region]
+                        quantities[sku] = sum((Decimal(row["Forecast_Qty"]) * share
+                                               for row in products[sku]), Decimal(0))
+                    total = converted_total(quantities, units, factors, target_unit)
+                    conversion = {"target": target_unit, "total": str(total) if total is not None else None,
+                                  "products": len(scope),
+                                  "sha256": os.environ["MEDTEK_APPROVED_CONVERSION_SHA256"]}
+            except (OSError, ValueError, KeyError):
+                raise HTTPException(503, "Reviewed conversion mapping is unavailable or invalid.") from None
+        elif target_unit:
+            raise HTTPException(400, "No reviewed conversion mapping is configured.")
         return {
             "categoryGroups": groups, "categoryStatuses": statuses,
-            "categoryFilter": category, "categorySource": "2025 eligible sales records",
+            "categoryFilter": category, "categorySource": (
+                "Reviewed mapping where available; otherwise 2025 eligible sales records"
+                if os.getenv("MEDTEK_APPROVED_CATEGORY_PATH") else "2025 eligible sales records"),
+            "conversionTargets": sorted(targets), "conversion": conversion,
             "selectionReason": metrics[product]["Selection_Reason"] if single else None,
             "coverage": float(100 * geographic / national) if national else None,
             "unallocated": float(max(Decimal(0), national - geographic)),
