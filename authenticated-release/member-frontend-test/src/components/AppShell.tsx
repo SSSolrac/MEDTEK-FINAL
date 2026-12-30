@@ -80,16 +80,24 @@ function preloadRoute(to: string) {
 
 export default function AppShell({ integrated=false, header }: {integrated?: boolean; header?: ReactNode}) {
   const [collapsed, setCollapsed] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    window.localStorage.getItem("medtek-theme") === "dark" ? "dark" : "light",
-  );
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      return window.localStorage.getItem("medtek-theme") === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    window.localStorage.setItem("medtek-theme", theme);
+    try {
+      window.localStorage.setItem("medtek-theme", theme);
+    } catch {
+      // Theme persistence is optional.
+    }
   }, [theme]);
   async function signOut() {
     setSigningOut(true);

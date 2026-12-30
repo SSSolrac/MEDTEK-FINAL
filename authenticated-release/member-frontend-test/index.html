@@ -1,1 +1,21 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#26375D"/><link rel="icon" type="image/png" href="/images/medtek-logo.png"/><title>MedTek | Decision Support System</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="theme-color" content="#26375D"/>
+    <link rel="icon" type="image/png" href="/images/medtek-logo.png"/>
+    <title>MedTek | Decision Support System</title>
+    <script src="/startup-recovery.js"></script>
+  </head>
+  <body>
+    <div id="root"><p id="medtek-boot-status" role="status">Loading MedTek…</p></div>
+    <section id="startup-recovery" hidden role="alert">
+      <h1>MedTek could not finish loading</h1>
+      <p>Refresh the page to load the latest version.</p>
+      <button id="startup-retry" type="button">Refresh MedTek</button>
+      <a href="/">Go to overview</a>
+    </section>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
