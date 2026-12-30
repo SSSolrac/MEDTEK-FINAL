@@ -181,8 +181,10 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
             raw = private_bytes(token, unit_pin) if hosted else path.read_bytes()
             units = unit_mapping(raw, products)
             catalog = categories(token, products)
+            display = product_display(token, products)
             return {sku: {"unit": units.get(sku), "category": catalog.get(sku, {}).get("group", "Unclassified"),
-                          "categoryStatus": catalog.get(sku, {}).get("status", "Unclassified")}
+                          "categoryStatus": catalog.get(sku, {}).get("status", "Unclassified"),
+                          **({"name": display[sku]["name"]} if sku in display else {})}
                     for sku in products}
         except (OSError, ValueError, KeyError):
             raise HTTPException(503, "Forecast trace references are unavailable or invalid.") from None

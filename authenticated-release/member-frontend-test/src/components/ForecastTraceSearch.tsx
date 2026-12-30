@@ -7,7 +7,7 @@ type Trace = {
     product: string; period: string; sourceQuantity: string; quantity: string;
     regionalShare: string; exact: boolean; sourceWeeks: number;
     firstWeek: string; lastWeek: string; finalModel: string;
-    unit?: string | null; category?: string; categoryStatus?: string;
+    unit?: string | null; category?: string; categoryStatus?: string; name?: string | null;
   }[];
   matchCount: number; truncated: boolean; forecastSha256: string; selectionSha256: string;
   regionalSharesSha256: string | null; scopeNote: string;
@@ -68,7 +68,7 @@ export default function ForecastTraceSearch({ filters, category = "", unit = "" 
       {!!result.matches.length && <div style={{ overflowX: "auto" }}><table>
         <thead><tr><th>SKU</th><th>Category</th><th>Unit</th><th>Period</th><th>Quantity</th><th>Match</th><th>Source weeks</th><th>Model</th></tr></thead>
         <tbody>{result.matches.map(row => <tr key={row.product + ":" + row.period}>
-          <td>{row.product}</td><td>{row.category || "Unavailable"}{row.categoryStatus && ` (${row.categoryStatus})`}</td>
+          <td>{row.product}{row.name && <><br />{row.name}</>}</td><td>{row.category || "Unavailable"}{row.categoryStatus && ` (${row.categoryStatus})`}</td>
           <td>{row.unit || "Unresolved"}</td><td>{row.period}</td><td>{row.quantity}</td>
           <td>{row.exact ? "Exact" : "Rounded"}</td>
           <td>{row.firstWeek} to {row.lastWeek} ({row.sourceWeeks})</td><td>{row.finalModel}</td>
