@@ -162,10 +162,12 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
             return local_categories()
         from api.review_mappings import categories as approved_categories, provisional_categories, reconciled_categories
         try:
-            catalog = (provisional_categories(private_provisional_bytes(token, provisional_pin), provisional_pin[0], products)
-                       if provisional_pin else {})
             if reconciled_pin:
                 catalog = reconciled_categories(private_provisional_bytes(token, reconciled_pin, "medtek-reconciled-categories.csv"), reconciled_pin[0], products)
+            elif provisional_pin:
+                catalog = provisional_categories(private_provisional_bytes(token, provisional_pin), provisional_pin[0], products)
+            else:
+                catalog = {}
             if category_pin:
                 catalog.update(approved_categories(private_bytes(token, category_pin), category_pin[0], products))
             return catalog

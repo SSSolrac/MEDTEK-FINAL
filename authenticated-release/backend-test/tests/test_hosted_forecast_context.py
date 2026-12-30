@@ -108,3 +108,18 @@ def test_reconciled_reference_uses_exact_private_object(monkeypatch):
     monkeypatch.setattr(supabase_private_evidence, "read_verified_bytes_at_path", read)
     assert context.private_provisional_bytes("user-token", (digest(raw), len(raw)), "medtek-reconciled-categories.csv") == raw
     assert calls == [("user-token", digest(raw), len(raw), "medtek-reconciled-categories.csv")]
+
+
+def test_reconciled_reference_replaces_older_provisional_read(monkeypatch):
+    raw = b'Product_ID,Category,Status,Basis,Sales_Labels,Master_Labels\nA,Devices,Provisional,Product master only,[],"[""Devices""]"\n'
+    calls = []
+    def read(token, pin, name="medtek-provisional-categories.csv"):
+        calls.append(name)
+        return raw
+    monkeypatch.setattr(context, "private_provisional_bytes", read)
+    app = FastAPI()
+    context.install_forecast_context(app, hosted=True, provisional_pin=("0" * 64, 1),
+                                     reconciled_pin=(digest(raw), len(raw)))
+    result = app.state.forecast_categories("user-token", {"A": {}})
+    assert result["A"]["status"] == "Provisional"
+    assert calls == ["medtek-reconciled-categories.csv"]
