@@ -121,12 +121,13 @@ def install_hosted_forecast_context(app):
         app, hosted=True, unit_pin=(UNIT_SHA, valid_size(size)),
         category_pin=optional_pin("MEDTEK_FORECAST_CATEGORY"),
         conversion_pin=optional_pin("MEDTEK_FORECAST_CONVERSION"),
+        display_pin=optional_pin("MEDTEK_PRODUCT_DISPLAY"),
     )
     return True
 
 
 def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
-                             category_pin=None, conversion_pin=None):
+                             category_pin=None, conversion_pin=None, display_pin=None):
     app.state.local_forecast_context = True
 
     @lru_cache(maxsize=1)
@@ -158,6 +159,17 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
             raise HTTPException(503, "Reviewed category mapping is unavailable or invalid.") from None
 
     app.state.forecast_categories = categories
+
+    def product_display(token, products):
+        if not display_pin:
+            return {}
+        from api.product_display import product_display_for
+        try:
+            return product_display_for(private_bytes(token, display_pin), products)
+        except (OSError, ValueError, KeyError):
+            raise HTTPException(503, "Product display reference is invalid.") from None
+
+    app.state.forecast_product_display = product_display
 
     @app.get("/api/forecast-context")
     def context(request: Request, product: str, period: str, region: str, unit: str = "", category: str = "",

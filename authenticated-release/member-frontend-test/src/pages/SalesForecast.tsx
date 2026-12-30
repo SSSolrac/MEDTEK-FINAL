@@ -927,6 +927,7 @@ function ArchivedSalesForecast() {
   const [category, setCategory] = useState("");
   const [pendingCategory, setPendingCategory] = useState("");
   const classifications = catalog.data?.salesCategories;
+  const displayNames = catalog.data?.productDisplay;
   const categories = [...new Set(Object.values(classifications ?? {}).map(item => item.group))].sort();
   const productOptions = (catalog.data?.products ?? []).filter(sku =>
     sku === "All Products" || !pendingCategory || classifications?.[sku]?.group === pendingCategory);
@@ -999,7 +1000,11 @@ function ArchivedSalesForecast() {
                   <option value="">No options available</option>
                 )}
                 {control.options.map((option) => (
-                  <option key={option}>{option}</option>
+                  <option key={option} value={option}>
+                    {control.key === "product" && displayNames?.[option]?.name
+                      ? `${displayNames[option].name} · ${option}`
+                      : option}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1013,6 +1018,12 @@ function ArchivedSalesForecast() {
           <SlidersHorizontal size={15} aria-hidden="true" /> Apply Filters
         </button>
       </form>
+      {displayNames && <details className="forecast-scope-label">
+        <summary>Product display names</summary>
+        Names come from the existing product master. Conflicting or missing names
+        are shown by ID only. Brand names are not inferred. All forecasts retain
+        their original product IDs.
+      </details>}
       {classifications && <details className="forecast-scope-label">
         <summary>How products are classified</summary>
         A consistent sales category is provisional. Products without a label are unclassified.

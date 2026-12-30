@@ -296,6 +296,10 @@ export type SalesCategory = {
 };
 
 export interface ForecastOptions {
+  productDisplay?: Record<string, {
+    name: string | null;
+    status: "Source name" | "Conflicting names" | "No source name";
+  }>;
   salesCategories?: Record<string, SalesCategory>;
   localForecastContext?: boolean;
   periods: string[];

@@ -222,6 +222,9 @@ def options(request: Request, include_default_forecast: bool = False):
     if getattr(request.app.state, 'local_forecast_context', False):
         response['localForecastContext'] = True
         if include_default_forecast:
+            display = request.app.state.forecast_product_display(access_token, products)
+            if display:
+                response['productDisplay'] = display
             catalog = request.app.state.forecast_categories(access_token, products)
             response['salesCategories'] = {
                 sku: catalog.get(sku, {"group": "Unclassified", "status": "Unclassified", "labels": []})
