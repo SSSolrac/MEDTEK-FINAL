@@ -453,7 +453,7 @@ function ForecastResults({ forecast, context }: { forecast: Forecast; context?: 
           {forecast.modelAssignmentCounts && (
             <div className="table-scroll" role="region" aria-label="Model assignment counts" tabIndex={0}>
               <table>
-                <caption>National model assignments for {forecast.modelAssignmentCounts.products} products{allProducts && " · all units"}</caption>
+                <caption>{forecast.filters.region === "All Regions" ? "National" : forecast.filters.region} model assignments for {forecast.modelAssignmentCounts.products} products{allProducts && " · all units"} · before category and base-unit filters</caption>
                 <thead><tr><th>Model</th><th>Selected</th><th>Final used</th></tr></thead>
                 <tbody>
                   {[...Object.keys(forecast.modelAssignmentCounts.selected), ...Object.keys(forecast.modelAssignmentCounts.final)]

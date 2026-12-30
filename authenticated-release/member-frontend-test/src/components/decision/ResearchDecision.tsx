@@ -3,6 +3,7 @@ import { researchColumns, researchValues } from "../../utils/researchExport";
 import { ResearchScope } from "../ResearchInputs";
 import { ReplicationEvidence } from "../ReplicationEvidence";
 import { researchComparison } from "../../services/researchEvaluation";
+import { scoreDifference } from "../../utils/sensitivity";
 import { evaluationPresentation } from "../comparison/evaluationPresentation";
 import {
   DecisionDashboard,
@@ -175,6 +176,22 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
         {entry.assumptions && <> Annual holding {entry.assumptions.hold * 100}%,
           handling {entry.assumptions.minutes} minutes, overhead {entry.assumptions.overhead * 100}%.</>}</p>)}
       <p>One-at-a-time cases: {individual.length}. Preference reversals: {reversals}.</p>
+      {individual.length > 0 && <div className="exploratory-table-wrap">
+        <table className="exploratory-kpis">
+          <caption>Individual assumption tests. Scores are out of 100.</caption>
+          <thead><tr><th scope="col">Assumption test</th><th scope="col">Centralized</th>
+            <th scope="col">Decentralized</th><th scope="col">Difference</th><th scope="col">Preferred</th></tr></thead>
+          <tbody>{individual.map(({ name, score }, index) => {
+            const difference = scoreDifference(score.centralized, score.decentralized);
+            return <tr key={`${name}-${index}`}><th scope="row">{name}</th>
+              <td>{difference === null ? "Not available" : score.centralized.toFixed(4)}</td>
+              <td>{difference === null ? "Not available" : score.decentralized.toFixed(4)}</td>
+              <td>{difference === null ? "Not available" : `${difference > 0 ? "+" : ""}${difference.toFixed(4)}`}</td>
+              <td>{preferredLabel(score.winner)}</td></tr>;
+          })}</tbody>
+        </table>
+        <p>Difference is Decentralized minus Centralized. Positive values favor Decentralized.</p>
+      </div>}
       {Object.entries(sensitivity?.fixed_1_2_3_team_per_hub_capacity_sensitivity ?? {}).map(([scenario, entries]) =>
         <p key={scenario}>{preferredLabel(scenario)} capacity stress tests: {Object.values(entries).map(item =>
           `${item.teams_per_hub} team(s) per hub, ${item.network_utilization_percent.toFixed(2)}% utilization (${item.capacity_valid ? "within capacity" : "capacity exceeded"})`

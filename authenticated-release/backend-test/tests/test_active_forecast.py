@@ -155,4 +155,24 @@ class ActiveForecastTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 404)
         self.assertIn('No verified regional allocation', error.exception.detail)
 
+    def test_regional_model_counts_only_include_contributing_products(self):
+        from starlette.requests import Request
+        request = Request({'type':'http','method':'GET','path':'/api/forecasts','headers':[], 'query_string':b''})
+        second = [{**row, 'Product_ID':'P2'} for row in self.rows]
+        evidence = (self.rows + second, {'P1':self.rows, 'P2':second},
+                    ['2026-01-04','2026-01-11'],
+                    {'P1':self.selection[0], 'P2':{**self.selection[0], 'Product_ID':'P2'}}, self.shares)
+        with patch.object(active, 'evidence', return_value=evidence), patch.object(
+            active, 'owner_acceptance',
+            return_value={'research_selection':'APPROVED','company_implementation_approval':'NOT_GRANTED'},
+        ):
+            national = active.forecast(request, '2026', 'All Products', 'All Regions', False, None)
+            regional = active.forecast(request, '2026', 'All Products', 'CENTRAL LUZON', False, None)
+        self.assertEqual(national['products'], 2)
+        self.assertEqual(regional['products'], 1)
+        self.assertEqual(regional['modelAssignmentCounts']['products'], 1)
+        self.assertEqual([row['product'] for row in regional['productModels']], ['P1'])
+        self.assertEqual([row['Product_ID'] for row in regional['provenance']['modelDetails']], ['P1'])
+        self.assertEqual(regional['regionalAllocation']['unallocatedQuantity'], 0.375)
+
 if __name__=='__main__':unittest.main()

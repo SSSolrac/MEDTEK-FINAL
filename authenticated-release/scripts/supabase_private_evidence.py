@@ -164,8 +164,8 @@ def _object_url(digest: str, chunk_index: int) -> str:
 
 
 def _named_object_url(object_name: str) -> str:
-    """Build a URL for the one pinned derived-summary object layout."""
-    if not re.fullmatch(r"sha256/[0-9a-f]{64}/summary/0000", object_name):
+    """Build a URL for an explicitly permitted derived evidence layout."""
+    if object_name != "medtek-provisional-categories.csv" and not re.fullmatch(r"sha256/[0-9a-f]{64}/summary/0000", object_name):
         raise PrivateEvidenceError("Private evidence object path is invalid.")
     base = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     if not base.startswith("https://"):
@@ -343,7 +343,7 @@ def read_verified_bytes_at_path(
 ) -> bytes:
     """Read one small, hash-pinned summary under a pinned evidence folder.
 
-    The object path is deliberately restricted to ``sha256/<source>/summary/0000``.
+    Object paths are restricted to approved derived evidence layouts.
     Authorization still comes from the caller's JWT and Storage RLS; the bytes
     are cached only after their independent size and SHA-256 checks pass.
     """

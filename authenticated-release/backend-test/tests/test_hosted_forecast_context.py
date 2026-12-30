@@ -82,3 +82,17 @@ def test_hosted_install_requires_explicit_configuration(monkeypatch):
     monkeypatch.setenv("MEDTEK_FORECAST_CATEGORY_SHA256", "bad")
     with pytest.raises(ValueError):
         context.install_hosted_forecast_context(app)
+
+
+def test_hosted_provisional_category_is_not_verified_and_requires_private_read(monkeypatch):
+    raw = b'Product_ID,Category,Status,Source_Labels\nA,Devices,Provisional,"[""Devices""]"\n'
+    calls = []
+    def read(token, sha, size, name):
+        calls.append((token, sha, size, name))
+        return raw
+    import supabase_private_evidence
+    monkeypatch.setattr(supabase_private_evidence, "read_verified_bytes_at_path", read)
+    assert context.private_provisional_bytes("user-token", (digest(raw), len(raw))) == raw
+    assert calls == [("user-token", digest(raw), len(raw), "medtek-provisional-categories.csv")]
+    from api.review_mappings import provisional_categories
+    assert provisional_categories(raw, digest(raw), {"A": {}})["A"]["status"] == "Provisional"

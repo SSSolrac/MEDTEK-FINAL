@@ -290,6 +290,12 @@ def forecast(request: Request, period: str=Query(...), product: str=Query(...), 
     series=[{'period':week,'forecast':float(total)} for week,total in sorted(totals.items())]
     if not series:
         raise HTTPException(404, 'No verified regional allocation is available for this selection.')
+    # Model and product counts describe the selected regional cohort. Keep
+    # national_totals and geographic_totals based on the original selection
+    # above so coverage still uses the national denominator.
+    contributing = selected if region == 'All Regions' else {
+        key: group for key, group in selected.items() if region in shares.get(key, {})
+    }
     performance=[]
     if product!='All Products':
         for prefix,label in [('ES','Exponential Smoothing'),('SARIMA','SARIMA')]:
@@ -307,12 +313,12 @@ def forecast(request: Request, period: str=Query(...), product: str=Query(...), 
     return {
         'id':f'sales-forecast:{FORECAST_SHA256}:{period}:{product}:{region}',
         'filters':{'period':period,'product':product,'region':region},
-        'demand':float(sum(totals.values())), 'products':len(selected), 'horizon':len(series),
+        'demand':float(sum(totals.values())), 'products':len(contributing), 'horizon':len(series),
         'simulationDemand':None,'simulationEligibleProducts':None,
         'regions':len(GEOGRAPHIC_REGIONS) if region == 'All Regions' else 1,
         'selectedModel':MODEL_NAMES[selected[product][0]['Final_Model_Used']] if product!='All Products' else 'Per-product selection',
-        'modelAssignmentCounts':model_assignment_counts(selected),
-        'productModels':[{'product':key,'model':MODEL_NAMES[group[0]['Final_Model_Used']]} for key,group in sorted(selected.items())],
+        'modelAssignmentCounts':model_assignment_counts(contributing),
+        'productModels':[{'product':key,'model':MODEL_NAMES[group[0]['Final_Model_Used']]} for key,group in sorted(contributing.items())],
         'methodology':{'frequency':'weekly','forecastYear':int(period),'demandBasis':'Verified saved product × week forecast; mixed base units, not revenue. Regional quantities use observed product-region sales shares from the verified 2021–2025 history; non-geographic and unmapped demand is not redistributed.',
             'initialTrainingWeeks':None,'validationHorizonWeeks':None,'completedFolds':int(metrics[product]['Backtest_Folds']) if product!='All Products' else None,
             'biasUnit':'base units','biasDefinition':'Mean(actual - forecast); positive means underforecasting. Metrics are saved per-product backtests, not forecast-year realized accuracy.'},
@@ -324,7 +330,7 @@ def forecast(request: Request, period: str=Query(...), product: str=Query(...), 
         'provenance':{'artifact':'SCENARIO_A_FORECAST.csv','sha256':FORECAST_SHA256,'packageId':PACKAGE_ID,'selectionSha256':SELECTION_SHA256,
             'researchSelection':owner_acceptance()['research_selection'],'companyImplementationApproval':owner_acceptance()['company_implementation_approval'],
             'originalCatalogSelection':'PENDING_PRESERVED','scope':'RESEARCH_ONLY',
-            'modelDetails':[{key:group[0][key] for key in ('Product_ID','Selected_Model','Selected_Configuration','Final_Model_Used','Final_Configuration_Used','Final_Fit_Status','Fallback_Reason','Training_Start_Week','Training_End_Week','Training_Weeks')} for group in selected.values()]},
+            'modelDetails':[{key:group[0][key] for key in ('Product_ID','Selected_Model','Selected_Configuration','Final_Model_Used','Final_Configuration_Used','Final_Fit_Status','Fallback_Reason','Training_Start_Week','Training_End_Week','Training_Weeks')} for group in contributing.values()]},
     }
 
 @router.get('/forecasts/export')
