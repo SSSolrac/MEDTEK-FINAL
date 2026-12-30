@@ -45,6 +45,8 @@ APPROVED = {
 
 # Exact byte length of the canonical, SHA-256-pinned full advisory response.
 PRIVATE_ADVISORY_BYTES = 134095
+PRIVATE_SOURCE_REFERENCES_SHA256 = "84d08c42966e79a6ebbe20189f33a9424efd905ad525fbdfe5b492d95f9ccb9b"
+PRIVATE_SOURCE_REFERENCES_BYTES = 6302
 
 
 def _database_password(environ=None):
@@ -534,7 +536,26 @@ def build_research_api(engine, read_session):
         from verified_advisory_summary import SOURCE
 
         if os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower() == "supabase":
-            raise HTTPException(503, "Detailed input archive is not mounted.")
+            from fastapi.responses import Response
+            from supabase_private_evidence import PrivateEvidenceError, read_verified_bytes_at_path
+            try:
+                payload = read_verified_bytes_at_path(
+                    getattr(request.state, "medtek_storage_access_token", None),
+                    PRIVATE_SOURCE_REFERENCES_SHA256, PRIVATE_SOURCE_REFERENCES_BYTES,
+                    "medtek-private-source-references.json",
+                )
+                data = json.loads(payload)
+                if (not isinstance(data, dict) or data.get("advisory") != SOURCE["advisory_id"]
+                        or data.get("artifact") != SOURCE["artifact_sha256"]
+                        or data.get("inputs") != SOURCE["input_tables_sha256"]
+                        or not isinstance(data.get("rows"), list) or not data["rows"]
+                        or any(not isinstance(row, dict) or set(row) != {"table", "kind", "item", "value", "unit"}
+                               for row in data["rows"])):
+                    raise ValueError("Invalid private source reference projection")
+            except (PrivateEvidenceError, ValueError, TypeError, UnicodeError):
+                raise HTTPException(503, "Verified input references unavailable.",
+                                    headers={"Cache-Control": "no-store"}) from None
+            return Response(content=payload, media_type="application/json", headers={"Cache-Control": "no-store"})
         research_advisory_from_supabase(request)
         default = Path(__file__).resolve().parents[1] / "archive-cache/sha256" / SOURCE["artifact_sha256"]
         path = Path(os.environ.get("MEDTEK_ADVISORY_ARTIFACT_PATH", default)).expanduser()

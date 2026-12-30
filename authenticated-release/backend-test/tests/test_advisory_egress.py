@@ -30,6 +30,21 @@ class AdvisoryEgressTests(unittest.TestCase):
     FULL = "/api/simulation/capstone/advisory"
     SUMMARY = FULL + "-summary"
 
+    def test_hosted_source_references_use_only_the_pinned_private_projection(self):
+        data = {"advisory": self.source["advisory_id"], "artifact": self.source["artifact_sha256"],
+                "inputs": self.source["input_tables_sha256"], "rows": [
+                    {"table": "lanes", "kind": "Modeled", "item": "Test", "value": 2, "unit": "days"}]}
+        raw = manifest.canonical_bytes(data)
+        with patch.object(storage, "read_verified_bytes_at_path", return_value=raw) as read:
+            response = self.client.get("/api/simulation/capstone/references")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), data)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(read.call_args.args[-1], "medtek-private-source-references.json")
+        data["inputs"] = "wrong"
+        with patch.object(storage, "read_verified_bytes_at_path", return_value=manifest.canonical_bytes(data)):
+            self.assertEqual(self.client.get("/api/simulation/capstone/references").status_code, 503)
+
     def setUp(self):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
