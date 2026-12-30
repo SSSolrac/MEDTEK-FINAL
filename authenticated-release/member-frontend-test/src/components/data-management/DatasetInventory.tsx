@@ -61,7 +61,7 @@ export function DatasetInventory() {
     );
   };
   const historical = useResource(() => analyticsService.get());
-  const references = useResource(loadSourceReferences);
+  const references = useResource(() => stagingFeaturesEnabled ? loadSourceReferences() : Promise.resolve([]));
   const referencesHeadingId = useId();
   const coverage = historical.data?.quality.coveredPeriod;
   const monthlyAvailability = historical.data?.availability.monthly;
@@ -189,7 +189,7 @@ export function DatasetInventory() {
             ["Dataset", "Basis", "From", "To", "Count", "Unit", "Reference", "SHA256"], provenance)}>
           Export dataset list (CSV)
         </button>
-        {advisory && <ResearchInputs data={advisory} inventory />}
+        {stagingFeaturesEnabled && advisory && <ResearchInputs data={advisory} inventory />}
       </section>
       {forecast.data?.provenance && (
         <section className="management-references" aria-label="Forecast source and approval">
@@ -208,7 +208,16 @@ export function DatasetInventory() {
         aria-labelledby={referencesHeadingId}
       >
         <h3 id={referencesHeadingId}>Additional source references</h3>
-        {groups.length > 0 ? (
+        {!stagingFeaturesEnabled ? (
+          advisory ? <ResearchInputs data={advisory} inventory /> : (
+            <>
+              <p className="management-scope-note">{researchAdvisory.loading
+                ? "Loading research source references…"
+                : "Research source references are unavailable."}</p>
+              {researchAdvisory.error && <button className="text-link" onClick={researchAdvisory.retry}>Retry research sources</button>}
+            </>
+          )
+        ) : groups.length > 0 ? (
           <table aria-labelledby={referencesHeadingId}>
             <thead>
               <tr>

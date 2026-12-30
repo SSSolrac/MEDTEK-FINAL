@@ -293,6 +293,23 @@ test("expired email callback is sanitized from the address bar", async ({
   await expect(page).not.toHaveURL(/access_token|error_code|mock-token/i);
 });
 
+test("data management reports unavailable research sources and offers a retry", async ({ page }) => {
+  await page.route("**/api/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({
+      status: path === "/api/auth/me" ? 200 : 503,
+      contentType: "application/json",
+      body: JSON.stringify(path === "/api/auth/me"
+        ? { user: { id: "test", name: "Test User", email: "test@example.invalid" } }
+        : { detail: "Unavailable" }),
+    });
+  });
+  await page.goto("/data-management");
+  await expect(page.getByText("Research source references are unavailable.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry research sources" })).toBeVisible();
+  await expect(page.getByText("Source references are pending review.")).toHaveCount(0);
+});
+
 test("unavailable staging sources fail closed with an accurate status", async ({
   page,
 }) => {
