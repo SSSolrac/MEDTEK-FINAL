@@ -49,15 +49,16 @@ class AdvisoryEgressTests(unittest.TestCase):
         self.source["advisory_id"] = self.digest(self.record)
         self.full = {
             "advisory_id": self.source["advisory_id"],
+            "forecast_sha256": self.source["forecast_sha256"],
             "official": False,
             "evaluation_status": "READY",
             "evaluation_scope": "RESEARCH_SCENARIO_ONLY",
             "official_approval_status": "NOT_GRANTED",
             "products": 476,
-            "scenario_evidence": [
-                {"scenario_id": "CENTRALIZED", "details": {"cost": 123.45, "unknown": None}},
-                {"scenario_id": "DECENTRALIZED", "details": {"cost": 234.56, "unknown": None}},
-            ],
+            "scenario_evidence": {
+                "CENTRALIZED": {"details": {"cost": 123.45, "unknown": None}},
+                "DECENTRALIZED": {"details": {"cost": 234.56, "unknown": None}},
+            },
             "final_recommendation": {
                 "status": "READY",
                 "distribution_model": "CENTRALIZED",
@@ -80,6 +81,7 @@ class AdvisoryEgressTests(unittest.TestCase):
             "summary": self.summary,
         }
         self.raw = manifest.canonical_bytes(self.envelope)
+        self.full_raw = manifest.canonical_bytes(self.full)
         self.stack.enter_context(patch.object(manifest, "SOURCE", self.source))
         self.stack.enter_context(patch.object(manifest, "SUMMARY_BYTES", len(self.raw)))
         self.stack.enter_context(patch.object(manifest, "SUMMARY_SHA256", hashlib.sha256(self.raw).hexdigest()))
@@ -95,6 +97,7 @@ class AdvisoryEgressTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("medtek_egress_test_api", SCRIPTS / "medtek_postgres_test_api.py")
         self.api = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.api)
+        self.stack.enter_context(patch.object(self.api, "PRIVATE_ADVISORY_BYTES", len(self.full_raw)))
         # Only route behavior is under test. Avoid a platform-specific libpq
         # dependency and make it impossible to reach a production database.
         self.stack.enter_context(patch.object(
@@ -126,6 +129,7 @@ class AdvisoryEgressTests(unittest.TestCase):
         self.requests = []
         self.storage_status = 200
         self.stored_raw = self.raw
+        self.stored_full = self.full_raw
         storage._CACHE.clear()
         self.addCleanup(storage._CACHE.clear)
         self.http = httpx.Client(transport=httpx.MockTransport(self.storage_request))
@@ -152,16 +156,17 @@ class AdvisoryEgressTests(unittest.TestCase):
     def storage_request(self, request):
         self.requests.append(request)
         self.assertEqual(request.method, "GET")
-        self.assertTrue(request.url.path.endswith(manifest.SUMMARY_OBJECT_PATH), request.url)
+        self.assertTrue(request.url.path.endswith("medtek-private-advisory.json"), request.url)
+        raw = self.stored_full
         if self.storage_status != 200:
             return httpx.Response(self.storage_status, json={"error": "offline failure"})
         if "range" in request.headers:
             self.assertEqual(request.headers["range"], "bytes=0-0")
             self.assertEqual(request.headers["if-match"], '"test-summary"')
-            return httpx.Response(206, content=self.stored_raw[:1], headers={
-                "content-range": f"bytes 0-0/{len(self.stored_raw)}", "etag": '"test-summary"',
+            return httpx.Response(206, content=raw[:1], headers={
+                "content-range": f"bytes 0-0/{len(raw)}", "etag": '"test-summary"',
             })
-        return httpx.Response(200, content=self.stored_raw, headers={"etag": '"test-summary"'})
+        return httpx.Response(200, content=raw, headers={"etag": '"test-summary"'})
 
     def test_cold_and_warm_full_responses_preserve_every_detail_and_export_field(self):
         for _ in range(2):
@@ -169,8 +174,8 @@ class AdvisoryEgressTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.content, manifest.canonical_bytes(self.full))
             self.assertEqual(response.headers["cache-control"], "no-store")
-        self.assertEqual(self.db.execute.call_count, 2)  # two SELECTs, only on cold read
-        self.render.assert_called_once_with(dict(self.record, advisory_id=self.source["advisory_id"]))
+        self.assertEqual(self.db.execute.call_count, 0)
+        self.render.assert_not_called()
         self.assertEqual(len(self.requests), 2)
         self.assertNotIn("range", self.requests[0].headers)
         self.assertEqual(self.requests[1].headers["range"], "bytes=0-0")
@@ -195,7 +200,7 @@ class AdvisoryEgressTests(unittest.TestCase):
                     self.storage_status = status
                     result = self.client.get(path)
                     self.assertEqual(result.status_code, 503, result.text)
-                    self.assertEqual(result.json()["detail"], "Verified research advisory summary unavailable.")
+                    self.assertEqual(result.json()["detail"], "Verified research advisory evidence unavailable.")
         self.connect.assert_not_called()
         self.archive_read.assert_not_called()
         self.chunk_read.assert_not_called()
@@ -208,27 +213,26 @@ class AdvisoryEgressTests(unittest.TestCase):
         self.archive_read.assert_not_called()
 
     def test_tampered_summary_fails_closed(self):
-        self.stored_raw = self.raw.replace(b"CENTRALIZED", b"CENTRALIZE!")
+        self.stored_full = self.full_raw.replace(b"CENTRALIZED", b"CENTRALIZE!")
         for path in (self.SUMMARY, self.FULL):
             self.assertEqual(self.client.get(path).status_code, 503)
         self.connect.assert_not_called()
         self.assertEqual(storage._CACHE, {})
 
-    def test_changed_archived_record_is_rejected(self):
-        self.record["test_fixture"] = "tampered"
+    def test_changed_full_projection_is_rejected(self):
+        self.stored_full = self.full_raw.replace(b"123.45", b"123.46")
         self.assertEqual(self.client.get(self.FULL).status_code, 503)
         self.render.assert_not_called()
 
     def test_changed_detail_result_is_rejected_by_original_full_response_pin(self):
-        self.render.return_value = copy.deepcopy(self.full)
-        self.render.return_value["export_only_detail"]["rows"][0]["quantity"] = 8
+        changed = copy.deepcopy(self.full)
+        changed["export_only_detail"]["rows"][0]["quantity"] = 8
+        self.stored_full = manifest.canonical_bytes(changed)
         self.assertEqual(self.client.get(self.FULL).status_code, 503)
 
-    def test_full_response_must_agree_with_verified_summary(self):
-        self.envelope["summary"] = dict(self.summary, products=477)
-        self.stored_raw = manifest.canonical_bytes(self.envelope)
-        with patch.object(manifest, "SUMMARY_SHA256", hashlib.sha256(self.stored_raw).hexdigest()):
-            self.assertEqual(self.client.get(self.FULL).status_code, 503)
+    def test_summary_is_derived_from_the_verified_full_response(self):
+        self.assertEqual(self.client.get(self.SUMMARY).json(), self.summary)
+        self.connect.assert_not_called()
 
     def test_warm_full_response_still_checks_current_user_and_revoked_storage_access(self):
         self.assertEqual(self.client.get(self.FULL).status_code, 200)
@@ -237,7 +241,7 @@ class AdvisoryEgressTests(unittest.TestCase):
         self.assertEqual(self.requests[-1].headers["authorization"], "Bearer second-test-user")
         self.storage_status = 403
         self.assertEqual(self.client.get(self.FULL).status_code, 503)
-        self.assertEqual(self.db.execute.call_count, 2)
+        self.assertEqual(self.db.execute.call_count, 0)
 
     def test_unsigned_requests_are_rejected_before_storage_or_database_access(self):
         from api.auth import AuthMiddleware

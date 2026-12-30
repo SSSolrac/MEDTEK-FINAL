@@ -2,6 +2,7 @@
 
 import os
 import logging
+import json
 from threading import Lock
 from pathlib import Path
 from time import perf_counter
@@ -41,6 +42,9 @@ APPROVED = {
     "/api/simulation/runs/{simulation_run_id}/costs",
     "/api/simulation/runs/{simulation_run_id}/recommendation",
 }
+
+# Exact byte length of the canonical, SHA-256-pinned full advisory response.
+PRIVATE_ADVISORY_BYTES = 134095
 
 
 def _database_password(environ=None):
@@ -322,6 +326,34 @@ def build_research_api(engine, read_session):
 
         advisory_id = SOURCE["advisory_id"]
         artifact_id = SOURCE["artifact_sha256"]
+        if os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower() == "supabase":
+            # The private projection is pinned to the complete canonical response.
+            # Never fetch or reconstruct the large archived input on hosted reads.
+            from fastapi.responses import Response
+            from supabase_private_evidence import PrivateEvidenceError, read_verified_bytes_at_path
+
+            try:
+                payload = read_verified_bytes_at_path(
+                    getattr(request.state, "medtek_storage_access_token", None),
+                    SOURCE["full_response_sha256"], PRIVATE_ADVISORY_BYTES,
+                    "medtek-private-advisory.json",
+                )
+                response = json.loads(payload)
+                if (not isinstance(response, dict)
+                        or response.get("advisory_id") != advisory_id
+                        or response.get("official") is not False
+                        or response.get("evaluation_status") != "READY"
+                        or response.get("evaluation_scope") != "RESEARCH_SCENARIO_ONLY"
+                        or response.get("official_approval_status") != "NOT_GRANTED"
+                        or response.get("forecast_sha256") != SOURCE["forecast_sha256"]
+                        or not isinstance(response.get("scenario_evidence"), dict)
+                        or set(response["scenario_evidence"]) != {"CENTRALIZED", "DECENTRALIZED"}):
+                    raise ValueError("Invalid private advisory projection")
+            except (PrivateEvidenceError, ValueError, TypeError, UnicodeError):
+                raise HTTPException(status_code=503, detail="Verified research advisory evidence unavailable.",
+                                    headers={"Cache-Control": "no-store"}) from None
+            return Response(content=payload, media_type="application/json", headers={"Cache-Control": "no-store"})
+
         forecast_package = (
             "a1fcd897594e670effd063b27a28b80e5394d35e82302a420febd033c17b4982"
         )
@@ -517,10 +549,8 @@ def build_research_api(engine, read_session):
 
     @app.get("/api/simulation/capstone/advisory-summary")
     def research_advisory_summary(request: Request):
-        # Prefer a separately pinned private projection. The summary carries
-        # the immutable record, input artifact, forecast and full-response
-        # identities; its own hash is verified with the signed-in user's JWT.
-        # No remote fallback: a missing summary must not consume archive egress.
+        # Hosted summaries come from the same verified private response as the
+        # detailed pages. No request ever downloads the underlying input archive.
         remote_evidence = (
             os.getenv("MEDTEK_EVIDENCE_STORAGE_MODE", "").strip().lower()
             == "supabase"
@@ -528,9 +558,14 @@ def build_research_api(engine, read_session):
         if remote_evidence:
             from verified_advisory_summary import canonical_bytes
             from fastapi.responses import Response
-
+            full = json.loads(research_advisory_from_supabase(request).body)
+            summary = {key: full[key] for key in (
+                "official", "evaluation_status", "evaluation_scope",
+                "official_approval_status", "products", "final_recommendation",
+            )}
+            summary["scenario_count"] = len(full["scenario_evidence"])
             return Response(
-                content=canonical_bytes(private_advisory_summary(request)),
+                content=canonical_bytes(summary),
                 status_code=200,
                 media_type="application/json",
                 headers={"Cache-Control": "no-store"},

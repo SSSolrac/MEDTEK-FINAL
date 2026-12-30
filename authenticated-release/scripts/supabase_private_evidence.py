@@ -165,7 +165,7 @@ def _object_url(digest: str, chunk_index: int) -> str:
 
 def _named_object_url(object_name: str) -> str:
     """Build a URL for an explicitly permitted derived evidence layout."""
-    if object_name != "medtek-provisional-categories.csv" and not re.fullmatch(r"sha256/[0-9a-f]{64}/summary/0000", object_name):
+    if object_name not in {"medtek-provisional-categories.csv", "medtek-private-advisory.json"} and not re.fullmatch(r"sha256/[0-9a-f]{64}/summary/0000", object_name):
         raise PrivateEvidenceError("Private evidence object path is invalid.")
     base = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     if not base.startswith("https://"):
