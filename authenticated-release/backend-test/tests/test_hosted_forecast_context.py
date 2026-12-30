@@ -123,3 +123,12 @@ def test_reconciled_reference_replaces_older_provisional_read(monkeypatch):
     result = app.state.forecast_categories("user-token", {"A": {}})
     assert result["A"]["status"] == "Provisional"
     assert calls == ["medtek-reconciled-categories.csv"]
+
+
+def test_trace_metadata_uses_confirmed_unit_and_reviewed_category(hosted, monkeypatch):
+    app, _ = hosted
+    import supabase_private_evidence
+    original = supabase_private_evidence.read_verified_bytes
+    monkeypatch.setattr(supabase_private_evidence, "read_verified_bytes", original)
+    metadata = app.state.forecast_trace_metadata("test-user-token", {"A": {}})
+    assert metadata["A"] == {"unit": "EA", "category": "Devices", "categoryStatus": "Verified"}

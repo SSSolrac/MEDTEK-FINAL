@@ -244,7 +244,8 @@ def options(request: Request, include_default_forecast: bool = False):
 def forecast_trace(request: Request, period: str, product: str, region: str,
                    quantity: str = Query(..., max_length=19),
                    view: Literal['weekly', 'monthly', 'annual'] = 'weekly',
-                   precision: int = Query(0, ge=0, le=3)):
+                   precision: int = Query(0, ge=0, le=3),
+                   category: str = Query('', max_length=200), unit: str = Query('', max_length=40)):
     """Search pinned individual SKU periods without combining incompatible units."""
     from api.forecast_trace import trace_candidates
 
@@ -254,11 +255,20 @@ def forecast_trace(request: Request, period: str, product: str, region: str,
         raise HTTPException(400, 'Unsupported forecast period or region.')
     if product != 'All Products' and product not in products:
         raise HTTPException(404, 'Unknown forecast product.')
+    metadata_provider = getattr(request.app.state, 'forecast_trace_metadata', None)
+    metadata = metadata_provider(token, products) if metadata_provider else {}
+    if (category or unit) and not metadata:
+        raise HTTPException(503, 'Forecast category and unit references are unavailable.')
+    allowed = {sku for sku, item in metadata.items()
+               if (not category or item['category'] == category) and (not unit or item['unit'] == unit)}
     try:
         result = trace_candidates(products, shares, product=product, region=region,
-                                  year=period, view=view, quantity=quantity, precision=precision)
+                                  year=period, view=view, quantity=quantity, precision=precision,
+                                  allowed_products=allowed if category or unit else None)
     except (ValueError, ArithmeticError, KeyError):
         raise HTTPException(400, 'Invalid forecast trace request or saved quantity.') from None
+    result['matches'] = [{**row, **metadata.get(row['product'], {})} for row in result['matches']]
+    result['scope'].update({'category': category, 'unit': unit})
     return {**result, 'forecastSha256': FORECAST_SHA256, 'selectionSha256': SELECTION_SHA256,
             'regionalSharesSha256': REGIONAL_SHARES_SHA256 if region != 'All Regions' else None}
 

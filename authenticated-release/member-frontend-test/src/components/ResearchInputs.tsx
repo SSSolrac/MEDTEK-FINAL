@@ -9,6 +9,15 @@ type Reference = {
 };
 type Inputs = { advisory: string; artifact: string; inputs: string; rows: Reference[] };
 
+// The active forecast checksum identifies the 758-SKU source cohort.
+const ACTIVE_FORECAST_SHA = "985d1acaa5c0bea581ef19599bd89ef548946f017781613581b8255f0103c8d9";
+
+function coverageText(data: ResearchAdvisoryResponse) {
+  return data.forecast_sha256 === ACTIVE_FORECAST_SHA && Number.isInteger(data.products) && data.products >= 0 && data.products <= 758
+    ? `${data.products} costed SKUs out of 758 forecast SKUs. The comparison excludes the remaining ${758 - data.products} SKUs.`
+    : `${data.products} costed SKUs. Forecast-wide coverage has not been verified for this source.`;
+}
+
 export function ResearchInputs({ data, network = false, inventory = false }: {
   data: ResearchAdvisoryResponse; network?: boolean; inventory?: boolean;
 }) {
@@ -24,7 +33,7 @@ export function ResearchInputs({ data, network = false, inventory = false }: {
   return <details className="card simulation-readiness-details">
     <summary>{network ? "Saved regional assignments and routes" : "Research logistics inputs and sources"}</summary>
     {!rows ? <p>{resource.loading ? "Checking input archive..." : "Verified input archive unavailable."}</p> : <>
-      <p>Inputs for the saved 476-product comparison. The primary shares divide each region's workload among hubs.
+      <p>{coverageText(data)} The primary shares divide each region's workload among hubs.
         Manila serves a regional hub’s products only when the inventory policy marks them as unstocked.
         Allocations to the same hub are combined. Policy counts refer to product and hub combinations.</p>
       <p>Manila uses forecast-driven import coverage. Stocked satellites use monthly review and
@@ -54,6 +63,7 @@ export function ResearchScope({ data }: { data: ResearchAdvisoryResponse }) {
   const strict = data.result.Strict_Weighted_Evaluation;
   return <p className="comparison-result-context">
     Conditional research comparison only. Operating recommendation: {displayLabel(data.result.Final_Operating_Recommendation_Status ?? "Unverified")}.
+    {" "}{coverageText(data)} Quantities combine SKU base units and do not measure physical volume.
     {" "}Operational cost assessment: {displayLabel(data.result.Strict_Operational_TLC_Status ?? "Unverified")}.
     {" "}Operational evaluation: {displayLabel(strict?.evaluation_status ?? "Unverified")}.
     {" "}Operational use requires complete costs, verified capacity and approved normalization rules.

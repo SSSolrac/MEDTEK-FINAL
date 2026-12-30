@@ -284,7 +284,8 @@ function ForecastResults({ forecast, context }: { forecast: Forecast; context?: 
       </p>
       {forecast.provenance && <div className="forecast-actions">
         <a className="secondary" href="/api/forecasts/export" download>Download full source product-week CSV (unfiltered)</a>
-        <ForecastTraceSearch key={forecast.id} filters={forecast.filters} />
+        <ForecastTraceSearch key={forecast.id} filters={forecast.filters}
+          category={context?.categoryFilter} unit={context?.unit ?? undefined} />
         <details>
           <summary>Forecast source and approval</summary>
           <p>Training histories vary by product and end on December 28, 2025. The research

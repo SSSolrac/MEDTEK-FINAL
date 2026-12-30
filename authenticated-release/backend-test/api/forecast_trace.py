@@ -9,7 +9,7 @@ import re
 
 
 def trace_candidates(products, shares, *, product, region, year, view, quantity,
-                     precision=0, limit=100):
+                     precision=0, limit=100, allowed_products=None):
     if view not in {"weekly", "monthly", "annual"} or not 0 <= precision <= 3:
         raise ValueError("Unsupported trace view or precision")
     if not isinstance(quantity, str) or not re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,6})?", quantity):
@@ -25,6 +25,8 @@ def trace_candidates(products, shares, *, product, region, year, view, quantity,
     results = []
     for sku, rows in products.items():
         if product != "All Products" and sku != product:
+            continue
+        if allowed_products is not None and sku not in allowed_products:
             continue
         if region == "All Regions":
             share = Decimal(1)
