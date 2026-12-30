@@ -42,6 +42,12 @@ test("forecast period views reconcile saved weekly quantities", async ({ page })
     if (url.pathname.endsWith("/forecast-options"))
       return route.fulfill({ json: { periods: ["2026"], products: ["All Products"], regions: ["All Regions"], defaultForecast: forecast } });
     if (url.pathname.endsWith("/forecasts")) return route.fulfill({ json: forecast });
+    if (url.pathname.endsWith("/forecast-history-context")) return route.fulfill({ json: {
+      region: "All Regions", scope: "All eligible historical products, not matched to the forecast SKU selection.",
+      unitBasis: "Mixed base-UOM quantities; not a comparable single-unit total.",
+      context: { status: "AVAILABLE", source: "Synthetic Data Mart", reason: "Not product-matched." },
+      series: [{ period: "2025-01-05", historical: 10 }, { period: "2025-01-12", historical: null }],
+    } });
     if (url.pathname.endsWith("/forecast-trace")) {
       expect(url.searchParams.get("quantity")).toBe("329");
       expect(url.searchParams.get("view")).toBe("weekly");
@@ -89,4 +95,12 @@ test("forecast period views reconcile saved weekly quantities", async ({ page })
   await page.getByRole("button", { name: "Search source" }).click();
   await expect(page.getByText("1 matching SKU periods.")).toBeVisible();
   await expect(page.getByRole("cell", { name: "Exact" })).toBeVisible();
+  await page.getByText("Observed sales context from the Data Mart").click();
+  await expect(page.getByRole("region", { name: "Observed historical sales" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "No records" })).toBeVisible();
+  const [historyDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download historical context CSV" }).click(),
+  ]);
+  expect(await readFile((await historyDownload.path())!, "utf8")).toContain("not matched to the forecast SKU selection");
 });

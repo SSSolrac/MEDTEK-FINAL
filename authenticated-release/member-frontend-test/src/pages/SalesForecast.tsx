@@ -22,6 +22,7 @@ import type { Forecast, SalesCategory } from "../types";
 import { productCategoryLabel } from "../utils/historicalPresentation";
 import { request } from "../services/http";
 import ForecastTraceSearch from "../components/ForecastTraceSearch";
+import HostedHistoricalContext from "../components/HostedHistoricalContext";
 import { calendarWeeks, periodSums } from "../utils/forecastPeriods";
 import { downloadCsv } from "../utils/csv";
 import {
@@ -1043,7 +1044,11 @@ function ArchivedSalesForecast() {
           )}
           {catalog.data?.localForecastContext
             ? <LocalForecast key={JSON.stringify([f.data.id, category])} source={f.data} category={category} classifications={classifications ?? {}} />
-            : <ForecastResults key={f.data.id} forecast={f.data} />}
+            : <>
+                <ForecastResults key={f.data.id} forecast={f.data} />
+                <HostedHistoricalContext key={f.data.filters.period + f.data.filters.region}
+                  period={f.data.filters.period} region={f.data.filters.region} />
+              </>}
         </>
       )}
     </div>

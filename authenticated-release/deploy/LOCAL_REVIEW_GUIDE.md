@@ -62,6 +62,12 @@ Storage objects only after owner approval. The user's JWT and Storage policy
 must authorize access. The hosted Data Mart lacks SKU-level history, which the
 interface reports as unavailable. No private files are uploaded by this code.
 
+The hosted forecast also offers a separate, on-demand Data Mart historical
+context view and CSV. It reports observed eligible sales by Sunday-start week
+and region, with missing weeks left blank. It covers all eligible historical
+products, uses mixed base units, and cannot be matched to an individual SKU.
+The modeled 2021–2024 scenarios remain separate.
+
 ## Independent results
 
 `python ops/summarize_replications.py <results.json>` summarizes supplied

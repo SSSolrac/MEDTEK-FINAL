@@ -248,6 +248,8 @@ def build_research_api(engine, read_session):
 
     app.include_router(active_forecast_router)
     install_hosted_forecast_context(app)
+    from api.forecast_history_context import router as forecast_history_context_router
+    app.include_router(forecast_history_context_router)
     from api.replication_evidence import router as replication_evidence_router
     app.include_router(replication_evidence_router)
 
