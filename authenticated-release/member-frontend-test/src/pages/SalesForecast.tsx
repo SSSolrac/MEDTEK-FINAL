@@ -115,6 +115,8 @@ type ForecastContext = {
   observations: number | null;
   conversionTargets?: string[];
   conversion?: { target: string; total: string | null; products: number; sha256: string } | null;
+  observedConversionTargets?: string[];
+  observedConversionPreview?: { target: string; subtotal: string | null; covered: number; excluded: number; products: number; sha256: string } | null;
 };
 
 function LocalForecast({ source, category, classifications }: {
@@ -122,9 +124,10 @@ function LocalForecast({ source, category, classifications }: {
 }) {
   const [unit, setUnit] = useState("");
   const [targetUnit, setTargetUnit] = useState("");
-  const query = new URLSearchParams({ ...source.filters, unit, category, target_unit: targetUnit });
+  const [observedTarget, setObservedTarget] = useState("");
+  const query = new URLSearchParams({ ...source.filters, unit, category, target_unit: targetUnit, observed_target: observedTarget });
   const { data, loading, error, retry } = useResource(
-    () => request<Omit<ForecastContext, "classifications">>("/forecast-context?" + query), [source.id, unit, category, targetUnit],
+    () => request<Omit<ForecastContext, "classifications">>("/forecast-context?" + query), [source.id, unit, category, targetUnit, observedTarget],
   );
   if (loading || !data || (unit && data.unit !== unit))
     return <State loading={loading} error={error} retry={retry} />;
@@ -150,7 +153,7 @@ function LocalForecast({ source, category, classifications }: {
     </p>
     {portfolio && <p className="forecast-scope-label">
       <label>Base unit{" "}
-        <select value={data.unit ?? ""} onChange={(event) => setUnit(event.target.value)}>
+        <select value={data.unit ?? ""} onChange={(event) => { setUnit(event.target.value); setObservedTarget(""); }}>
           {Object.entries(data.units).map(([code, count]) =>
             <option key={code} value={code}>{code} ({count} {count === 1 ? "SKU" : "SKUs"})</option>)}
         </select>
@@ -177,6 +180,17 @@ function LocalForecast({ source, category, classifications }: {
         ? "Conversion unavailable for this entire selection. Some SKUs lack confirmed units or factors."
         : `Full filtered selection: ${displayForecastQuantity(Number(data.conversion.total))} ${data.conversion.target} across ${data.conversion.products} SKUs. Reference ${data.conversion.sha256}.`)}
     </p>}
+    {!!data.observedConversionTargets?.length && <div className="forecast-scope-label">
+      <label>Exploratory transaction unit{" "}<select value={observedTarget} onChange={event => setObservedTarget(event.target.value)}>
+        <option value="">No preview</option>
+        {data.observedConversionTargets.map(code => <option key={code} value={code}>{code}</option>)}
+      </select></label>
+      <p>Invoice-derived ratios are unapproved and may vary by SKU. This preview covers only the selected base-unit cohort.</p>
+      {data.observedConversionPreview && <p>
+        Covered subtotal {data.observedConversionPreview.subtotal === null ? "unavailable" : displayForecastQuantity(Number(data.observedConversionPreview.subtotal))} {data.observedConversionPreview.target} across {data.observedConversionPreview.covered} of {data.observedConversionPreview.products} SKUs.
+        {" "}{data.observedConversionPreview.excluded} excluded. Reference {data.observedConversionPreview.sha256}.
+      </p>}
+    </div>}
     {data.coverage !== null && <p className="forecast-scope-label">
       Geographic shares cover {data.coverage.toFixed(1)}% of the national forecast for these SKUs.
       {" "}{displayForecastQuantity(data.unallocated)} {data.unit ?? "source quantities"} remain unallocated.

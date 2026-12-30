@@ -57,7 +57,7 @@ jobs:
         env:
           PLAYWRIGHT_BUNDLED_CHROMIUM: '1'
           PLAYWRIGHT_START_SERVER: '1'
-        run: npx playwright test e2e/exploratory-replications.spec.ts
+        run: npx playwright test e2e/exploratory-replications.spec.ts e2e/observed-conversions.spec.ts
       - run: python -m pip install -r authenticated-release/backend-test/requirements.runtime.txt pytest
       - name: Verify authenticated release using synthetic inputs
         working-directory: authenticated-release/backend-test
@@ -67,4 +67,4 @@ jobs:
           python -m pytest -q tests/test_exploratory_collection.py
           tests/test_exploratory_replications.py tests/test_reconciled_categories.py
           tests/test_hosted_forecast_context.py tests/test_auth_security.py
-          tests/test_supabase_private_evidence.py
+          tests/test_supabase_private_evidence.py tests/test_observed_conversions.py

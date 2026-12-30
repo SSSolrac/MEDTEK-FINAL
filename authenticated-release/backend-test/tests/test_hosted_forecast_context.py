@@ -132,3 +132,43 @@ def test_trace_metadata_uses_confirmed_unit_and_reviewed_category(hosted, monkey
     monkeypatch.setattr(supabase_private_evidence, "read_verified_bytes", original)
     metadata = app.state.forecast_trace_metadata("test-user-token", {"A": {}})
     assert metadata["A"] == {"unit": "EA", "category": "Devices", "categoryStatus": "Verified"}
+
+
+def test_hosted_observed_preview_uses_scoped_private_file(monkeypatch):
+    import supabase_private_evidence
+    unit = ("Product_ID,Source_Revised_Forecast_SHA256,Selected_2025_Base_UOMs,Simulation_UOMs,"
+            "Unique_Base_UOM_Master_Row,Master_UOM_Or_Physical_Flag_Conflict\n"
+            f'A,{context.FORECAST_SHA256},"[""EA""]","[""EA""]",True,False\n'
+            f'B,{context.FORECAST_SHA256},"[""EA""]","[""EA""]",True,False\n').encode()
+    raw = ("Product_ID,Base_Unit,Transaction_Unit,Observed_Base_Per_Transaction_Unit,"
+           "Distinct_Invoice_Count,Status,Sales_SHA256,Units_SHA256\n"
+           "A,EA,BOX,10,2,OBSERVED_NOT_APPROVED,803ba38671a6b82581cb5788fc55583c6713a73cb5d42f92f4b55abe5242a257,"
+           "63d38c6ad939111076e02417f885c18300fc5c426603f56e2fdb44ac76e486e5\n").encode()
+    monkeypatch.setattr(context, 'UNIT_SHA', digest(unit))
+    monkeypatch.setattr(supabase_private_evidence, 'read_verified_bytes', lambda token, sha, size: unit)
+    calls = []
+    def read(token, sha, size, name):
+        calls.append((token, name))
+        return raw
+    monkeypatch.setattr(supabase_private_evidence, 'read_verified_bytes_at_path', read)
+    weeks = [(date(2026, 1, 4) + timedelta(weeks=i)).isoformat() for i in range(52)]
+    products = {sku: [{'Forecast_Week': week, 'Forecast_Qty': '10'} for week in weeks] for sku in ('A', 'B')}
+    metrics = {sku: {'ES_MAPE': '1', 'SARIMA_MAPE': ''} for sku in products}
+    monkeypatch.setattr(context, 'evidence', lambda token: ([], products, weeks, metrics, {}))
+    app = FastAPI()
+    app.dependency_overrides[get_db] = lambda: None
+    @app.middleware('http')
+    async def token(request, call_next):
+        request.state.medtek_storage_access_token = 'test-user-token'
+        return await call_next(request)
+    context.install_forecast_context(app, hosted=True, unit_pin=(digest(unit), len(unit)),
+                                     observed_conversion_pin=(digest(raw), len(raw)))
+    with TestClient(app) as client:
+        response = client.get('/api/forecast-context', params={'product': 'All Products', 'period': '2026',
+                             'region': 'All Regions', 'observed_target': 'BOX'})
+        assert response.status_code == 200, response.text
+        result = response.json()['observedConversionPreview']
+        assert Decimal(result['subtotal']) == 52 and result['covered'] == 1 and result['excluded'] == 1
+        assert client.get('/api/forecast-context', params={'product': 'All Products', 'period': '2026',
+                          'region': 'All Regions', 'observed_target': 'UNKNOWN'}).status_code == 400
+    assert calls and all(call == ('test-user-token', 'medtek-observed-conversions.csv') for call in calls)

@@ -131,13 +131,15 @@ def install_hosted_forecast_context(app):
         provisional_pin=optional_pin("MEDTEK_FORECAST_PROVISIONAL_CATEGORY"),
         reconciled_pin=optional_pin("MEDTEK_FORECAST_RECONCILED_CATEGORY"),
         conversion_pin=optional_pin("MEDTEK_FORECAST_CONVERSION"),
+        observed_conversion_pin=optional_pin("MEDTEK_FORECAST_OBSERVED_CONVERSION"),
         display_pin=optional_pin("MEDTEK_PRODUCT_DISPLAY"),
     )
     return True
 
 
 def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
-                             category_pin=None, provisional_pin=None, reconciled_pin=None, conversion_pin=None, display_pin=None):
+                             category_pin=None, provisional_pin=None, reconciled_pin=None, conversion_pin=None,
+                             observed_conversion_pin=None, display_pin=None):
     app.state.local_forecast_context = True
 
     @lru_cache(maxsize=1)
@@ -204,7 +206,7 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
 
     @app.get("/api/forecast-context")
     def context(request: Request, product: str, period: str, region: str, unit: str = "", category: str = "",
-                target_unit: str = "", db=Depends(get_db)):
+                target_unit: str = "", observed_target: str = "", db=Depends(get_db)):
         token = getattr(request.state, "medtek_storage_access_token", None)
         _, products, weeks, metrics, shares = evidence(token)
         if period != "2026" or region not in ("All Regions", *GEOGRAPHIC_REGIONS):
@@ -282,6 +284,31 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
                 raise HTTPException(503, "Reviewed conversion mapping is unavailable or invalid.") from None
         elif target_unit:
             raise HTTPException(400, "No reviewed conversion mapping is configured.")
+        observed_targets, preview = [], None
+        observed_path = observed_conversion_pin if hosted else os.getenv("MEDTEK_OBSERVED_CONVERSION_PATH")
+        if observed_path:
+            from api.review_mappings import observed_conversions, observed_preview
+            try:
+                if hosted:
+                    from supabase_private_evidence import read_verified_bytes_at_path
+                    observed_sha = observed_conversion_pin[0]
+                    raw = read_verified_bytes_at_path(token, *observed_conversion_pin, "medtek-observed-conversions.csv")
+                else:
+                    observed_sha = os.environ["MEDTEK_OBSERVED_CONVERSION_SHA256"]
+                    from pathlib import Path
+                    raw = Path(observed_path).read_bytes()
+                candidates = observed_conversions(raw, observed_sha, units)
+                observed_targets = sorted({target for (sku, target) in candidates if sku in cohort})
+                if observed_target:
+                    if observed_target not in observed_targets:
+                        raise HTTPException(400, "No observed candidates for this selection and target.")
+                    quantities = {sku: sum((Decimal(row["Forecast_Qty"]) for row in products[sku]), Decimal(0))
+                                  * (Decimal(1) if region == "All Regions" else shares[sku][region]) for sku in cohort}
+                    preview = {**observed_preview(quantities, units, candidates, observed_target), "sha256": observed_sha}
+            except (OSError, ValueError, KeyError, RuntimeError):
+                raise HTTPException(503, "Observed conversion reference is unavailable or invalid.") from None
+        elif observed_target:
+            raise HTTPException(400, "No observed conversion reference is configured.")
         return {
             "categoryGroups": groups, "categoryStatuses": statuses,
             "categoryFilter": category, "categorySource": (
@@ -291,6 +318,7 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
                 if hosted else ("Reviewed mapping where available; otherwise 2025 eligible sales records"
                 if os.getenv("MEDTEK_APPROVED_CATEGORY_PATH") else "2025 eligible sales records")),
             "conversionTargets": sorted(targets), "conversion": conversion,
+            "observedConversionTargets": observed_targets, "observedConversionPreview": preview,
             "selectionReason": metrics[product]["Selection_Reason"] if single else None,
             "coverage": float(100 * geographic / national) if national else None,
             "unallocated": float(max(Decimal(0), national - geographic)),

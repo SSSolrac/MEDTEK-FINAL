@@ -140,3 +140,52 @@ def converted_total(quantities, units, factors, target):
             return None
         total += Decimal(quantity) * factor
     return total if quantities else None
+
+
+def observed_conversions(raw, digest, units):
+    """Parse invoice-derived candidates for research previews only."""
+    if not isinstance(raw, bytes) or len(raw) > 1024 * 1024 or hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("Observed conversion checksum mismatch")
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    columns = ["Product_ID", "Base_Unit", "Transaction_Unit", "Observed_Base_Per_Transaction_Unit",
+               "Distinct_Invoice_Count", "Status", "Sales_SHA256", "Units_SHA256"]
+    if reader.fieldnames != columns:
+        raise ValueError("Unexpected observed conversion schema")
+    result = {}
+    for row in reader:
+        if None in row or any(not isinstance(v, str) or not v.strip() for v in row.values()):
+            raise ValueError("Incomplete observed conversion")
+        sku, base, target = (row[k].strip() for k in columns[:3])
+        try:
+            factor = Decimal(row[columns[3]])
+            count = int(row[columns[4]])
+        except (InvalidOperation, ValueError):
+            raise ValueError("Invalid observed conversion value") from None
+        key = (sku, target)
+        if (sku not in units or units[sku] != base or base == target or key in result
+                or not factor.is_finite() or factor <= 0 or count < 2
+                or row['Status'] != 'OBSERVED_NOT_APPROVED'
+                or row['Sales_SHA256'] != '803ba38671a6b82581cb5788fc55583c6713a73cb5d42f92f4b55abe5242a257'
+                or row['Units_SHA256'] != '63d38c6ad939111076e02417f885c18300fc5c426603f56e2fdb44ac76e486e5'):
+            raise ValueError("Invalid observed conversion provenance")
+        result[key] = (factor, count)
+    if not result:
+        raise ValueError("Empty observed conversion reference")
+    return result
+
+
+def observed_preview(quantities, units, candidates, target):
+    """Return a labeled subtotal for covered SKUs, never an implied full total."""
+    subtotal = Decimal(0)
+    covered = 0
+    for sku, quantity in quantities.items():
+        base = units.get(sku)
+        candidate = candidates.get((sku, target))
+        if not base or (base != target and candidate is None):
+            continue
+        factor = Decimal(1) if base == target else candidate[0]
+        subtotal += Decimal(quantity) / factor
+        covered += 1
+    return {"subtotal": str(subtotal) if covered else None, "covered": covered,
+            "excluded": len(quantities) - covered, "products": len(quantities),
+            "target": target, "status": "Exploratory, unapproved"}
