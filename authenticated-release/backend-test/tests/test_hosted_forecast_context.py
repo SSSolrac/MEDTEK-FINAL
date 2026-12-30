@@ -96,3 +96,15 @@ def test_hosted_provisional_category_is_not_verified_and_requires_private_read(m
     assert calls == [("user-token", digest(raw), len(raw), "medtek-provisional-categories.csv")]
     from api.review_mappings import provisional_categories
     assert provisional_categories(raw, digest(raw), {"A": {}})["A"]["status"] == "Provisional"
+
+
+def test_reconciled_reference_uses_exact_private_object(monkeypatch):
+    import supabase_private_evidence
+    calls = []
+    raw = b"test reference"
+    def read(token, sha, size, name):
+        calls.append((token, sha, size, name))
+        return raw
+    monkeypatch.setattr(supabase_private_evidence, "read_verified_bytes_at_path", read)
+    assert context.private_provisional_bytes("user-token", (digest(raw), len(raw)), "medtek-reconciled-categories.csv") == raw
+    assert calls == [("user-token", digest(raw), len(raw), "medtek-reconciled-categories.csv")]

@@ -139,6 +139,9 @@ function LocalForecast({ source, category, classifications }: {
       {portfolio ? <>Applied category: {category ? productCategoryLabel(category) : "All categories"}.</> :
         classification && <>Category: {classification.labels.map(productCategoryLabel).join(" / ") || "Unclassified"} ({classification.status}).</>}
       {" "}Source: {data.categorySource}. Only approved SKU mappings qualify as verified.
+      {!portfolio && classification?.basis && <> Evidence: {classification.basis}.
+        {" "}Sales labels: {classification.salesLabels?.join(" / ") || "None"}.
+        {" "}Master labels: {classification.masterLabels?.join(" / ") || "None"}.</>}
     </p>
     {portfolio && <p className="forecast-scope-label">
       <label>Base unit{" "}
@@ -1026,8 +1029,8 @@ function ArchivedSalesForecast() {
       </details>}
       {classifications && <details className="forecast-scope-label">
         <summary>How products are classified</summary>
-        A consistent sales category is provisional. Products without a label are unclassified.
-        Conflicting records include a named category alongside a missing or different label.
+        Sales labels are compared with the product master when available. Reconciled labels remain provisional.
+        Products without a source label are unclassified. Unresolved disagreements are shown as conflicting.
         These groups remain separate. Counts cover all regions and units. Reviewed SKU mappings
         are marked Verified when a reviewed mapping is configured.
       </details>}

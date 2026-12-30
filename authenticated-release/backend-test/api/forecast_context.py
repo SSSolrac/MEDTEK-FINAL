@@ -94,10 +94,10 @@ def private_bytes(token, pin):
         raise HTTPException(503, "Verified private forecast reference unavailable.") from None
 
 
-def private_provisional_bytes(token, pin):
+def private_provisional_bytes(token, pin, object_name="medtek-provisional-categories.csv"):
     from supabase_private_evidence import read_verified_bytes_at_path
     try:
-        return read_verified_bytes_at_path(token, pin[0], pin[1], "medtek-provisional-categories.csv")
+        return read_verified_bytes_at_path(token, pin[0], pin[1], object_name)
     except (RuntimeError, ValueError, OSError):
         raise HTTPException(503, "Provisional category reference unavailable.") from None
 
@@ -129,6 +129,7 @@ def install_hosted_forecast_context(app):
         app, hosted=True, unit_pin=(UNIT_SHA, valid_size(size)),
         category_pin=optional_pin("MEDTEK_FORECAST_CATEGORY"),
         provisional_pin=optional_pin("MEDTEK_FORECAST_PROVISIONAL_CATEGORY"),
+        reconciled_pin=optional_pin("MEDTEK_FORECAST_RECONCILED_CATEGORY"),
         conversion_pin=optional_pin("MEDTEK_FORECAST_CONVERSION"),
         display_pin=optional_pin("MEDTEK_PRODUCT_DISPLAY"),
     )
@@ -136,7 +137,7 @@ def install_hosted_forecast_context(app):
 
 
 def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
-                             category_pin=None, provisional_pin=None, conversion_pin=None, display_pin=None):
+                             category_pin=None, provisional_pin=None, reconciled_pin=None, conversion_pin=None, display_pin=None):
     app.state.local_forecast_context = True
 
     @lru_cache(maxsize=1)
@@ -159,10 +160,12 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
     def categories(token=None, products=None):
         if not hosted:
             return local_categories()
-        from api.review_mappings import categories as approved_categories, provisional_categories
+        from api.review_mappings import categories as approved_categories, provisional_categories, reconciled_categories
         try:
             catalog = (provisional_categories(private_provisional_bytes(token, provisional_pin), provisional_pin[0], products)
                        if provisional_pin else {})
+            if reconciled_pin:
+                catalog = reconciled_categories(private_provisional_bytes(token, reconciled_pin, "medtek-reconciled-categories.csv"), reconciled_pin[0], products)
             if category_pin:
                 catalog.update(approved_categories(private_bytes(token, category_pin), category_pin[0], products))
             return catalog
@@ -265,7 +268,8 @@ def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
         return {
             "categoryGroups": groups, "categoryStatuses": statuses,
             "categoryFilter": category, "categorySource": (
-                ("2025 eligible sales records, provisional; reviewed SKU mappings where available" if provisional_pin else
+                ("2025 sales and product-master subcategories, provisional; reviewed SKU mappings where available" if reconciled_pin else
+                 "2025 eligible sales records, provisional; reviewed SKU mappings where available" if provisional_pin else
                  "Reviewed SKU mapping; other SKUs unclassified" if category_pin else "No reviewed SKU mapping configured")
                 if hosted else ("Reviewed mapping where available; otherwise 2025 eligible sales records"
                 if os.getenv("MEDTEK_APPROVED_CATEGORY_PATH") else "2025 eligible sales records")),

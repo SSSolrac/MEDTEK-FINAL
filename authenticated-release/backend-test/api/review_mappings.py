@@ -79,6 +79,35 @@ def pinned_rows_allow_empty_labels(path, digest):
     return [{key: value.strip() for key, value in row.items()} for row in rows]
 
 
+def reconciled_categories(raw, digest, products):
+    """Validate a source reconciliation while preserving unapproved provenance."""
+    if not isinstance(raw, bytes) or len(raw) > 4 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("Reconciled category checksum mismatch")
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    columns = ["Product_ID", "Category", "Status", "Basis", "Sales_Labels", "Master_Labels"]
+    if reader.fieldnames != columns:
+        raise ValueError("Unexpected reconciliation schema")
+    result = {}
+    for row in reader:
+        if None in row or any(not isinstance(v, str) or not v.strip() for v in row.values()):
+            raise ValueError("Incomplete reconciliation row")
+        sku, category, status, basis = (row[k].strip() for k in columns[:4])
+        sales, master = (json.loads(row[k]) for k in columns[4:])
+        if (sku not in products or sku in result or status not in {"Provisional", "Conflicting", "Unclassified"}
+                or not isinstance(sales, list) or not isinstance(master, list)
+                or any(not isinstance(x, str) or not x.strip() for x in sales + master)
+                or (status == "Conflicting" and category != "Conflicting")
+                or (status == "Unclassified" and category != "Unclassified")
+                or (status == "Provisional" and category in {"Conflicting", "Unclassified"})):
+            raise ValueError("Invalid reconciled category")
+        labels = [category] if status == "Provisional" else sorted(set(sales + master))
+        result[sku] = {"group": category, "status": status, "labels": labels, "basis": basis,
+                       "salesLabels": sales, "masterLabels": master}
+    if result.keys() != products.keys():
+        raise ValueError("Reconciled category cohort mismatch")
+    return result
+
+
 def conversions(path, digest, units):
     """Return explicit SKU-specific factors. Missing factors remain unavailable."""
     result = {}

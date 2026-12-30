@@ -293,6 +293,9 @@ export type SalesCategory = {
   group: string;
   status: "Verified" | "Provisional" | "Conflicting" | "Unclassified";
   labels: string[];
+  basis?: string;
+  salesLabels?: string[];
+  masterLabels?: string[];
 };
 
 export interface ForecastOptions {
