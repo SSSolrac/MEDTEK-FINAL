@@ -50,9 +50,17 @@ The hash verifies file identity and cannot establish approval by itself.
   preview is unavailable unless every selected SKU has a confirmed base and
   the necessary factor. Preview covers the full filtered selection.
 
-These features are opt-in and local. No approved files are bundled. Restart
-the backend after changing mappings. A hosted implementation requires separately
-reviewed private evidence provisioning and authorization checks.
+No approved mapping files are bundled. Restart the backend after changing local
+mappings. The hosted adapter is disabled by default. An authorized operator may
+enable it by setting `MEDTEK_FORECAST_UNIT_EVIDENCE_BYTES` to the size of the
+existing private, SHA-pinned unit reference. The server checks the fixed unit
+reference digest. Optional reviewed mappings use
+`MEDTEK_FORECAST_CATEGORY_SHA256` and `MEDTEK_FORECAST_CATEGORY_BYTES`, or
+`MEDTEK_FORECAST_CONVERSION_SHA256` and
+`MEDTEK_FORECAST_CONVERSION_BYTES`. Provision the corresponding private
+Storage objects only after owner approval. The user's JWT and Storage policy
+must authorize access. The hosted Data Mart lacks SKU-level history, which the
+interface reports as unavailable. No private files are uploaded by this code.
 
 ## Independent results
 
@@ -64,3 +72,16 @@ workload and metric. The output reports sample deviation, standard error,
 range and paired differences without assuming a normal distribution.
 This command does not execute simulations. The adviser must approve the
 replication design before any new runs are generated.
+
+The optional authenticated endpoint `/api/simulation/replication-evidence`
+can display a separately reviewed result file. Its JSON schema is
+`MEDTEK_REPLICATIONS_V1` with `scope`, `unit`, `approval_reference` and
+`records` as described above. Each workload hash must be a SHA-256 digest.
+Set `MEDTEK_REPLICATION_EVIDENCE_SHA256` and
+`MEDTEK_REPLICATION_EVIDENCE_BYTES` to the reviewed file's identity. In
+local mode also set `MEDTEK_REPLICATION_EVIDENCE_PATH`. In Supabase mode
+the pinned object must already exist in the authorized private Storage bucket
+using the standard SHA-256 chunk layout and be accessible to the user's JWT.
+No upload or simulation is performed by this endpoint. Without configuration
+the interface reports that independent evidence is unavailable. Verify the
+approval reference and access policy before provisioning any evidence.

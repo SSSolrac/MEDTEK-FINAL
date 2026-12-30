@@ -2,6 +2,7 @@ import { Card, PageHeader } from "./ui";
 import { SimulationKpis, StockoutRateBreakdown } from "./SimulationKpis";
 import { SimulationServiceComparison } from "./SimulationServiceComparison";
 import { ResearchInputs, ResearchScope } from "./ResearchInputs";
+import { ReplicationEvidence } from "./ReplicationEvidence";
 import { useAnalysisContext } from "../services/state";
 import {
   SimulationResultsActions,
@@ -49,13 +50,14 @@ export function ResearchSimulationResults({
           <p>The two seeds identify separate network scenarios, not repeated trials. Neither 30
             independent runs nor a normal distribution is documented as an approved requirement.
             Both would require a separately approved simulation design.
-            No between-run variance or confidence interval is available. Sensitivity cases vary
+          The saved baseline has no between-run variance or confidence interval. Sensitivity cases vary
             assumptions using the saved simulation results.</p>
           {Object.entries(data.research_sensitivity?.independent_transport_reconciliation ?? {}).map(([key, entry]) =>
             <p key={key}>{key === "CENTRALIZED" ? "Centralized" : "Decentralized"}:
               {" "}{entry.counts.inbound_movement_lines} inbound and {entry.counts.delivery_movement_lines} customer movement lines
               ({entry.counts.land_in_period} land, {entry.counts.sea_in_period} sea). Movement lines can split a logical order.</p>)}
         </details>
+        <ReplicationEvidence />
         <ResearchInputs data={data} />
       </>}
       <div className="simulation-results-layout">

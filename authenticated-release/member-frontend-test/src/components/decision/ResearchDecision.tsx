@@ -1,6 +1,7 @@
 import type { ResearchAdvisoryResponse } from "../../services/api";
 import { researchColumns, researchValues } from "../../utils/researchExport";
 import { ResearchScope } from "../ResearchInputs";
+import { ReplicationEvidence } from "../ReplicationEvidence";
 import { researchComparison } from "../../services/researchEvaluation";
 import { evaluationPresentation } from "../comparison/evaluationPresentation";
 import {
@@ -154,6 +155,7 @@ export function ResearchDecision({ data }: { data: ResearchAdvisoryResponse }) {
   return (
     <>
     <ResearchScope data={data} />
+    <ReplicationEvidence />
     <DecisionDashboard
       comparison={comparison}
       recommendation={recommendation}

@@ -22,6 +22,7 @@ from database.database import get_db
 from api.routes.forecast import router as forecast_router
 from api.routes.forecast import forecast_history_provider
 from api.active_forecast import router as active_forecast_router
+from api.forecast_context import install_hosted_forecast_context
 from api.forecast_history import datamart_weekly_history
 from api.routes.simulation import router as simulation_router
 from api.routes.assumptions import router as assumptions_router
@@ -246,6 +247,9 @@ def build_research_api(engine, read_session):
         )
 
     app.include_router(active_forecast_router)
+    install_hosted_forecast_context(app)
+    from api.replication_evidence import router as replication_evidence_router
+    app.include_router(replication_evidence_router)
 
     revised_history_routes = tuple(revised_history_router.routes)
     if (

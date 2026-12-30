@@ -4,12 +4,13 @@ import hashlib
 import io
 import json
 import os
+import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import text
 
 from api.active_forecast import FORECAST_SHA256, GEOGRAPHIC_REGIONS, evidence
@@ -84,11 +85,52 @@ def classify_sales(rows):
     return result
 
 
-def install_forecast_context(app, path):
+def private_bytes(token, pin):
+    from supabase_private_evidence import read_verified_bytes
+
+    try:
+        return read_verified_bytes(token, pin[0], pin[1])
+    except (RuntimeError, ValueError, OSError):
+        raise HTTPException(503, "Verified private forecast reference unavailable.") from None
+
+
+def install_hosted_forecast_context(app):
+    """Enable only when an authorized operator has provisioned the pinned references.
+
+    Hosted Data Mart history has no SKU key, so it cannot be joined to the
+    selected SKU cohort. No local sales database is opened on the server.
+    """
+    size = os.getenv("MEDTEK_FORECAST_UNIT_EVIDENCE_BYTES", "").strip()
+    if not size:
+        return False
+    def valid_size(value):
+        if not value.isdecimal() or not 0 < int(value) <= 4 * 1024 * 1024:
+            raise ValueError("Invalid private forecast reference size")
+        return int(value)
+
+    def optional_pin(name):
+        digest = os.getenv(name + "_SHA256", "").strip()
+        length = os.getenv(name + "_BYTES", "").strip()
+        if not digest and not length:
+            return None
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("Invalid private forecast reference digest")
+        return digest, valid_size(length)
+
+    install_forecast_context(
+        app, hosted=True, unit_pin=(UNIT_SHA, valid_size(size)),
+        category_pin=optional_pin("MEDTEK_FORECAST_CATEGORY"),
+        conversion_pin=optional_pin("MEDTEK_FORECAST_CONVERSION"),
+    )
+    return True
+
+
+def install_forecast_context(app, path=None, *, hosted=False, unit_pin=None,
+                             category_pin=None, conversion_pin=None):
     app.state.local_forecast_context = True
 
     @lru_cache(maxsize=1)
-    def categories():
+    def local_categories():
         # The local engine opens the pinned, immutable sales database read-only.
         with app.state.db_engine.connect() as connection:
             catalog = classify_sales(connection.execute(text("""
@@ -104,25 +146,37 @@ def install_forecast_context(app, path):
                 raise HTTPException(503, "Reviewed category mapping is unavailable or invalid.") from None
         return catalog
 
+    def categories(token=None, products=None):
+        if not hosted:
+            return local_categories()
+        if not category_pin:
+            return {}
+        from api.review_mappings import categories as approved_categories
+        try:
+            return approved_categories(private_bytes(token, category_pin), category_pin[0], products)
+        except (OSError, ValueError, KeyError):
+            raise HTTPException(503, "Reviewed category mapping is unavailable or invalid.") from None
+
     app.state.forecast_categories = categories
 
     @app.get("/api/forecast-context")
-    def context(product: str, period: str, region: str, unit: str = "", category: str = "",
+    def context(request: Request, product: str, period: str, region: str, unit: str = "", category: str = "",
                 target_unit: str = "", db=Depends(get_db)):
-        _, products, weeks, metrics, shares = evidence()
+        token = getattr(request.state, "medtek_storage_access_token", None)
+        _, products, weeks, metrics, shares = evidence(token)
         if period != "2026" or region not in ("All Regions", *GEOGRAPHIC_REGIONS):
             raise HTTPException(400, "Unsupported forecast scope.")
         if product != "All Products" and product not in products:
             raise HTTPException(404, "Unknown product.")
         try:
-            raw = path.read_bytes()
+            raw = private_bytes(token, unit_pin) if hosted else path.read_bytes()
             if hashlib.sha256(raw).hexdigest() != UNIT_SHA:
                 raise ValueError("Unit digest mismatch")
             units = unit_mapping(raw, products)
         except (OSError, ValueError, KeyError):
             raise HTTPException(503, "Verified base-unit reference unavailable.") from None
         eligible = {sku for sku in products if region == "All Regions" or region in shares.get(sku, {})}
-        catalog = categories()
+        catalog = categories(token, products)
         if category:
             eligible = {sku for sku in eligible if catalog.get(sku, {}).get("group", "Unclassified") == category}
             if not eligible:
@@ -158,11 +212,13 @@ def install_forecast_context(app, path):
         statuses = sorted({catalog.get(s, {}).get("status", "Unclassified") for s in cohort})
         conversion = None
         targets = set()
-        conversion_path = os.getenv("MEDTEK_APPROVED_CONVERSION_PATH")
+        conversion_path = conversion_pin if hosted else os.getenv("MEDTEK_APPROVED_CONVERSION_PATH")
         if conversion_path:
             from api.review_mappings import conversions, converted_total
             try:
-                factors = conversions(conversion_path, os.environ["MEDTEK_APPROVED_CONVERSION_SHA256"], units)
+                conversion_sha = conversion_pin[0] if hosted else os.environ["MEDTEK_APPROVED_CONVERSION_SHA256"]
+                mapping = private_bytes(token, conversion_pin) if hosted else conversion_path
+                factors = conversions(mapping, conversion_sha, units)
                 targets = {target for _, target in factors}
                 if target_unit:
                     if target_unit not in targets:
@@ -178,7 +234,7 @@ def install_forecast_context(app, path):
                     total = converted_total(quantities, units, factors, target_unit)
                     conversion = {"target": target_unit, "total": str(total) if total is not None else None,
                                   "products": len(scope),
-                                  "sha256": os.environ["MEDTEK_APPROVED_CONVERSION_SHA256"]}
+                                  "sha256": conversion_sha}
             except (OSError, ValueError, KeyError):
                 raise HTTPException(503, "Reviewed conversion mapping is unavailable or invalid.") from None
         elif target_unit:
@@ -186,8 +242,9 @@ def install_forecast_context(app, path):
         return {
             "categoryGroups": groups, "categoryStatuses": statuses,
             "categoryFilter": category, "categorySource": (
-                "Reviewed mapping where available; otherwise 2025 eligible sales records"
-                if os.getenv("MEDTEK_APPROVED_CATEGORY_PATH") else "2025 eligible sales records"),
+                ("Reviewed SKU mapping; other SKUs unclassified" if category_pin else "No reviewed SKU mapping configured")
+                if hosted else ("Reviewed mapping where available; otherwise 2025 eligible sales records"
+                if os.getenv("MEDTEK_APPROVED_CATEGORY_PATH") else "2025 eligible sales records")),
             "conversionTargets": sorted(targets), "conversion": conversion,
             "selectionReason": metrics[product]["Selection_Reason"] if single else None,
             "coverage": float(100 * geographic / national) if national else None,
@@ -199,5 +256,8 @@ def install_forecast_context(app, path):
             "missingMape": sum(not m["ES_MAPE"] and not m["SARIMA_MAPE"] for m in metrics.values()),
             "folds": int(metrics[product]["Backtest_Folds"]) if single else None,
             "observations": int(metrics[product]["Backtest_Observations"]) if single else None,
-            **observed(db, cohort, region, bool(basis)),
+            **({"history": [], "observedProducts": 0, "recordedSkuWeeks": 0, "missing": [],
+                "historyAvailable": False,
+                "historyReason": "Hosted Data Mart does not provide SKU-level history for this selection."}
+               if hosted else {**observed(db, cohort, region, bool(basis)), "historyAvailable": True}),
         }

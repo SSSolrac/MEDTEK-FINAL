@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -221,7 +222,7 @@ def options(request: Request, include_default_forecast: bool = False):
     if getattr(request.app.state, 'local_forecast_context', False):
         response['localForecastContext'] = True
         if include_default_forecast:
-            catalog = request.app.state.forecast_categories()
+            catalog = request.app.state.forecast_categories(access_token, products)
             response['salesCategories'] = {
                 sku: catalog.get(sku, {"group": "Unclassified", "status": "Unclassified", "labels": []})
                 for sku in products
@@ -235,6 +236,28 @@ def options(request: Request, include_default_forecast: bool = False):
         # The full model diagnostics remain available on product selection.
         response['defaultForecast']['provenance'].pop('modelDetails', None)
     return response
+
+@router.get('/forecast-trace')
+def forecast_trace(request: Request, period: str, product: str, region: str,
+                   quantity: str = Query(..., max_length=19),
+                   view: Literal['weekly', 'monthly', 'annual'] = 'weekly',
+                   precision: int = Query(0, ge=0, le=3)):
+    """Search pinned individual SKU periods without combining incompatible units."""
+    from api.forecast_trace import trace_candidates
+
+    token = getattr(request.state, 'medtek_storage_access_token', None)
+    _, products, weeks, _, shares = evidence(token)
+    if period not in {week[:4] for week in weeks} or region not in {'All Regions', *GEOGRAPHIC_REGIONS}:
+        raise HTTPException(400, 'Unsupported forecast period or region.')
+    if product != 'All Products' and product not in products:
+        raise HTTPException(404, 'Unknown forecast product.')
+    try:
+        result = trace_candidates(products, shares, product=product, region=region,
+                                  year=period, view=view, quantity=quantity, precision=precision)
+    except (ValueError, ArithmeticError, KeyError):
+        raise HTTPException(400, 'Invalid forecast trace request or saved quantity.') from None
+    return {**result, 'forecastSha256': FORECAST_SHA256, 'selectionSha256': SELECTION_SHA256,
+            'regionalSharesSha256': REGIONAL_SHARES_SHA256 if region != 'All Regions' else None}
 
 @router.get('/forecasts')
 def forecast(request: Request, period: str=Query(...), product: str=Query(...), region: str=Query(...), include_history: bool=False, db: Session=Depends(get_db)):

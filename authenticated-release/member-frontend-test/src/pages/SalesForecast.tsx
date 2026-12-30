@@ -21,6 +21,7 @@ import {
 import type { Forecast, SalesCategory } from "../types";
 import { productCategoryLabel } from "../utils/historicalPresentation";
 import { request } from "../services/http";
+import ForecastTraceSearch from "../components/ForecastTraceSearch";
 import { calendarWeeks, periodSums } from "../utils/forecastPeriods";
 import { downloadCsv } from "../utils/csv";
 import {
@@ -102,6 +103,8 @@ type ForecastContext = {
   unallocated: number;
   series: Forecast["series"];
   history: Forecast["series"];
+  historyAvailable?: boolean;
+  historyReason?: string;
   observedProducts: number;
   members: string[];
   recordedSkuWeeks: number;
@@ -277,6 +280,7 @@ function ForecastResults({ forecast, context }: { forecast: Forecast; context?: 
       </p>
       {forecast.provenance && <div className="forecast-actions">
         <a className="secondary" href="/api/forecasts/export" download>Download full source product-week CSV (unfiltered)</a>
+        <ForecastTraceSearch key={forecast.id} filters={forecast.filters} />
         <details>
           <summary>Forecast source and approval</summary>
           <p>Training histories vary by product and end on December 28, 2025. The research
@@ -338,7 +342,9 @@ function ForecastResults({ forecast, context }: { forecast: Forecast; context?: 
           subtitle={`Weekly forecast quantity · ${quantityUnit}`}
           className="forecast-trend-panel"
         >
-          {context ? <div className="chart-note">
+          {context?.historyAvailable === false ? <div className="chart-note">
+            <p>{context.historyReason} Historical quantities are excluded from this chart.</p>
+          </div> : context ? <div className="chart-note">
             <p>Observed 2025 sales · {context.observedProducts} of {context.products} forecast SKUs
               have eligible records for this region. {53 - context.missing.length} of 53 Sunday-start
               weeks have records. Boundary weeks include only 2025 dates. Missing weeks stay blank.

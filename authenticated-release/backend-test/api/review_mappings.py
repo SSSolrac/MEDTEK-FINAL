@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 def pinned_rows(path, digest, columns):
-    raw = Path(path).read_bytes()
+    raw = path if isinstance(path, bytes) else Path(path).read_bytes()
     if len(raw) > 4 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Mapping size or checksum does not match the reviewed pin")
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
