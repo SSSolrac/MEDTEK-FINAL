@@ -130,6 +130,11 @@ function LocalForecast({ source, category, classifications }: {
     return <State loading={loading} error={error} retry={retry} />;
   const portfolio = source.filters.product === "All Products";
   const classification = classifications[source.filters.product];
+  const statusCounts = data.members.reduce<Record<string, number>>((counts, sku) => {
+    const status = classifications[sku]?.status ?? "Unclassified";
+    counts[status] = (counts[status] ?? 0) + 1;
+    return counts;
+  }, {});
   const scoped = {
     ...source, demand: data.total, products: data.products,
     series: [...data.history, ...data.series],
@@ -153,6 +158,13 @@ function LocalForecast({ source, category, classifications }: {
       Quantities cover {data.products} of {data.eligible} SKUs with a forecast for this region.
       {" "}{data.unresolved} lack a confirmed unit and are available individually.
       {!data.conversionTargets?.length && " No reviewed pack conversions are configured."}
+    </p>}
+    {portfolio && <p className="forecast-scope-label">
+      Totals sum the existing SKU forecasts for the selected category and base unit.
+      {" "}Categories are grouping labels; the forecasts are not trained as category-level models.
+      {" "}Included SKU classifications: {Object.entries(statusCounts)
+        .map(([status, count]) => `${status} ${count}`).join(" · ") || "None"}.
+      {" "}Provisional labels do not establish brand or replacement-model equivalence.
     </p>}
     {!!data.conversionTargets?.length && <p className="forecast-scope-label">
       <label>Conversion preview{" "}

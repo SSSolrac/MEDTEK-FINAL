@@ -1,6 +1,7 @@
 import { request } from "../services/http";
 import { useResource } from "../services/state";
 import { downloadCsv } from "../utils/csv";
+import { ExploratoryReplicationEvidence } from "./ExploratoryReplicationEvidence";
 
 type Description = {
   mean: string;
@@ -44,7 +45,7 @@ export function ReplicationEvidence() {
         label, value.mean, value.sample_sd, value.standard_error, value.min, value.max,
         data.sha256, data.approvalReference]));
   }
-  return <details className="card simulation-readiness-details">
+  return <><details className="card simulation-readiness-details">
     <summary>Independent-run uncertainty</summary>
     {loading ? <p>Loading independent-run evidence…</p> : error ? <p role="alert">
       Evidence unavailable. <button type="button" className="secondary" onClick={retry}>Retry</button>
@@ -62,5 +63,5 @@ export function ReplicationEvidence() {
         {" "}Reference {data.approvalReference}.</p>
       <button type="button" className="secondary" onClick={exportSummary}>Download summary CSV</button>
     </>}
-  </details>;
+  </details><ExploratoryReplicationEvidence /></>;
 }

@@ -258,6 +258,8 @@ def build_research_api(engine, read_session):
     app.include_router(forecast_history_context_router)
     from api.replication_evidence import router as replication_evidence_router
     app.include_router(replication_evidence_router)
+    from api.exploratory_replications import router as exploratory_replications_router
+    app.include_router(exploratory_replications_router)
 
     revised_history_routes = tuple(revised_history_router.routes)
     if (
